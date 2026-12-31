@@ -8,7 +8,7 @@ export interface Mission {
   x: number; z: number;
   /** radio de búsqueda: el punto exacto no se conoce */
   search?: number;
-  evac: 'camilla' | 'heli' | 'cuerda' | 'vuelo';
+  evac: 'camilla' | 'heli' | 'cuerda' | 'vuelo' | 'ambulancia';
   /** punto de toma del helicóptero */
   lz?: [number, number];
   moto?: boolean; storm?: number; friend?: boolean;
@@ -19,6 +19,9 @@ export const MISSIONS: Mission[] = [
   { id: 'esquiador', prio: 'media', title: 'Esquiador herido', place: 'Pista azul, tramo medio', brief: 'Caída con dolor de pierna. Un compañero hace señas.', x: piste(-452, 0.62), z: -452, evac: 'camilla', friend: true, outfit: 0,
     call: ['Patrulla, aquí Central. Esquiador caído en la pista azul, tramo medio.', 'No puede levantarse. Su compañero está con él, haciendo señas. Lleva la camilla.'],
     finding: 'He oído un crujido en la pierna derecha. No puedo apoyarla.', need: 'ferula', wrong: 'Así la pierna sigue moviéndose.', after: 'Mucho mejor así. Gracias.' },
+  { id: 'ambulancia', prio: 'media', title: 'Evacuación en ambulancia', place: 'Pista azul, pala del bosque', brief: 'Tobillo lesionado. Hay que bajarlo hasta la ambulancia.', x: piste(-742, 0.55), z: -742, evac: 'ambulancia', friend: true, outfit: 2,
+    call: ['Patrulla, aquí Central. Esquiador lesionado en la pala del bosque, en la azul.', 'Está consciente y acompañado, pero no puede bajar. Valóralo y nos dices qué transporte necesitas.'],
+    finding: 'Se me ha doblado el tobillo dentro de la bota. Lo noto muy hinchado y no puedo apoyarlo.', need: 'ferula', wrong: 'El tobillo se sigue moviendo dentro de la bota.', after: 'Así aguanto mucho mejor.' },
   { id: 'bosque', prio: 'alta', title: 'Persona perdida', place: 'Bosque entre la pista y la variante', brief: 'Sin contacto visual. Lleva un localizador encendido.', x: trailAt(-560)[0] - 27, z: -560, search: 85, evac: 'camilla', outfit: 3,
     call: ['Patrulla, aquí Central. Tenemos a una persona perdida en el bosque, entre la pista y la variante.', 'Lleva localizador. Te guiará la señal del receptor: cuanto más fuerte, más cerca.'],
     finding: 'Llevo una hora quieta y ya no siento las manos. No me he golpeado.', need: 'manta', wrong: 'No está lesionada: lo que tiene es frío.', after: 'Ya entro en calor. Creía que no vendría nadie.' },
@@ -38,3 +41,17 @@ export const MISSIONS: Mission[] = [
     call: ['Patrulla, aquí Central. Esquiador lesionado en la ladera oeste, lejos de la pista.', 'Por tierra tardaríais demasiado. El helicóptero os espera en la base.'],
     finding: 'Me he torcido la rodilla contra un tocón. No puedo bajar.', need: 'ferula', wrong: '', after: 'Qué alivio. No sabía si me veríais.' },
 ];
+
+/** Avisos sueltos de la estación: salen cerca de donde está la patrulla, para no obligar a volver a ningún sitio. */
+const CASES: Pick<Mission, 'title' | 'finding' | 'need' | 'wrong' | 'after' | 'evac'>[] = [
+  { title: 'Caída en pista', finding: 'Me he hecho daño en la muñeca y en el codo. La mano la muevo.', need: 'vendaje', wrong: 'Eso no sujeta el brazo.', after: 'Mejor. Ya no late tanto.', evac: 'camilla' },
+  { title: 'Choque entre dos', finding: 'Me han golpeado por detrás. Me duele la espinilla al apoyar.', need: 'ferula', wrong: 'La pierna sigue sin sujetar.', after: 'Gracias. Así no se mueve.', evac: 'ambulancia' },
+  { title: 'Agotamiento', finding: 'No puedo más. Estoy mareada y tiritando.', need: 'manta', wrong: 'No tiene golpes: está helada y agotada.', after: 'Ya entro en calor.', evac: 'camilla' },
+  { title: 'Golpe con una baliza', finding: 'He dado contra un poste. Me duele el cuello al girar.', need: 'collarin', wrong: 'El cuello sigue sin sujetar.', after: 'Vale. No lo muevo.', evac: 'ambulancia' },
+];
+export function roam(p: { x: number; z: number }, n: number): Mission {
+  // pista abajo si queda montaña; en el valle, a un paseo del puesto médico
+  const c = CASES[n % CASES.length], k = Math.sin(n * 12.9898 + p.z) * 43758.5453, r = k - Math.floor(k), room = p.z + 1130, d = Math.min(260 + r * 260, room - 10), z = room > 190 ? p.z - d : -1105 - r * 60, h = (n % 2 ? 1 : -1) * (0.35 + 0.35 * r), x = piste(z, h);
+  const part = z > -300 ? 'tramo alto' : z > -650 ? 'tramo medio' : z > -980 ? 'pala del bosque' : 'tramo bajo';
+  return { id: 'ronda', prio: 'media', place: `Pista azul, ${part}`, brief: '', x, z, friend: n % 2 === 0, outfit: n % 6, call: [`Patrulla, aquí Central. ${c.title} en la azul, ${part}.`, room > 190 ? 'Lo tienes pista abajo. ¿Puedes acercarte?' : 'Está cerca de la llegada. ¿Puedes subir a pie?'], ...c };
+}

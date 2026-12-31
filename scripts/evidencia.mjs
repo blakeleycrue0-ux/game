@@ -14,6 +14,7 @@ await page.evaluate(() => {
   E.gy = (x, z) => G.world.height(x, z);
   /** cámara fija: solo para mirar, el juego sigue igual */
   E.cam = (p, t, fov = 50) => { const f = () => { const c = G.cam; c.fov = fov; c.near = 0.12; c.updateProjectionMatrix(); c.position.set(p[0], E.gy(p[0], p[2]) + p[1], p[2]); const q = typeof t === 'function' ? t() : [t[0], E.gy(t[0], t[2]) + t[1], t[2]]; c.lookAt(...q); c.updateMatrixWorld(); }; for (const k of ['walk', 'update', 'heli', 'cabin']) G.chase[k] = f; };
+  E.ms = G.missions; E.missions = async () => G.missions;
   E.free = () => { for (const k of ['walk', 'update', 'heli', 'cabin']) delete G.chase[k]; };
   E.sim = (s, c = {}) => G.sim(s, c); E.until = (f, max = 200, c = {}) => { let t = 0; while (!f() && t < max) { G.sim(0.05, c); t += 0.05; } return t; };
   E.shift = (h) => { G.begin(); G.g.bag = true; G.g.callT = 1e9; G.hud.hush(); if (h) G.day.hour = h; };

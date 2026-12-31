@@ -87,6 +87,24 @@ export const LEDGE = { x: -106, z: -924, r: 9, blend: 13, clear: 16, y: 0, gx: 0
 /** Línea de la telecabina: recta entre estaciones, cruza la pista por encima. */
 export const liftX = (z: number) => lerp(LIFT_TOP.x, LIFT_BOT.x, (LIFT_TOP.z - z) / (LIFT_TOP.z - LIFT_BOT.z));
 
+/**
+ * Carretera nevada del valle: entra por el este, da la vuelta en el fondo de la pista y para junto al puesto médico.
+ * `ROAD_IN` acaba donde se detiene la ambulancia; `ROAD_OUT` sale de ahí y vuelve a la misma carretera.
+ */
+const RD: [number, number][] = [[383, -1318], [300, -1323], [212, -1313], [132, -1317], [84, -1311], [54, -1306]];
+const smooth = (p: [number, number][], step = 2) => { const o: [number, number][] = []; for (let i = 0; i < p.length - 1; i++) { const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)], n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / step)); for (let k = 0; k < n; k++) { const t = k / n, f = (q: 0 | 1) => b[q] + 0.5 * t * (c[q] - a[q] + t * (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q] + t * (3 * (b[q] - c[q]) + d[q] - a[q]))); o.push([f(0), f(1)]); } } o.push(p[p.length - 1]); return o; };
+export const ROAD_IN = smooth([...RD, [32, -1311], [14, -1312], [0, -1305], [-3, -1296], [4, -1289.5], [14, -1288.6], [21, -1289]]);
+export const ROAD_OUT = smooth([[21, -1289], [32, -1290.5], [44, -1298], ...[...RD].reverse()]);
+const ROAD = [...ROAD_IN, ...ROAD_OUT.slice(0, 26)].map(([x, z]) => ({ x, z, y: 0 }));
+/** punto de la carretera más cercano: distancia y altura de la calzada */
+const near = { d: 1e9, y: 0 };
+function roadAt(x: number, z: number) {
+  near.d = 1e9; if (z > -1268 || x < -24) return near;
+  let a = 1e18, b = 1e18, ya = 0, yb = 0;
+  for (const p of ROAD) { const q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < a) { b = a; yb = ya; a = q; ya = p.y; } else if (q < b) { b = q; yb = p.y; } }
+  near.d = Math.sqrt(a); const k = Math.sqrt(b) + 1e-3; near.y = (ya * k + yb * near.d) / (k + near.d); return near;
+}
+
 /** Placas de hielo en la pista: donde el viento barre y donde más se frena. */
 export function iceAt(x: number, z: number, groom: number) {
   const a = noise2(x * 0.045 + 31, z * 0.03 - 7) + noise2(x * 0.13, z * 0.09 + 5) * 0.35;
@@ -112,6 +130,7 @@ export function surfaceAt(x: number, z: number, out: Surface): Surface {
     e = Math.min(e, t);
   }
   for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 30 && Math.abs(z - p.z) < p.hz + 30) e = Math.min(e, padDist(p, x, z) - 1.5);
+  const rd = roadAt(x, z).d - 3.5; if (rd < 40) e = Math.min(e, rd + noise2(x * 0.09, z * 0.09) * 0.5);
   out.edge = e;
   out.groom = smoothstep(0.9, -0.9, e);
   return out;
@@ -147,6 +166,7 @@ export function heightAt(x: number, z: number, s: Surface): number {
     const d = padDist(p, x, z);
     if (d < p.blend) y = lerp(p.y, y, smoothstep(0, p.blend, d));
   }
+  const r = roadAt(x, z); if (r.d < 17) y = lerp(r.y + noise2(x * 0.3, z * 0.3) * 0.015, y, smoothstep(3.2, 17, r.d));
   const L = LEDGE, d = Math.hypot(x - L.x, z - L.z) - L.r; if (d < L.blend) y = lerp(L.y + (x - L.x) * L.gx + (z - L.z) * L.gz + noise2(x * 0.5, z * 0.5) * 0.02, y, smoothstep(0, L.blend, d));
   return y;
 }
@@ -192,5 +212,9 @@ export function farHeight(x: number, z: number): number {
 export const areaDist = (x: number, z: number) =>
   Math.hypot(Math.max(0, AREA.x0 - x, x - AREA.x0 - AREA.w), Math.max(0, z - AREA.z0 - AREA.d, AREA.z0 - z));
 const tmp: Surface = { groom: 0, edge: 0 };
+{ // calzada: rasante suave, sin seguir cada ondulación del monte
+  const raw = ROAD.map((p) => naturalHeight(p.x, p.z, tmp)); ROAD.forEach((p) => { let a = 0, w = 0; ROAD.forEach((q, j) => { const d = Math.hypot(q.x - p.x, q.z - p.z), k = Math.exp(-((d / (12 + 0.16 * Math.max(0, p.x - 40))) ** 2)); a += raw[j] * k; w += k; }); p.y = a / w; });
+  const e = ROAD[0]; for (const p of ROAD) if (p.x > 90) { const t = (p.x - 90) / (e.x - 90); p.y = lerp(p.y, lerp(-3.3, e.y, t), 0.5 * smoothstep(0, 0.3, t)); }
+}
 for (const p of PADS) p.y = naturalHeight(p.ax, p.az, tmp);
 { const L = LEDGE, h = (a: number, b: number) => naturalHeight(L.x + a, L.z + b, tmp), gx = (h(9, 0) - h(-9, 0)) / 18, gz = (h(0, 9) - h(0, -9)) / 18, k = Math.min(1, 0.085 / Math.hypot(gx, gz)); L.gx = gx * k; L.gz = gz * k; L.y = (h(0, 0) * 2 + h(9, 0) + h(-9, 0) + h(0, 9) + h(0, -9)) / 6; }

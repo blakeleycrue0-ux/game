@@ -11,6 +11,7 @@ import type { Tracks } from '../player/snowfx';
 import { FINISH_Z, LIFT_BOT, LIFT_TOP, pisteAt } from '../world/layout';
 import { local, type buildLift } from '../world/lift';
 import type { World } from '../world/ground';
+import { boardGeometry, skisGeometry } from '../world/gear';
 import { CLOTHES, Person, show } from './people';
 
 type Lift = ReturnType<typeof buildLift>;
@@ -23,13 +24,33 @@ const slot = (i: number): [number, number] => i ? W(1, -4.85, 1.9 - (i - 1) * 0.
 /** de la cabina a la calle por el pasillo exterior */
 const OUT = [W(0, -6.4, 3.0), W(0, -6.4, -5.6), W(0, -9.4, -6)];
 /** salida del valle, hacia el aparcamiento detrás del puesto médico */
-const HOME: [number, number][] = [[-50, -1279], [-20, -1284], [20, -1290], [44, -1300]];
+const HOME: [number, number][] = [[-50, -1279], [-10, -1278], [32, -1279], [58, -1282]];
 const REST: [number, number][] = [[49.4, 33.5], [50.6, 34.2], [50.2, 35.4], [47.4, 30.2], [46.1, 31.3], [46.0, 29.6]];
 
+const UP = new THREE.Vector3(0, 1, 0), ZX = new THREE.Vector3(1, 0, 0);
 class Visitor extends Person {
+  private floor: (x: number, z: number) => number;
   state: State = 'esqui'; path: [number, number][] = []; t = 0; cab = -1; seat = 0; spot = -1; near = false; falls = 0; mishap = 0;
+  /** lo que lleva: tabla o esquís, en la mano o en el suelo */ gear!: THREE.Mesh; board = false; private lean = 0; private cross = 0; private bt = new THREE.Quaternion(); private b2 = new THREE.Quaternion(); private n = new THREE.Vector3();
   readonly phys: SkierPhysics; c: Controls = { steer: 0, brake: 0, tuck: 0, jump: false };
-  constructor(scene: THREE.Object3D, w: World, share: SkierPhysics, public id: number, readonly off: number, readonly amp: number, readonly wl: number, readonly v: number) { super(scene, w, CLOTHES[id % CLOTHES.length]); this.phys = new SkierPhysics(w, [], share); }
+  constructor(scene: THREE.Object3D, w: World, share: SkierPhysics, public id: number, readonly off: number, readonly amp: number, readonly wl: number, readonly v: number) { super(scene, w, CLOTHES[id % CLOTHES.length]); this.floor = (x, z) => w.height(x, z); this.phys = new SkierPhysics(w, [], share); }
+  /** Material en la mano, de pie a su lado; en la nieve mientras se prepara; en el portaesquís de la cabina mientras viaja. */
+  carry() {
+    const g = this.gear, h = this.heading, s = Math.sin(h), c = -Math.cos(h), at = (r: number, y: number, f: number) => g.position.set(this.pos.x + s * f - c * r, this.pos.y + y, this.pos.z + c * f + s * r); g.visible = this.fig.root.visible && this.act !== 'sit';
+    if (!g.visible) return;
+    if (this.state === 'prepara') { at(0, 0.02, 0.62); g.position.y = this.floor(g.position.x, g.position.z) + 0.02; g.quaternion.setFromAxisAngle(UP, -h - Math.PI / 2); }
+    else { at(0.40, 0.88 + Math.abs(Math.sin(this.rig.stride * 6.283)) * 0.02 * Math.min(1, this.speed), 0.10); g.quaternion.setFromAxisAngle(UP, -h - Math.PI / 2).multiply(this.b2.setFromAxisAngle(ZX, Math.PI / 2 - 0.10)); }
+  }
+  /** Descenso en tabla: cuerpo de lado, canto según el giro y derrape al frenar. */
+  surf(dt: number) {
+    const q = this.phys, k = Math.min(1, dt * 7), fall = q.mode === 'fall', h = q.heading; this.lean += (clamp(q.edge * 0.62 + q.latAcc * 0.018, -0.7, 0.7) * Math.min(1, q.speed / 6) - this.lean) * k; this.cross += ((q.brake > 0.3 ? 1.05 * q.stopSide : 0) + (q.speed < 1 ? 1.2 : 0) - this.cross) * Math.min(1, dt * 4);
+    this.n.set(q.normal.x, q.normal.y, q.normal.z).normalize(); this.bt.setFromUnitVectors(UP, this.n); this.b2.setFromAxisAngle(this.n.set(Math.sin(h), 0, -Math.cos(h)), this.lean); this.bt.multiply(this.b2);
+    const y = h + this.cross; this.rig.poles = false; const p = this.pos;
+    if (fall) { this.sink.set(p.x, p.y - 0.53, p.z); this.rig.walk(dt, { pos: this.sink, heading: h + Math.PI / 2, speed: 0, act: 'sit', look: -0.6 }); }
+    else this.rig.walk(dt, { pos: p, heading: y + Math.PI / 2, speed: 0, act: 'ride', look: -1.15, tilt: this.bt, low: clamp(q.load - 0.9 + Math.abs(this.lean), 0, 1) });
+    const g = this.gear; g.visible = this.fig.root.visible; g.position.copy(p); if (fall) { g.position.x += Math.cos(h) * 0.42; g.position.z += Math.sin(h) * 0.42; g.position.y = this.floor(g.position.x, g.position.z) + 0.03; } g.quaternion.copy(this.bt).multiply(this.b2.setFromAxisAngle(UP, -y));
+  }
+  private sink = new THREE.Vector3();
   line(z: number) { const k = pisteAt(z); return k[0] + clamp(this.off + Math.sin((z / this.wl) * 6.28) * this.amp, -k[1] + 3, k[1] - 3); }
 }
 
@@ -37,10 +58,11 @@ export class Visitors {
   readonly list: Visitor[] = []; on = true; /** la telecabina admite público */ open = true;
   /** plazas ocupadas por cabina; el jugador también cuenta */
   taken = -1;
-  constructor(scene: THREE.Object3D, private w: World, share: SkierPhysics, private lift: Lift, n: number) {
+  constructor(scene: THREE.Object3D, private w: World, share: SkierPhysics, private lift: Lift, n: number, mat: THREE.Material) {
+    const tops = [0x26323c, 0x8c2f22, 0x3a5a48, 0xc9a23a], boards = tops.map(boardGeometry), skis = tops.map(skisGeometry);
     const r = rng(5);
     for (let i = 0; i < n; i++) {
-      const p = new Visitor(scene, w, share, i, (r() - 0.5) * 16, 3 + r() * 5, 22 + r() * 20, 6.5 + r() * 5); this.list.push(p);
+      const p = new Visitor(scene, w, share, i, (r() - 0.5) * 16, 3 + r() * 5, 22 + r() * 20, 6.5 + r() * 5); this.list.push(p); p.board = i % 5 === 1 || i % 5 === 3; p.gear = new THREE.Mesh((p.board ? boards : skis)[i % 4], mat); p.gear.visible = false; scene.add(p.gear);
       p.mishap = 1 + Math.floor(r() * 5);
       const k = i / n; // repartidos por todo el ciclo
       if (k < 0.45) { const z = -40 - (k / 0.45) * 1080; this.launch(p, p.line(z), z); }
@@ -92,7 +114,7 @@ export class Visitors {
       }
       if (p.state === 'viaja') { const c = lift.cabs[p.cab]; if (c.at === 0 && c.open > 0.95 && c.k > 0.42 + p.seat * 0.09 && lift.rate === 1) { p.state = 'baja'; p.act = 'stand'; } }
     }
-    for (const p of this.list) { if (!this.on) { p.fig.root.visible = false; continue; } if (p.state !== 'esqui') p.update(dt, cam, me); }
+    for (const p of this.list) { if (!this.on) { p.fig.root.visible = p.gear.visible = false; continue; } if (p.state !== 'esqui') { p.update(dt, cam, me); p.carry(); } }
   }
   private freeSpot() { const u = this.list.map((p) => p.spot); const i = REST.findIndex((_, k) => !u.includes(k)); return Math.max(0, i); }
   seats(c: number) { return this.list.filter((p) => p.cab === c).map((p) => p.seat); }
@@ -112,7 +134,7 @@ export class Visitors {
     if (!p.near) {
       // lejos: mismo trazado, velocidad según la pendiente
       const tz = p.pos.z - 8, tx = end ? IN[0][0] + 8 : p.line(tz), a = Math.atan2(tx - p.pos.x, 8); p.speed += (p.v * (end ? 0.5 : 1) - p.speed) * Math.min(1, dt); p.heading = a;
-      p.pos.x += Math.sin(a) * p.speed * dt; p.pos.z -= Math.cos(a) * p.speed * dt; p.pos.y = this.w.height(p.pos.x, p.pos.z); p.fig.root.visible = false;
+      p.pos.x += Math.sin(a) * p.speed * dt; p.pos.z -= Math.cos(a) * p.speed * dt; p.pos.y = this.w.height(p.pos.x, p.pos.z); p.fig.root.visible = p.gear.visible = false;
       if (p.pos.z < LIFT_BOT.z + 22) this.arrive(p);
       return;
     }
@@ -134,9 +156,10 @@ export class Visitors {
   draw(dt: number, cam: THREE.Camera, tracks: Tracks) {
     for (const s of this.list) {
       if (!this.on || s.state !== 'esqui' || !s.near) continue;
-      const p = s.phys; s.fig.root.position.set(p.pos.x, p.pos.y, p.pos.z); s.rig.poles = true;
+      const p = s.phys; s.fig.root.position.set(p.pos.x, p.pos.y, p.pos.z); s.rig.poles = !s.board; if (!s.board) s.gear.visible = false;
       const d = show(s.fig, cam, 260);
-      if (d >= 0 && d < 130) { s.rig.update(dt, p); if (d < 60 && p.mode === 'ski' && p.speed > 1) for (const i of [0, 1]) tracks.trail('npc' + s.id + i, s.rig.ski[i].pos.x, s.rig.ski[i].pos.z, p.vel.x, p.vel.z, 0.12, 0.6, 0.5); }
+      if (s.board) s.gear.visible = d >= 0;
+      if (d >= 0 && d < 130) { if (s.board) { s.surf(dt); if (d < 60 && p.mode === 'ski' && p.speed > 1) tracks.trail('npc' + s.id + 0, p.pos.x, p.pos.z, p.vel.x, p.vel.z, 0.24 + 0.5 * p.skid, 0.6, 0.5); } else s.rig.update(dt, p); if (d < 60 && !s.board && p.mode === 'ski' && p.speed > 1) for (const i of [0, 1]) tracks.trail('npc' + s.id + i, s.rig.ski[i].pos.x, s.rig.ski[i].pos.z, p.vel.x, p.vel.z, 0.12, 0.6, 0.5); }
       p.landed = p.crashed = 0;
     }
   }

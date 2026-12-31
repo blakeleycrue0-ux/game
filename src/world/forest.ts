@@ -62,8 +62,8 @@ export function* plantForest(f: HeightField, out: { trees: Tree[]; density: Uint
       const s = (kind === 11 ? lerp(0.55, 1.35, g) : kind === 10 ? lerp(0.7, 1.35, g) : kind === 7 ? lerp(0.5, 1.45, g * g + 0.1) : lerp(0.55, 1.22, Math.pow(g, 0.8))) * lerp(0.62, 1, alt) * lerp(0.86, 1.06, clamp01(edge / 40));
       const y = f.height(px, pz) - 0.05;
       trees.push({
-        x: px, y, z: pz, s, rot: r() * 6.283, snow: clamp01(lerp(0.96, 0.70, alt) + noise2(px * 0.02, pz * 0.02 + 9) * 0.3 + (g - 0.5) * 0.4),
-        hue: r(), dens: 0, kind,
+        x: px, y, z: pz, s, rot: ((c * 53.17 + a * 19.3) % 1) * 6.283, snow: clamp01(lerp(0.96, 0.70, alt) + noise2(px * 0.02, pz * 0.02 + 9) * 0.3 + (g - 0.5) * 0.4),
+        hue: (b * 71.9 + e * 13.7) % 1, dens: 0, kind, // de los mismos dados: talar en un sitio no recoloca el resto
       });
       const i = Math.round(px - AREA.x0), j = Math.round(pz - AREA.z0);
       raw[j * f.nx + i] += kind === 7 || kind > 9 ? 0.2 : kind > 7 ? s * 0.35 : s;

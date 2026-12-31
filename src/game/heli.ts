@@ -36,6 +36,8 @@ export class Heli {
   get atBase() { return this.state === 'apagado' && this.home; }
   get onGround() { return this.phase === 'suelo'; }
   /** en tierra lejos de la base, con el rotor en marcha */
+  /** en tierra y disponible para un aviso */
+  get free() { return this.away <= 0; }
   get landed() { return this.onGround && !this.home && this.state === 'listo' && !this.busy; }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   /** altura de los patines sobre el terreno */
@@ -46,8 +48,11 @@ export class Heli {
     this.home = true; this.busy = false; this.queued = null; this.doors.fill(0); this.to.copy(this.pos); this.sync(0);
   }
   /** Ordena volar a un punto. En tierra pasa por toda la secuencia de arranque; en el aire, cambia de rumbo. */
-  send(x: number, z: number, yaw?: number) { this.go(x, z, false, yaw ?? this.uphill(x, z)); }
-  back() { this.go(PAD_H.x, PAD_H.z, true, HOME_YAW); }
+  send(x: number, z: number, yaw?: number) { this.away = 0; this.go(x, z, false, yaw ?? this.uphill(x, z)); }
+  /** Se lleva al paciente fuera de la zona, detrás del monte del este; luego vuelve solo a la base. */
+  hospital() { this.away = 30; this.go(356, -760, false, Math.PI / 2); }
+  away = 0;
+  back() { this.away = 0; this.go(PAD_H.x, PAD_H.z, true, HOME_YAW); }
   /** Fin de un aviso: si anda fuera, vuelve volando; si está en la base, sigue a lo suyo. */
   recall() { this.queued = null; if (!this.home || (this.busy && this.onGround)) this.back(); }
   private go(x: number, z: number, home: boolean, yaw: number) {
@@ -145,7 +150,7 @@ export class Heli {
   advance(dt: number) {
     const n = Math.max(1, Math.ceil(dt * 60 - 0.01)), q = dt / n;
     for (let i = 0; i < n; i++) { this.engines(q); if (!this.onGround) this.fly(q); else { this.clock += q; const [a, b] = this.plane(); this.nose = damp(this.nose, a, 4, q); this.bank = damp(this.bank, b, 4, q); this.craft.tiltX = damp(this.craft.tiltX, 0, 2, q); this.craft.tiltZ = damp(this.craft.tiltZ, 0, 2, q); } }
-    this.solid();
+    this.solid(); if (this.away > 0 && this.landed && (this.away -= dt) <= 0) this.back();
   }
   update(dt: number, spray: Spray, cam: THREE.Camera) { this.sync(dt); this.eye.setFromMatrixPosition(cam.matrixWorld); this.craft.sync(dt, this.eye); this.fx.update(dt, this, spray, this.eye); }
   /** Fuselaje y cola como cápsulas: a pie, con esquís o en moto no se atraviesan. */

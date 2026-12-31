@@ -72,7 +72,7 @@ export class Pose {
   turn(q: THREE.Quaternion) { for (const v of this.vs()) v.applyQuaternion(q); for (const c of this.qs()) c.premultiply(q); return this; }
 }
 
-export type Act = 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point';
+export type Act = 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point' | 'ride';
 export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null; /** agachado 0..1 */ low?: number }
 
 export class Rig {
@@ -107,7 +107,7 @@ export class Rig {
   private shown = new Pose();
   private mode = '';
   private blend = 1;
-  private phase = 0;
+  private phase = 0; get stride() { return this.phase; }
   private gait = new Spring(0, 2.6, 1);
   private acc = new Spring(0, 1.7, 0.8);
   private bank = new Spring(0, 1.8, 0.85);
@@ -235,6 +235,10 @@ export class Rig {
         p.foot[i].set(s * 0.27, 0.27, -0.22); p.fq[i].identity(); p.knee[i].set(s * 0.22, 0.5, -1);
         p.hand[i].set(s * 0.33, 1.02, -0.47); p.elbow[i].set(s, -0.6, 0.4); p.grip[i].set(-s, 0.1, 0.1).normalize();
       }
+    } else if (act === 'ride') {
+      // sobre la tabla: de lado a la marcha, rodillas flexionadas y brazos abiertos; `low` recoge más el cuerpo
+      const c = 0.10 * low + Math.sin(t * 2.3) * 0.008; p.P.set(-0.02, 0.80 - c, 0.13 + c * 0.5); e(-0.22, 0.20, 0, p.q[0]); e(-0.34, 0.34 + c, 0, p.q[1]); e(-0.46, 0.42 + c + br, -0.03, p.q[2]); e(look, 0.12, 0, p.q[3]);
+      for (const i of [0, 1]) { const s = i ? 1 : -1; p.foot[i].set(s * 0.26, 0.035, 0.0); p.fq[i].setFromAxisAngle(UP, -s * (i ? 0.05 : 0.26)); p.knee[i].set(s * 0.30, 0.1, -1); p.hand[i].set(s * (0.50 + 0.03 * Math.sin(t * 1.9 + i)), 0.98 - c + (i ? 0.05 : -0.02), i ? 0.02 : -0.26); p.elbow[i].set(s * 0.5, -0.8, 0.5); p.grip[i].set(-s * 0.2, 0.1, -1).normalize(); }
     } else if (act === 'lie' || act === 'hurt') {
       const h = act === 'hurt' ? 1 : 0; // herido: incorporado sobre un codo, se sujeta la pierna
       const pit = lerp(-1.50, -0.72, h);

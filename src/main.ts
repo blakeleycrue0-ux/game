@@ -21,7 +21,10 @@ import { loadSmurd, oldCraft, type Craft } from './world/smurd';
 import { World } from './world/ground';
 import { Game } from './game/game';
 import { PadScreen } from './ui/pads';
-import { Hud, mmss } from './ui/hud';
+import { Hud, mmss, ON_AIR } from './ui/hud';
+import { loadVan } from './world/van';
+import { voiceId } from './core/voices';
+import { MISSIONS } from './game/missions';
 import { Shadows } from './world/shadows';
 import { SkierPhysics, type Controls, type Obstacle } from './player/physics';
 import { Figure } from './player/figure';
@@ -80,7 +83,8 @@ async function boot() {
   const signs = makeSigns(field), base = buildBase(field, signs);
   // helicóptero: si el modelo no se puede leer, el juego sigue con el anterior
   let craft: Craft; try { if (params.get('heli') === 'antiguo') throw null; craft = await loadSmurd(tier.heli); } catch (e) { if (e) console.error('Helicóptero:', e); craft = oldCraft(base.mat); }
-  scene.add(base.group);
+  const van = await loadVan(tier.shadow > 1600 ? 2048 : 1024);
+  scene.add(base.group, van.root);
   const world = new World(field, base.solids, logs), day = new Day([...HALL_LAMPS, ...base.lamps]);
   world.cabins = base.lift.caps;
   const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
@@ -102,7 +106,7 @@ async function boot() {
   // ---------- interfaz
   let state: State = 'load', auto = params.has('auto');
   const sound = new Sound(), touch = matchMedia('(pointer: coarse)').matches || params.has('touch');
-  const hud = new Hud(field, touch, () => sound.tone('radio'));
+  const hud = new Hud(field, touch, (who, text, sec, radio, own) => { if (radio) sound.channel(who, text, sec, ON_AIR.get(who) === 1, own); });
   const playing = () => state === 'run' && !hud.open;
   const input = new Input($('pad'), $('eye'), $('knob'), { brake: $('bBrake'), tuck: $('bTuck'), jump: $('bJump'), gas: $('bGas'), act: $('act') }, {
     pause: () => { if (hud.open) { if (hud.closable) hud.close(); } else pause(); },
@@ -113,15 +117,16 @@ async function boot() {
     restart: () => { if (playing() && game.free) free(); },
     recover: () => { if (playing()) game.recover(); },
     center: () => { if (playing()) game.center(); },
+    reply: (i) => { if (!playing() || !hud.asking) return false; hud.pick(i); return true; },
   });
-  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, people: tier.people, day });
+  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, van, people: tier.people, day });
   document.body.classList.toggle('has-touch', touch);
   $('bRadio').onclick = () => { if (playing()) game.radio(); };
   $('bMap').onclick = () => { if (playing()) game.map(); };
   $('bSwap').onclick = () => { if (playing()) game.swap(); };
   $('help').innerHTML = (touch
     ? [['Pulgar izquierdo', 'andar o girar'], ['Arrastrar a la derecha', 'mover la cámara'], ['Botón con texto', 'lo que puedes hacer ahí']]
-    : [['WASD o flechas', 'moverse'], ['Mayús', 'esprintar'], ['X', 'agacharse'], ['Ratón', 'arrastra para mirar'], ['E', 'usar'], ['F', 'esquís'], ['Espacio', 'saltar'], ['C', 'levantarte'], ['V', 'centrar cámara'], ['R', 'radio'], ['M', 'plano'], ['P', 'pausa']]
+    : [['WASD o flechas', 'moverse'], ['Mayús', 'esprintar'], ['X', 'agacharse'], ['Ratón', 'arrastra para mirar'], ['E', 'usar'], ['F', 'esquís'], ['Espacio', 'saltar'], ['C', 'levantarte'], ['V', 'centrar cámara'], ['R', 'radio'], ['1 a 5', 'responder por radio'], ['M', 'plano'], ['P', 'pausa']]
   ).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
   const mute = () => { sound.setMuted(!sound.muted); $('mute').textContent = sound.muted ? 'Sonido apagado' : 'Sonido activado'; };
   const menu = (title: string, text: string, go: string, alt: string) => {
@@ -153,6 +158,10 @@ async function boot() {
   $('alt').onclick = () => { sound.start(); sound.suspend(false); state === 'pause' && !game.free ? free() : begin(); };
   $('fly').onclick = () => { sound.start(); sound.suspend(false); flight(); };
   $('mute').onclick = mute;
+  const PACES: [string, number][] = [['lento, una hora cada 5 min', 12], ['normal, una hora cada 2,5 min', 24], ['rápido, una hora por minuto', 60], ['detenido', 0]];
+  let paceI = 1; try { paceI = clamp(Number(localStorage.getItem('mr.pace') ?? 1) | 0, 0, 3); } catch { /* sin almacenamiento */ }
+  const pace = () => { game.pace = PACES[paceI][1]; $('pace').textContent = `Ritmo del día: ${PACES[paceI][0]}`; }; pace();
+  $('pace').onclick = () => { paceI = (paceI + 1) % PACES.length; pace(); try { localStorage.setItem('mr.pace', String(paceI)); } catch { /* sin almacenamiento */ } };
   $('stop').onclick = pause;
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'run') pause(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setTimeout(() => location.reload(), 400); });
@@ -177,7 +186,7 @@ async function boot() {
     // mantenido en la bajada libre: vuelve a la salida
     redo = game.free && p.held('circle') ? redo + dt : 0; if (redo > 0.9) { redo = 0; p.eat(); free(); return; }
     if (p.hit('square')) game.swap();
-    if (p.hit('l1')) game.radio();
+    if (p.hit('l1')) game.radio(); if (hud.asking) { if (p.hit('up')) hud.move(-1); if (p.hit('down')) hud.move(1); }
     if (p.hit('create') || p.hit('touch')) { p.eat(); game.map(); }
     if (p.hit('r3')) game.center();
     const k = 520 * p.set.look * dt; input.dx += p.rx * k; input.dy += p.ry * k * (p.set.invert ? -1 : 1) * 0.7;
@@ -206,7 +215,7 @@ async function boot() {
 
   let sunStep = 0, sunSkip = 0; const sunBaked = SUN_DIR.clone();
   let heliHome = true, post: Post | null = null;
-  const heliCaster = craft.caster; heliCaster.position.copy(game.heli.pos); heliCaster.rotation.set(0, -game.heli.heading, 0); shadows.addStatic(heliCaster);
+  const heliCaster = craft.caster; heliCaster.position.copy(game.heli.pos); heliCaster.rotation.set(0, -game.heli.heading, 0); shadows.addStatic(heliCaster); shadows.addStatic(van.caster); let vanStamp = -1;
   const focus = new THREE.Vector3();
   const present = (dt: number) => {
     G.uTime.value += dt;
@@ -230,10 +239,10 @@ async function boot() {
     forest.update(cam.position);
     under.update(cam.position, p, game.speed, dt);
     base.update(dt, p.x, p.z);
-    const home = game.heli.atBase; heliCaster.visible = home;
+    const home = game.heli.atBase; heliCaster.visible = home; const vanMoved = game.van.stamp !== vanStamp; vanStamp = game.van.stamp; van.caster.visible = game.van.parked;
     const moved = day.step !== sunStep; if (moved) { sunStep = day.step; if (++sunSkip >= 9 || sunBaked.distanceTo(SUN_DIR) > 0.12) { sunSkip = 0; sunBaked.copy(SUN_DIR); forest.relight(); } }
     day.light(cam.position, { x: p.x, y: p.y + 1.7, z: p.z, yaw: game.heading, on: state === 'run' && game.mode !== 'fly' && !game.indoors });
-    shadows.updateTrees(ahead, home !== heliHome || moved); heliHome = home;
+    shadows.updateTrees(ahead, home !== heliHome || moved || vanMoved); heliHome = home;
     shadows.updateNear(game.casters(), focus);
     game.heli.fx.render(renderer);
     if (tier.post && !params.has('nopost')) (post ??= new Post(renderer)).render(scene, cam); else renderer.render(scene, cam);
@@ -292,7 +301,7 @@ async function boot() {
   // ganchos de prueba (scripts/)
   if (params.has('dev')) Object.assign(window, {
     game: {
-      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads,
+      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, voiceId, missions: MISSIONS,
       get state() { return state; },
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },

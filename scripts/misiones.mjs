@@ -5,30 +5,32 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const want = process.argv.slice(2).filter((a) => !a.startsWith('--')), verbose = process.argv.includes('--v');
 const server = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' }); await server.listen();
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const ids = want.length ? want : ['esquiador', 'bosque', 'aislada', 'helicoptero', 'tormenta', 'telecabina', 'vuelo'];
+const ids = want.length ? want : ['esquiador', 'ambulancia', 'bosque', 'aislada', 'helicoptero', 'tormenta', 'telecabina', 'vuelo'];
 const play = async (id) => {
   const page = await b.newPage({ viewport: { width: 64, height: 48 } }), errs = [];
   page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => m.type() === 'error' && errs.push(m.text().slice(0, 300)));
   await page.goto(`${server.resolvedUrls.local[0]}?dev&fixed&q=baja`);
   await page.waitForFunction(() => window.game?.state === 'menu', null, { timeout: 60000 });
-  const r = await page.evaluate(async (id) => {
+  const r = await page.evaluate(async ([id, verboseP]) => {
     const G = window.game, g = G.g, I = G.input, log = []; G.manual(true); G.begin();
     const { MISSIONS } = await import('/src/game/missions.ts'), { pisteAt } = await import('/src/world/layout.ts'), { inRoom, inGarage, DOOR } = await import('/src/world/base.ts');
     const m = MISSIONS.find((q) => q.id === id), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), cl = (v, a, b) => Math.max(a, Math.min(b, v));
-    G.g.crowd = false; I.poll = () => {}; g.begin(m);
+    G.g.crowd = false; I.poll = () => {}; delete g.done[id]; g.begin(m);
     const set = (o) => Object.assign(I, { steer: 0, brake: 0, tuck: 0, jump: false, gas: 0, x: 0, y: 0, act: false, run: false }, o);
-    let last = '', prev = '', wp = 0, wq = 0, t = 0, stuck = 0, old = { x: 0, z: 0 }, turn = 0, hold = 0;
+    let last = '', prev = '', wp = 0, wq = 0, t = 0, stuck = 0, old = { x: 0, z: 0 }, turn = 0, hold = 0, rev = 0;
     for (; t < 640; t += 1 / 30) {
       const T = g.target, p = g.pos, c = {}; const goal = g.goalText + ' [' + g.mode + ']';
+      if (t % 20 < 0.03 && verboseP) log.push(`   ${t.toFixed(0)}s en ${p.x | 0},${p.z | 0} v${g.speed.toFixed(1)}`);
       if (goal !== last) { log.push(`${t.toFixed(0)}s ${goal}`); last = goal; }
-      if (g.goalText === 'Rescate completado' && G.hud.open) break;
+      if (g.last) break;
+      if (G.hud.asking) { const q = G.hud.q.opts.map((o) => o.label), k = q.findIndex((l) => (m.evac === 'heli' ? /helicóptero en/ : /ambulancia/).test(l)); log.push(`${t.toFixed(0)}s   radio: ${q[Math.max(0, k)]}`); G.hud.pick(Math.max(0, k)); }
       if (G.hud.open) { const bt = [...document.querySelectorAll('#sheetO button')]; const names = { ferula: 'Férula', collarin: 'Collarín', manta: 'Manta', vendaje: 'Vendaje' }; bt.find((q) => q.textContent.startsWith(names[m.need]))?.click(); }
       if (g.ringing) g.radio();
       const lab = g.cur?.label ?? '';
       let tx = T?.x ?? p.x, tz = T?.z ?? p.z;
       if (T?.r && g.sig) { tx = m.x; tz = m.z; } // el robot sí sabe seguir la señal
       const d = Math.hypot(tx - p.x, tz - p.z);
-      const useful = /Coger|Valorar|Poner|Abrir|Clavar|Subir a la camilla|Entregar|Atender|Asegurar|cuerda|mantas|Enganchar|Subir a la moto|Subir al helic|Llevar a bordo|esquís|Bajar de/.test(lab) && !(/Enganchar/.test(lab) && !/amilla|médico|helic|despacio/i.test(g.goalText)) && !(/Subir a la moto/.test(lab) && !(m.moto && (/moto/.test(g.goalText) || (g.sled.loaded && !/atiende/.test(g.goalText))))) && !(/esquís|Bajar de/.test(lab) && d > 12 && !g.stepActs.length)
+      const useful = /Coger|Valorar|Poner|Abrir|Clavar|Subir a la camilla|Entregar|Atender|Asegurar|cuerda|mantas|Enganchar|Subir a la moto|Subir al helic|Llevar a bordo|esquís|Bajar de/.test(lab) && !(/Enganchar/.test(lab) && !/amilla|médico|helic|despacio|ambulancia/i.test(g.goalText)) && !(/Subir a la moto/.test(lab) && !(m.moto && (/moto/.test(g.goalText) || (g.sled.loaded && !/atiende/.test(g.goalText))))) && !(/esquís|Bajar de/.test(lab) && d > 12 && !g.stepActs.length)
         && !(m.moto && /Enganchar/.test(lab) && g.mode === 'walk');
       if (useful && g.speed < 2.6) c.act = Math.floor(hold) % 2 === 0 || !!g.cur?.hold; hold = useful ? hold + 0.5 : 0;
       const door = { x: DOOR.x, z: DOOR.z }, inn = inRoom(p.x, p.z), tin = inRoom(tx, tz), gar = inGarage(p.x, p.z), tgar = inGarage(tx, tz);
@@ -37,7 +39,7 @@ const play = async (id) => {
         if (inn !== tin) { if (inn) { if (Math.abs(p.z - door.z) > 0.7 && p.x > -47.5) { tx = -48; tz = door.z; } else { tx = p.x < -47.3 && Math.abs(p.z - door.z) > 0.5 ? -47.4 : -43; tz = door.z; } } else { if (p.x > -44.5 && Math.abs(p.z - door.z) > 0.6) { tx = -43; tz = door.z; } else { tx = -48; tz = door.z; } } }
         else if (gar !== tgar) { if (p.x > -44 && Math.abs(p.z - 50.8) > 1.5) { tx = -42.5; tz = 50.8; } else { tx = gar ? -42 : -48.0; tz = 50.8; } }
         if (m.evac === 'vuelo' && !inn && !tin && tz < 25 && p.z > 27) { tx = -39; tz = 24; } // rodea la fachada
-        const drop = m.evac !== 'vuelo' && !tin && !tgar && !inn && !gar && d > 45;
+        const near = /Entregar|Atender/.test(lab); const drop = !near && m.evac !== 'vuelo' && !tin && !tgar && !inn && !gar && d > 45;
         if (m.moto && g.sled.loaded && !lab.includes('moto') && g.sled.by === 'moto') { tx = g.moto.pos.x; tz = g.moto.pos.z; }
         else if (g.sled.loaded && !g.sled.by && !m.moto) { const h = g.sled.hitch(); tx = h.x; tz = h.z; }
         else if (drop && !m.moto) { if (g.sled.by === null && m.evac !== 'cuerda') { const h = g.sled.hitch(); tx = h.x; tz = h.z; } else { if (!g.busy) g.swap(); } }
@@ -55,12 +57,13 @@ const play = async (id) => {
         if (lab === 'Quitarte los esquís' && !useful) c.act = false;
       }
       // atascado: rodea
-      stuck += 1 / 30; if (Math.hypot(p.x - old.x, p.z - old.z) > 0.8 || g.busy || G.hud.open || /Aléjate|Pide|Espera/.test(g.goalText)) { old = { x: p.x, z: p.z }; stuck = 0; turn *= 0.97; } if (stuck > 2.5) { turn = (Math.random() < 0.5 ? -1 : 1) * 1.1; stuck = 1; }
+      stuck += 1 / 30; if (Math.hypot(p.x - old.x, p.z - old.z) > 0.8 || g.busy || G.hud.open || /Aléjate|Pide|Espera|Quédate|trae la/.test(g.goalText)) { old = { x: p.x, z: p.z }; stuck = 0; turn *= 0.97; } if (stuck > 2.5) { turn = (Math.random() < 0.5 ? -1 : 1) * 1.1; stuck = 1; if (g.mode === 'drive') rev = 2.2; }
+      if (rev > 0) { rev -= 1 / 30; c.gas = 0; c.brake = 1; c.steer = Math.sign(turn) || 1; }
       if (lab !== prev) c.act = false; prev = lab;
       set(c); G.advance(1 / 30); g.present(1 / 30); G.hud.update(1 / 30); if (t % 2 < 0.03) await new Promise((r) => setTimeout(r));
     }
-    return { ok: !!g.done[id], t: g.time, calm: document.querySelector('#sheetS').textContent, falls: g.falls, log, at: [g.pos.x | 0, g.pos.z | 0], lab: g.cur?.label };
-  }, id);
+    return { ok: !!g.done[id], t: g.time, calm: JSON.stringify(g.last), falls: g.falls, log, at: [g.pos.x | 0, g.pos.z | 0], lab: g.cur?.label };
+  }, [id, process.argv.includes('--p')]);
   console.log(r.ok && !errs.length ? 'OK  ' : 'MAL ', id, r.ok ? `${r.calm}` : `parado en ${r.at} «${r.lab}»`, errs.join('|')); if (!r.ok || errs.length) process.exitCode = 1;
   if (verbose || !r.ok) console.log(r.log.slice(-16).map((l) => '     ' + l).join('\n'));
   await page.close();

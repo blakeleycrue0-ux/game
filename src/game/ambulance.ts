@@ -1,0 +1,75 @@
+/** Conducción de la ambulancia: sigue la carretera del valle por el eje trasero, frena en las curvas y se detiene junto al puesto médico. */
+import * as THREE from 'three';
+import { clamp, damp, wrapAngle } from '../core/math';
+import type { Spray, Tracks } from '../player/snowfx';
+import { G } from '../shaders';
+import type { World } from '../world/ground';
+import { ROAD_IN, ROAD_OUT } from '../world/layout';
+import { VAN, type Van } from '../world/van';
+import { CREW, Person } from './people';
+
+type State = 'fuera' | 'llega' | 'parada' | 'sale';
+class Route {
+  private l: number[] = [0]; readonly len: number;
+  constructor(private p: [number, number][]) { for (let i = 1; i < p.length; i++) this.l.push(this.l[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); this.len = this.l[p.length - 1]; }
+  at(s: number): [number, number] { s = clamp(s, 0, this.len - 1e-3); let a = 0, b = this.l.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (this.l[m] <= s) a = m; else b = m; } const t = (s - this.l[a]) / Math.max(1e-6, this.l[b] - this.l[a]), p = this.p; return [p[a][0] + (p[b][0] - p[a][0]) * t, p[a][1] + (p[b][1] - p[a][1]) * t]; }
+  yaw(s: number, d = 1.6) { const a = this.at(Math.max(0, s - d)), b = this.at(Math.min(this.len - 1e-3, s + d)); return Math.atan2(b[0] - a[0], -(b[1] - a[1])); }
+  /** curvatura con signo: positiva hacia la derecha */
+  bend(s: number) { s = Math.min(s, this.len - 4.4); return wrapAngle(this.yaw(s + 2.4) - this.yaw(s - 2.4)) / 4.8; }
+}
+const IN = new Route(ROAD_IN), OUT = new Route(ROAD_OUT);
+
+export class Ambulance {
+  state: State = 'fuera'; readonly pos = new THREE.Vector3(); heading = 0; speed = 0;
+  /** cambia al pararse o arrancar: la sombra fija se rehace */ stamp = 0;
+  /** 0..1 pedido para las puertas traseras y luz interior */ open = 0;
+  readonly driver: Person;
+  private s = 0; private pitch = 0; private roll = 0; private y = 0; private dive = 0; private hands: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private eye = new THREE.Vector3(); private q = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0); private hush = 0;
+  constructor(scene: THREE.Object3D, private w: World, readonly van: Van) { this.driver = new Person(scene, w, CREW); this.driver.on = false; van.root.visible = false; }
+  get here() { return this.state !== 'fuera'; }
+  get parked() { return this.state === 'parada'; }
+  /** metros que faltan hasta el punto de recogida */
+  get left() { return this.state === 'llega' ? IN.len - this.s : this.parked ? 0 : -1; }
+  /** umbral trasero y dirección de salida */
+  get rear() { const s = Math.sin(this.heading), c = -Math.cos(this.heading); return { x: this.pos.x - s * VAN.sill, z: this.pos.z - c * VAN.sill, dx: -s, dz: -c }; }
+  call() { if (this.state === 'fuera') { this.s = 0; this.speed = 6; this.state = 'llega'; this.van.root.visible = true; this.driver.on = true; this.track(IN); this.y = this.pos.y = this.w.height(this.pos.x, this.pos.z); } }
+  depart() { if (this.parked) { this.open = 0; this.s = 0; this.state = 'sale'; this.hush = 1.6; this.stamp++; } }
+  reset() { this.state = 'fuera'; this.speed = 0; this.open = 0; this.van.root.visible = false; this.van.doors[0] = this.van.doors[1] = 0; this.driver.on = false; this.stamp++; }
+  private track(r: Route) { const [x, z] = r.at(this.s); this.heading = r.yaw(this.s); this.pos.x = x + Math.sin(this.heading) * VAN.rear; this.pos.z = z - Math.cos(this.heading) * VAN.rear; }
+
+  advance(dt: number, tracks: Tracks) {
+    const v = this.van; v.doors[0] = damp(v.doors[0], this.open, 2.4, dt); v.doors[1] = damp(v.doors[1], this.open > 0.5 && v.doors[0] < 0.35 ? 0 : this.open, 2.4, dt); v.cab = this.parked ? 1 : 0;
+    if (!this.here) return;
+    let want = 0; const r = this.state === 'llega' ? IN : OUT, v0 = this.speed;
+    if (this.state !== 'parada') {
+      const rest = this.state === 'llega' ? this.left : 1e9; want = 12.5;
+      for (let k = 0; k <= 22; k += 2) want = Math.min(want, Math.sqrt(2.1 / Math.max(1e-3, Math.abs(r.bend(this.s + k))) + 2 * 1.5 * k)); // frena antes de la curva
+      want = Math.min(want, Math.sqrt(2 * 1.25 * Math.max(0, rest)) + (rest > 0.05 ? 0.12 : 0)); if (this.hush > 0) { if (Math.max(...v.doors) < 0.03) this.hush -= dt; want = 0; }
+      this.speed = Math.max(0, this.speed + clamp(want - this.speed, -3.2 * dt, 1.5 * dt)); this.s += this.speed * dt; this.track(r);
+      v.steer = damp(v.steer, Math.atan(r.bend(this.s) * 4.25), 5, dt); v.roll += this.speed * dt / VAN.wheel;
+      if (this.state === 'llega' && rest < 0.06) { this.state = 'parada'; this.speed = 0; this.stamp++; }
+      if (this.state === 'sale' && this.s >= OUT.len - 2.5) { this.reset(); return; }
+      const s = Math.sin(this.heading), c = -Math.cos(this.heading); if (this.speed > 0.4) for (const e of [-1, 1]) tracks.trail('van' + e, this.pos.x - s * VAN.rear - c * VAN.track * e, this.pos.z - c * VAN.rear + s * VAN.track * e, s, c, 0.11, 0.35, 0.6);
+    } else v.steer = damp(v.steer, 0, 1, dt);
+    const acc = (this.speed - v0) / Math.max(dt, 1e-3); v.brake = damp(v.brake, acc < -0.25 || (this.parked && this.open < 0.5) ? 1 : 0, 9, dt); v.blue = this.state === 'sale' && this.hush > 0 ? 0.6 : 1; v.head = 1;
+    // cuatro ruedas sobre el terreno, con la carrocería cabeceando al frenar
+    const s = Math.sin(this.heading), c = -Math.cos(this.heading), h = (f: number, e: number) => this.w.height(this.pos.x + s * f - c * e, this.pos.z + c * f + s * e), fr = (h(-VAN.front, 0.85) + h(-VAN.front, -0.85)) / 2, bk = (h(-VAN.rear, 0.85) + h(-VAN.rear, -0.85)) / 2, L = VAN.rear - VAN.front;
+    const k = (x: number, t: number, w: number) => damp(x, t, w, dt); this.dive = k(this.dive, clamp(acc * 0.006, -0.02, 0.015), 4);
+    this.pitch = k(this.pitch, Math.atan((fr - bk) / L), 9); this.roll = k(this.roll, Math.atan((h(0, 0.85) - h(0, -0.85)) / 1.7) * 0.9 - clamp(this.speed ** 2 * r.bend(this.s) * 0.006, -0.03, 0.03), 5);
+    this.y = k(this.y, bk + (fr - bk) * (VAN.rear / L), 14); this.pos.y = this.y - VAN.sit;
+    const root = v.root; root.position.copy(this.pos); root.rotation.set(this.pitch + this.dive, -this.heading, -this.roll, 'YXZ'); root.updateMatrixWorld();
+    v.caster.position.copy(root.position); v.caster.quaternion.copy(root.quaternion);
+    const d = this.driver; d.pos.set(-0.446, 0.42, -0.86).applyMatrix4(root.matrixWorld); d.heading = this.heading; d.act = 'sit'; d.tilt = this.q.copy(root.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(this.up, this.heading));
+    const a = v.steer * 1.6; for (const i of [0, 1]) { const t = (i ? 0.35 : Math.PI - 0.35) - a; this.hands[i].set(-0.446 + Math.cos(t) * 0.19, 1.50 + Math.sin(t) * 0.17, -2.16 + Math.sin(t) * 0.06).applyMatrix4(root.matrixWorld); } d.hands = this.hands;
+  }
+  /** Cápsulas de choque; va después del helicóptero, que vacía la lista. */
+  solid() {
+    if (!this.here) return; const s = Math.sin(this.heading), c = -Math.cos(this.heading), p = this.pos;
+    for (const e of [-0.45, 0.45]) this.w.capsules.push({ x0: p.x + s * 2.9 - c * e, z0: p.z + c * 2.9 + s * e, x1: p.x - s * 2.9 - c * e, z1: p.z - c * 2.9 + s * e, r: 0.60, y0: p.y, y1: p.y + 2.7 });
+  }
+  update(dt: number, cam: THREE.Camera, spray: Spray) {
+    this.eye.setFromMatrixPosition(cam.matrixWorld); this.van.sync(dt, this.eye); this.driver.update(dt, cam);
+    if (this.here && this.speed > 3 && this.pos.distanceTo(this.eye) < 90 && Math.random() < dt * this.speed * 3) { const s = Math.sin(this.heading), c = -Math.cos(this.heading), e = Math.random() < 0.5 ? -0.85 : 0.85, x = this.pos.x - s * 2.1 - c * e, z = this.pos.z - c * 2.1 + s * e; spray.puff(x, this.w.height(x, z) + 0.08, z, s * this.speed * 0.3 + (Math.random() - 0.5), 0.5 + Math.random() * 0.8, c * this.speed * 0.3 + (Math.random() - 0.5), 0.10 + Math.random() * 0.16, 0.6, 0.35); }
+    void G;
+  }
+}
