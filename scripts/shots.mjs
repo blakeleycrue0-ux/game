@@ -59,7 +59,22 @@ if (arg('atlas', '')) {
     writeFileSync(`${out}/${k}.png`, Buffer.from(d, 'base64'));
   }
 }
+// pose a pie: figura principal en la cima, sin física
+const pose = (act, speed, a, dist, up, look, sec = 1, fov = 32) => page.evaluate(([act, speed, a, dist, up, look, sec, fov]) => {
+  const g = game; g.begin(); g.auto(false);
+  const x = g.poseAt?.[0] ?? 4, z = g.poseAt?.[1] ?? -14, y = g.field.height(x, z);
+  const w = { pos: { x, y, z }, heading: 0.5, speed, act };
+  g.rig.update = (dt) => g.rig.walk(dt, w);
+  for (let i = 0; i < sec * 60; i++) g.rig.walk(1 / 60, w);
+  g.phys.pos.x = x; g.phys.pos.z = z; g.phys.pos.y = y;
+  g.chase.update = () => { const c = g.cam; c.fov = fov; c.updateProjectionMatrix(); c.position.set(x + Math.sin(0.5 + a) * dist, y + up, z - Math.cos(0.5 + a) * dist); c.lookAt(x, y + look, z); c.updateMatrixWorld(); };
+}, [act, speed, a, dist, up, look, sec, fov]);
 const SHOTS = {
+  m_frente: () => pose('stand', 0, 0.5, 3.4, 1.4, 0.95), m_detras: () => pose('stand', 0, 2.75, 3.4, 1.6, 0.95),
+  m_lado: () => pose('stand', 0, 1.6, 3.4, 1.4, 0.95), m_cara: () => pose('stand', 0, 0.55, 1.5, 1.72, 1.55), m_espalda: () => pose('stand', 0, 2.9, 1.6, 1.6, 1.35),
+  m_anda: () => pose('stand', 1.5, 1.5, 3.6, 1.2, 0.9, 1.3), m_anda2: () => pose('stand', 1.5, 1.5, 3.6, 1.2, 0.9, 1.6), m_corre: () => pose('stand', 3.8, 1.5, 3.6, 1.2, 0.9, 1.4), m_corre2: () => pose('stand', 3.8, 1.2, 3.6, 1.2, 0.9, 1.55),
+  m_rodilla: () => pose('kneel', 0, 1.2, 3.2, 1.2, 0.6), m_trabaja: () => pose('work', 0, -0.9, 3.2, 1.2, 0.6), m_radio: () => pose('radio', 0, 0.4, 2.4, 1.6, 1.3), m_saluda: () => pose('wave', 0, 0.4, 3.8, 1.4, 1.1),
+  m_tumbado: () => pose('lie', 0, 1.2, 3.2, 1.6, 0.3), m_herido: () => pose('hurt', 0, 0.9, 3.2, 1.3, 0.4), m_sentado: () => pose('sit', 0, 1.1, 3.2, 1.3, 0.8),
   menu: () => page.evaluate(() => 0),
   cima: () => at(0, 0, 0, 0),
   pista1: () => at(-120, 0, 12, 2.2),
@@ -87,7 +102,7 @@ const SHOTS = {
   aerea: async () => { await at(-300, 0, 0, 0); await cam([-120, 120, 60], [30, 0, -420], 60); },
   rocas: async () => { await at(-300, 0, 0, 0); await cam([-20, 2.2, 12], [-34, 1, 30], 55); },
 };
-await page.evaluate(async () => { const m = await import('/src/world/layout.ts'); game.lines = { p: m.pisteAt, t: m.trailAt }; game._cu = game.chase.update; });
+await page.evaluate(async () => { const m = await import('/src/world/layout.ts'); game.lines = { p: m.pisteAt, t: m.trailAt }; game._cu = game.chase.update; game._ru = game.rig.update; });
 if (arg('film', '')) { // tira de fotogramas: --film=z,desvío,velocidad,cada,n
   const [z, dx, v, every, n] = arg('film', '').split(',').map(Number);
   await at(z, dx, v, 0);
@@ -98,7 +113,7 @@ if (arg('film', '')) { // tira de fotogramas: --film=z,desvío,velocidad,cada,n
   }
 }
 for (const n of names.length ? names : arg('film', '') ? [] : Object.keys(SHOTS)) {
-  await page.evaluate(() => { game.chase.update = game._cu; });
+  await page.evaluate(() => { game.chase.update = game._cu; game.rig.update = game._ru; });
   await SHOTS[n]();
   if (n !== 'menu') await page.evaluate(() => { game.cam.near = 0.12; });
   await page.waitForTimeout(n === 'menu' ? 400 : 600);

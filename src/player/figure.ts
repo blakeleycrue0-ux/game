@@ -1,0 +1,278 @@
+/** Personaje: una sola malla con piel (cuerpo, ropa y equipo) y un material que pinta el uniforme en pose de reposo. */
+import * as THREE from 'three';
+import raw from '../assets/patroller.bin?inline';
+import { bytesOf } from '../world/alps';
+import { shader, SHADOWS } from '../shaders';
+import { ANKLE, BONES, EYE, HEM, MESH, NECK, PACK_Y, PACK_Z, REST, type BoneName } from './joints';
+
+export { BONES, REST, type BoneName };
+
+const geos: THREE.BufferGeometry[] = [];
+function geometries() {
+  if (geos.length) return geos;
+  const b = bytesOf(raw);
+  let o = 0;
+  const u16 = (n: number) => { const r = new Uint16Array(n); for (let i = 0; i < n; i++) r[i] = b[o + i] | (b[o + n + i] << 8); o += 2 * n; return r; };
+  const undo = (z: Uint16Array) => { let p = 0; for (let i = 0; i < z.length; i++) { p = (p + ((z[i] >> 1) ^ -(z[i] & 1))) & 0xffff; z[i] = p; } return z; };
+  const u8 = (n: number) => { o += n; return b.subarray(o - n, o); };
+  for (const [n, t] of MESH.lods) {
+    const P = [0, 1, 2].map(() => undo(u16(n))), ix = undo(u16(t * 3));
+    const pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), dat = new Uint8Array(n * 4), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
+    for (let a = 0; a < 3; a++) for (let i = 0; i < n; i++) pos[i * 3 + a] = MESH.o[a] + P[a][i] * MESH.s[a];
+    for (let a = 0; a < 3; a++) { const d = u8(n); let p = 0; for (let i = 0; i < n; i++) { p = (p + d[i]) & 255; nor[i * 4 + a] = p; } }
+    for (let a = 0; a < 2; a++) { const d = u8(n); for (let i = 0; i < n; i++) dat[i * 4 + a] = d[i]; }
+    for (let a = 0; a < 3; a++) { const d = u8(n); for (let i = 0; i < n; i++) si[i * 4 + a] = d[i]; }
+    for (let a = 0; a < 2; a++) { const d = u8(n); for (let i = 0; i < n; i++) sw[i * 4 + a] = d[i]; }
+    for (let i = 0; i < n; i++) sw[i * 4 + 2] = Math.max(0, 255 - sw[i * 4] - sw[i * 4 + 1]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+    g.setAttribute('aD', new THREE.BufferAttribute(dat, 4));
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true));
+    g.setIndex(new THREE.BufferAttribute(ix, 1));
+    geos.push(g);
+  }
+  return geos;
+}
+
+/** Colores: chaqueta, 2.º tono, pantalón, casco, franja del casco, lente, mochila, esquí. */
+export interface Outfit { jacket: number; second: number; pants: number; helmet: number; stripe: number; lens: number; pack: number; ski: number; rescue: boolean; bag: boolean }
+export const RESCUE: Outfit = { jacket: 0xb0170f, second: 0x1f2226, pants: 0x2a2e34, helmet: 0xe2e0da, stripe: 0xa8160e, lens: 0xc06a1c, pack: 0x1b1d20, ski: 0xd9d7d1, rescue: true, bag: true };
+
+const arm = (a: string, b: string) => { const p = REST[a], q = REST[b], d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d); return { p, d: d.map((v) => v / l), l }; };
+const UA = arm('uarmR', 'farmR'), FA = arm('farmR', 'handR');
+
+function material(o: Outfit) {
+  const c = (h: number) => ({ value: new THREE.Color(h) });
+  return shader({
+    uniforms: {
+      cJ: c(o.jacket), cS: c(o.second), cP: c(o.pants), cH: c(o.helmet), cT: c(o.stripe), cL: c(o.lens), cB: c(o.pack), cK: c(o.ski),
+      uRescue: { value: o.rescue ? 1 : 0 }, uBag: { value: o.bag ? 1 : 0 },
+    },
+    vertex: /* glsl */ `
+      #include <skinning_pars_vertex>
+      attribute vec4 aD; uniform float uBag;
+      varying vec3 vW, vN, vR, vRN; varying float vAO; flat varying int vM;
+      void main(){
+        vR = position; vRN = normal; vM = int(aD.x + 0.5); vAO = aD.y / 255.0;
+        #include <skinbase_vertex>
+        vec3 objectNormal = normal;
+        #include <skinnormal_vertex>
+        vec3 transformed = position;
+        #include <skinning_vertex>
+        vec4 w = modelMatrix * vec4(transformed, 1.0);
+        vW = w.xyz; vN = mat3(modelMatrix) * objectNormal;
+        gl_Position = projectionMatrix * viewMatrix * w;
+        if (uBag < 0.5 && (vM == 8 || vM == 9 || vM == 10)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      }`,
+    fragment: SHADOWS + /* glsl */ `
+      uniform vec3 cJ, cS, cP, cH, cT, cL, cB, cK; uniform float uRescue;
+      varying vec3 vW, vN, vR, vRN; varying float vAO; flat varying int vM;
+      float aa(float d){ return fwidth(d) * 0.75 + 1e-5; }
+      float ln(float d, float w){ float a = aa(d); return 1.0 - smoothstep(w - a, w + a, abs(d)); }
+      float st(float d){ float a = aa(d); return smoothstep(-a, a, d); }
+      float bx(vec2 p, vec2 b){ vec2 q = abs(p) - b; return -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0)); }
+      // insignia ficticia: escudo redondeado, cruz blanca y cresta de montaña debajo
+      void badge(vec2 p, float s, inout vec3 alb, inout float gl, vec3 ground){
+        p /= s; float px = fwidth(p.x) + fwidth(p.y);
+        if (px > 1.2) return;
+        float sh = bx(p, vec2(0.74, 0.82)) + 0.20;
+        float k = smoothstep(-px, px, sh), rim = smoothstep(-px, px, sh - 0.075);
+        float cr = max(bx(p - vec2(0.0, 0.16), vec2(0.17, 0.50)), bx(p - vec2(0.0, 0.16), vec2(0.50, 0.17)));
+        float mt = -abs(p.y + 0.56 + abs(abs(p.x) - 0.24) * 0.75) + 0.055;
+        mt = min(mt, 0.58 - abs(p.x));
+        vec3 c = mix(vec3(0.80), ground, rim);
+        c = mix(c, vec3(0.86), smoothstep(-px, px, max(cr, mt)));
+        alb = mix(alb, c, k); gl = mix(gl, 0.10, k);
+      }
+      vec3 envir(vec3 R){
+        float ridge = 0.05 + (texture2D(uNoise, vec2(atan(R.x, R.z) * 0.35, 0.3)).r - 0.5) * 0.34;
+        vec3 sky = mix(vec3(0.66, 0.78, 0.95), vec3(0.13, 0.28, 0.66), smoothstep(0.0, 0.7, R.y));
+        vec3 snow = vec3(0.70, 0.74, 0.82) * mix(1.0, 0.55, smoothstep(-0.02, ridge, R.y));
+        return mix(snow, sky, smoothstep(ridge - 0.03, ridge + 0.03, R.y)) + uSunCol * pow(max(dot(R, uSunDir), 0.0), 220.0) * 5.0;
+      }
+      void main(){
+        vec3 N = normalize(vN), V = normalize(cameraPosition - vW), r = vR;
+        float ax = abs(r.x), front = step(r.z, 0.03), camD = distance(cameraPosition, vW);
+        vec3 alb = vec3(0.02); float gl = 0.08, cloth = 0.0, seam = 0.0, refl = 0.0, bump = 0.0, mirror = 0.0, sss = 0.0;
+        if (vM == 0) {
+          // ---------------- chaqueta técnica
+          cloth = 1.0; bump = 1.0; alb = cJ; gl = 0.07;
+          vec3 pa = vec3(ax, r.yz);
+          float ua = dot(pa - vec3(${UA.p.join(',')}), vec3(${UA.d.join(',')})), fa = dot(pa - vec3(${FA.p.join(',')}), vec3(${FA.d.join(',')}));
+          float isArm = smoothstep(${(UA.p[0] + 0.02).toFixed(3)}, ${(UA.p[0] + 0.05).toFixed(3)}, ax);
+          // canesú y hombros en segundo tono, laterales y codos reforzados
+          float yoke = r.y - (${(NECK - 0.115).toFixed(4)} + 0.045 * smoothstep(0.02, 0.17, ax) - 1.05 * max(0.0, ax - 0.175));
+          float side = min(${(HEM + 0.36).toFixed(3)} - r.y, 0.052 - abs(r.z - 0.045)) * step(ax, 0.25);
+          float under = min(fa + 0.05, (${FA.p[1].toFixed(4)} + ${FA.d[1].toFixed(4)} * fa) - 0.006 - r.y) * isArm;
+          float dark = max(st(yoke), max(st(side) * (1.0 - isArm), st(under) * isArm));
+          dark = max(dark, st(fa - ${(FA.l - 0.055).toFixed(3)}) * isArm);
+          alb = mix(alb, cS, dark);
+          alb = mix(alb, cS, st(r.y - ${(NECK + 0.005).toFixed(4)}) );
+          float line = ln(yoke + 0.006, 0.0035);
+          // cremallera central con solapa, bolsillos de pecho y costuras
+          float zip = ln(r.x, 0.0036) * front;
+          alb = mix(alb, vec3(0.012), zip);
+          seam = max(ln(r.x - 0.020, 0.0012) * front, ln(yoke, 0.0014));
+          seam = max(seam, ln(r.y - ${(HEM + 0.018).toFixed(4)}, 0.0012) * (1.0 - isArm));
+          seam = max(seam, max(ln(ua - 0.012, 0.0013), ln(fa - ${(FA.l - 0.055).toFixed(3)}, 0.0014)) * isArm);
+          float pz = ln(r.y - ${(NECK - 0.120).toFixed(4)} - (ax - 0.08) * 0.35, 0.0030) * step(abs(ax - 0.082), 0.045) * front;
+          float hz = ln(ax - 0.128 + (r.y - ${(HEM + 0.10).toFixed(3)}) * 0.25, 0.0030) * step(abs(r.y - ${(HEM + 0.10).toFixed(3)}), 0.062) * front;
+          alb = mix(alb, vec3(0.010), max(pz, hz));
+          if (uRescue > 0.5) {
+            // bandas reflectantes: faldón, pecho, brazo y antebrazo
+            float b1 = ln(r.y - ${(HEM + 0.062).toFixed(4)}, 0.0135) * (1.0 - isArm);
+            float b2 = ln(r.y - ${(NECK - 0.262).toFixed(4)}, 0.0120) * (1.0 - isArm);
+            float b3 = ln(ua - 0.205, 0.0125) * isArm, b4 = ln(fa - 0.135, 0.0125) * isArm;
+            refl = max(max(b1, b2), max(b3, b4));
+            float edge = max(max(ln(r.y - ${(HEM + 0.062).toFixed(4)}, 0.0185), ln(r.y - ${(NECK - 0.262).toFixed(4)}, 0.0168)) * (1.0 - isArm), max(ln(ua - 0.205, 0.0172), ln(fa - 0.135, 0.0172)) * isArm);
+            alb = mix(alb, cS, edge);
+            alb = mix(alb, vec3(0.46, 0.47, 0.48) * (0.93 + 0.07 * step(0.5, fract((r.x + r.y) * 160.0))), refl);
+            refl = max(refl, line);
+            alb = mix(alb, vec3(0.46), line);
+            // insignias: manga y pecho izquierdo; nombre en el derecho
+            vec3 o3 = cross(vec3(${UA.d.join(',')}), vec3(0.0, 0.0, 1.0));
+            if (isArm > 0.99 && ua > 0.05 && dot(vRN * vec3(sign(r.x), 1.0, 1.0), normalize(vec3(0.75, 0.62, 0.1))) > 0.35) badge(vec2(r.z - ${(UA.p[2]).toFixed(3)}, 0.112 - ua), 0.038, alb, gl, cJ * 0.9);
+            if (vRN.z < -0.2) {
+              float tag = bx(vec2(r.x - 0.088, r.y - ${(NECK - 0.205).toFixed(4)}), vec2(0.036, 0.011));
+              alb = mix(alb, vec3(0.74), st(tag));
+              alb = mix(alb, vec3(0.03), st(tag - 0.004) * step(0.42, fract(r.x * 130.0)) * step(abs(r.y - ${(NECK - 0.205).toFixed(4)}), 0.0045));
+            }
+          } else { alb = mix(alb, vec3(0.75), line * 0.6); }
+        } else if (vM == 1) {
+          // ---------------- pantalón: rodilla y bajo reforzados, cremallera lateral
+          cloth = 1.0; bump = 1.0; alb = cP; gl = 0.06;
+          vec2 k = vec2(ax - ${REST.shinR[0].toFixed(3)}, r.y - ${(REST.shinR[1] - 0.03).toFixed(3)});
+          float knee = min(bx(k, vec2(0.062, 0.115)) + 0.02, (0.01 - r.z) * 2.0);
+          float cuff = min(${(ANKLE + 0.17).toFixed(3)} - r.y, ${(REST.footR[0] + 0.012).toFixed(3)} - ax);
+          float ref = max(st(knee), st(cuff));
+          alb = mix(alb, cS * 0.65, ref);
+          seam = max(max(ln(knee, 0.0014), ln(cuff, 0.0014)), ln(r.z - 0.045, 0.0016) * step(${REST.thighR[0].toFixed(3)}, ax));
+          seam = max(seam, ln(r.y - ${(HEM - 0.235).toFixed(3)}, 0.0013) * step(r.z, 0.02) * step(ax, 0.2));
+          alb = mix(alb, vec3(0.008), ln(r.z - 0.052, 0.0026) * step(${REST.thighR[0].toFixed(3)}, ax) * step(r.y, ${(HEM - 0.10).toFixed(3)}));
+          if (uRescue > 0.5) {
+            refl = ln(r.y - ${(ANKLE + 0.235).toFixed(3)}, 0.0125);
+            alb = mix(alb, vec3(0.44), refl);
+          }
+        } else if (vM == 2) {
+          // ---------------- cara; el cuello va cubierto
+          float gait = r.y - ${(EYE[1] - 0.112).toFixed(4)} - 1.3 * max(0.0, r.z - ${(EYE[2] + 0.055).toFixed(3)});
+          float g = st(-gait);
+          vec3 sk = vec3(0.50, 0.275, 0.185) * (0.92 + 0.16 * texture2D(uNoise, r.xy * 7.0).r);
+          float nose = exp(-dot(r.xy - vec2(0.0, ${(EYE[1] - 0.042).toFixed(4)}), r.xy - vec2(0.0, ${(EYE[1] - 0.042).toFixed(4)})) * 1400.0);
+          sk = mix(sk, vec3(0.52, 0.17, 0.12), 0.35 * nose + 0.22 * exp(-pow((r.y - ${(EYE[1] - 0.045).toFixed(4)}) * 32.0, 2.0)) * smoothstep(0.02, 0.05, ax));
+          float lip = exp(-pow((r.y - ${(EYE[1] - 0.080).toFixed(4)}) * 150.0, 2.0)) * smoothstep(0.029, 0.014, ax);
+          sk = mix(sk, vec3(0.36, 0.115, 0.095), lip * 0.75);
+          float beard = smoothstep(${(EYE[1] - 0.062).toFixed(4)}, ${(EYE[1] - 0.092).toFixed(4)}, r.y) * (1.0 - lip);
+          sk = mix(sk, vec3(0.17, 0.105, 0.075), beard * 0.38 * (0.6 + 0.8 * texture2D(uNoise, r.xy * 22.0).a));
+          alb = mix(sk, vec3(0.030, 0.032, 0.036), g); cloth = g; sss = 1.0 - g; gl = mix(0.16, 0.03, g); bump = g * 0.8;
+        } else if (vM == 3) {
+          // ---------------- casco
+          gl = 0.34; alb = cH;
+          alb = mix(alb, cT, st(0.0215 - ax) * st(r.y - ${(EYE[1] + 0.06).toFixed(3)}));
+          alb = mix(alb, vec3(0.70), ln(ax - 0.0235, 0.0014) * st(r.y - ${(EYE[1] + 0.06).toFixed(3)}));
+          float ear = min(${(EYE[1] + 0.012).toFixed(4)} - r.y, r.z - ${(EYE[2] + 0.02).toFixed(3)});
+          alb = mix(alb, vec3(0.022), st(ear)); gl = mix(gl, 0.05, st(ear));
+          if (uRescue > 0.5) badge(vec2((r.z - ${(EYE[2] + 0.10).toFixed(3)}) * sign(-r.x) * -1.0, r.y - ${(EYE[1] + 0.058).toFixed(4)}) , 0.024, alb, gl, cT);
+          alb *= mix(0.25, 1.0, smoothstep(0.25, 0.6, vAO));
+        } else if (vM == 4) { alb = cL * 0.10; gl = 1.0; mirror = 1.0; }
+        else if (vM == 5) { alb = vec3(0.016); gl = 0.22; }
+        else if (vM == 6) {
+          cloth = 0.6; bump = 0.7; gl = 0.10; alb = uRescue > 0.5 ? vec3(0.030, 0.031, 0.034) : cS * 0.8;
+        } else if (vM == 7) {
+          // ---------------- botas de esquí
+          alb = mix(vec3(0.030, 0.031, 0.034), vec3(0.055), st(r.y - ${(ANKLE - 0.02).toFixed(3)})); gl = 0.36;
+          float bk = st(abs(ax - ${REST.footR[0].toFixed(3)}) - 0.0505) * step(0.06, r.y) * st(r.x * sign(r.x) - ${REST.footR[0].toFixed(3)});
+          alb = mix(alb, vec3(0.42, 0.43, 0.44), bk * 0.85); gl = mix(gl, 0.75, bk);
+        } else if (vM == 8) {
+          // ---------------- mochila médica
+          cloth = 1.0; bump = 0.6; gl = 0.07; alb = cB;
+          vec2 q = vec2(r.x, r.y - ${PACK_Y.toFixed(4)});
+          float rear = step(${(PACK_Z + 0.118).toFixed(4)}, r.z);
+          float pk = bx(q - vec2(0.0, -0.070), vec2(0.094, 0.094)) + 0.010;
+          alb = mix(alb, cJ * 0.92, st(pk) * rear);
+          seam = max(ln(pk, 0.0016) * rear, ln(q.y - 0.150, 0.0014));
+          alb = mix(alb, vec3(0.008), ln(bx(q - vec2(0.0, -0.075), vec2(0.082, 0.102)), 0.0026) * rear * step(-0.02, q.y));
+          if (uRescue > 0.5) {
+            float cr = max(bx(q - vec2(0.0, -0.078), vec2(0.0145, 0.046)), bx(q - vec2(0.0, -0.078), vec2(0.046, 0.0145)));
+            alb = mix(alb, vec3(0.80), st(cr) * rear); refl = st(cr) * rear * 0.5;
+            float bd = ln(q.y - 0.090, 0.0095) * rear * step(ax, 0.135);
+            alb = mix(alb, vec3(0.46), bd); refl = max(refl, bd);
+          }
+        } else if (vM == 9) { alb = vec3(0.020, 0.021, 0.023) * (0.8 + 0.4 * step(0.5, 0.5)); cloth = 0.6; gl = 0.10; }
+        else if (vM == 10) {
+          alb = vec3(0.020); gl = 0.22;
+          float led = 1.0 - smoothstep(0.0, 0.004, distance(r.xy, vec2(-0.089, ${(NECK - 0.071).toFixed(4)})));
+          alb = mix(alb, vec3(1.6, 0.15, 0.05), led);
+        } else if (vM == 11) {
+          // ---------------- tabla
+          float e = st(ax - 0.0335); alb = cK; gl = 0.42;
+          alb = mix(alb, cS, st(0.36 - abs(r.z + 0.52)) * (1.0 - e));
+          alb = mix(alb, cT, (ln(r.z + 0.15, 0.013) + ln(r.z - 0.38, 0.007) + ln(r.z - 0.41, 0.007)) * (1.0 - e));
+          alb = mix(alb, vec3(0.02), e);
+        } else { alb = vec3(0.34, 0.35, 0.36); gl = 0.6; }
+
+        alb *= 1.0 - 0.55 * seam;
+        float detail = 1.0 - smoothstep(4.0, 14.0, camD);
+        if (bump > 0.0 && detail > 0.0) {
+          // arrugas pequeñas y trama, ancladas al tejido
+          vec2 q = vec2(r.x + r.z * 0.8, r.y);
+          float f0 = texture2D(uNoise, q * vec2(0.9, 1.3)).r * 0.55 + texture2D(uNoise, q * vec2(2.7, 3.6)).r * 0.30 - 0.03 * seam;
+          float near = 1.0 - smoothstep(0.10, 0.30, (fwidth(q.x) + fwidth(r.y)) * 230.0);
+          f0 += near * 0.03 * (sin(q.x * 1450.0) * sin(r.y * 1450.0));
+          vec3 dpx = dFdx(vW), dpy = dFdy(vW), r1 = cross(dpy, N), r2 = cross(N, dpx);
+          float det = dot(dpx, r1);
+          vec3 g = sign(det) * (dFdx(f0) * r1 + dFdy(f0) * r2);
+          N = normalize(abs(det) * N - g * 0.034 * bump * detail);
+        }
+        float ins = indoors(vW);
+        float sh = min(treeShadow(vW + uSunDir * 0.3, 0.003), skierShadow(vW + N * 0.022, 0.0035));
+        float ndl = dot(N, uSunDir), nl = mix(max(ndl, 0.0), clamp((ndl + 0.16) / 1.16, 0.0, 1.0), cloth * 0.8);
+        vec3 nl3 = mix(vec3(nl), clamp((ndl + vec3(0.42, 0.20, 0.12)) / vec3(1.42, 1.20, 1.12), 0.0, 1.0), sss);
+        float occ = mix(1.0, vAO, 0.92);
+        vec3 amb = mix(uBounce * 1.05, uSkyCol * 0.80, N.y * 0.5 + 0.5);
+        amb = mix(amb, lampLight(vW, N), ins);
+        vec3 H = normalize(V + uSunDir);
+        float nh = max(dot(N, H), 0.0), fr = pow(1.0 - max(dot(N, V), 0.0), 5.0), sunOcc = smoothstep(0.12, 0.55, vAO);
+        vec3 sun = uSunCol * sh * sunOcc;
+        vec3 c = alb * (sun * nl3 + amb * occ * (0.55 + 0.45 * occ));
+        c += sun * nl * gl * pow(nh, mix(10.0, 180.0, gl)) * mix(0.9, 5.0, gl);
+        // brillo rasante del tejido
+        c += amb * cloth * 0.16 * fr * occ;
+        vec3 R = reflect(-V, N);
+        vec3 en = mix(envir(R), lampLight(vW, R) * 0.4, ins);
+        c += en * occ * gl * (0.05 + 0.85 * fr) * (1.0 - cloth * 0.8);
+        if (mirror > 0.0) c = (en * mix(cL * vec3(1.5, 1.25, 1.1) + 0.05, vec3(1.0), 0.08 + 0.92 * fr) * mix(0.45, 1.0, smoothstep(-0.25, 0.35, R.y)) + vec3(0.012)) * (0.3 + 0.7 * occ) + sun * pow(nh, 300.0) * 6.0;
+        // retrorreflexión: devuelve la luz hacia quien mira desde el lado del sol
+        c += refl * (sun * (0.10 + 0.55 * pow(max(dot(V, uSunDir), 0.0), 6.0)) + amb * 0.22) * (0.4 + 0.6 * nl);
+        gl_FragColor = vec4(grade(applyFog(c, vW)), 1.0);
+      }`,
+  });
+}
+
+export class Figure {
+  readonly root = new THREE.Group();
+  readonly bones = {} as Record<BoneName, THREE.Bone>;
+  readonly mesh: THREE.SkinnedMesh;
+  private geo = geometries();
+  /** esquís puestos */
+  skis = true;
+  constructor(readonly outfit: Outfit = RESCUE) {
+    // Huesos planos (sin jerarquía): el rig coloca cada uno en el espacio de `root`.
+    const list = BONES.map((b) => {
+      const o = new THREE.Bone(), r = REST[b];
+      if (r) o.position.set(...r);
+      this.bones[b] = o;
+      this.root.add(o);
+      return o;
+    });
+    this.root.updateMatrixWorld(true);
+    this.mesh = new THREE.SkinnedMesh(this.geo[0], material(outfit));
+    this.mesh.bind(new THREE.Skeleton(list), new THREE.Matrix4());
+    this.mesh.frustumCulled = false;
+    this.root.add(this.mesh);
+  }
+  setLod(far: boolean) { this.mesh.geometry = this.geo[far ? 1 : 0]; }
+  dispose() { this.mesh.skeleton.dispose(); (this.mesh.material as THREE.Material).dispose(); }
+}

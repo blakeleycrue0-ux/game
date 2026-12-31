@@ -22,6 +22,9 @@ export const G = {
   /** densidad de la bruma: 1 = día claro */
   uHaze: { value: 1 },
   uExpo: { value: 0.345 },
+  /** interior de la base (caja en mundo) y encendido de sus lámparas */
+  uInMin: { value: new THREE.Vector3(1e6, 1e6, 1e6) },
+  uInMax: { value: new THREE.Vector3(-1e6, -1e6, -1e6) },
 };
 
 export const COMMON = /* glsl */ `
@@ -30,6 +33,7 @@ precision highp sampler2DShadow;
 uniform float uTime;
 uniform vec3 uSunDir, uSunCol, uSkyCol, uBounce, uFogCol, uFocus;
 uniform float uHaze, uExpo;
+uniform vec3 uInMin, uInMax;
 uniform sampler2D uNoise;
 uniform highp sampler2DShadow uShTree;
 uniform highp sampler2DShadow uShSkier;
@@ -61,6 +65,17 @@ vec3 grade(vec3 x){
   x = mix(vec3(l), x, 1.06);
   x = clamp(x, 0.0, 1.0);
   return mix(x*12.92, 1.055*pow(x, vec3(1.0/2.4)) - 0.055, step(0.0031308, x));
+}
+/** 1 dentro de la base. Ahí no llega el cielo: manda la luz cálida de las lámparas. */
+float indoors(vec3 p){
+  vec3 a = smoothstep(uInMin - 0.1, uInMin + 0.1, p), b = 1.0 - smoothstep(uInMax - 0.1, uInMax + 0.1, p);
+  return a.x * a.y * a.z * b.x * b.y * b.z;
+}
+vec3 lampLight(vec3 p, vec3 N){
+  vec2 g = abs(fract((p.xz - uInMin.xz) / vec2(4.4, 3.6)) - 0.5) * vec2(4.4, 3.6);
+  float h = max(uInMax.y - p.y, 0.15), r2 = dot(g, g);
+  float d = (0.42 + 0.58 * max(N.y, 0.0)) * (3.6 / (3.0 + r2 * 0.55 + h * 0.35));
+  return vec3(1.95, 1.62, 1.22) * d * 0.62 + vec3(0.50, 0.45, 0.40) * (0.75 + 0.25 * N.y);
 }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 `;

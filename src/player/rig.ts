@@ -1,19 +1,21 @@
 /**
- * Animación procedural: la pose nace de la física (inclinación, canto, impacto, frenada…)
- * pasa por muelles y se resuelve con IK. No hay clips que cortar: todo fluye de un estado a otro.
+ * Animación procedural: la pose nace de la física o de la marcha, pasa por muelles y se resuelve con IK.
+ * No hay clips que cortar: cada modo describe una Pose y los cambios de modo se funden.
  */
 import * as THREE from 'three';
 import { clamp, clamp01, lerp, smoothstep, Spring } from '../core/math';
 import { noise2 } from '../core/noise';
-import { FOREARM, J, SHIN, THIGH, UPARM, type BoneName, type SkierModel } from './skier';
+import { REST, type BoneName, type Figure } from './figure';
+import { ANKLE, GRIP } from './joints';
 import type { SkierPhysics } from './physics';
-import type { HeightField } from '../world/terrain';
 
-const V = () => new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0);
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const Q = () => new THREE.Quaternion();
+const UP = V(0, 1, 0), FWD = V(0, 0, -1), XAX = V(1, 0, 0);
+type Ground = { height(x: number, z: number): number; normal(x: number, z: number, o: THREE.Vector3, e?: number): THREE.Vector3 };
 
 /** Cuaternión que lleva (dir0, hint0) a (dir, hint). */
-const _m = new THREE.Matrix4(), _x = V(), _y = V(), _z = V(), _q0 = new THREE.Quaternion();
+const _m = new THREE.Matrix4(), _x = V(), _y = V(), _z = V(), _q0 = Q(), _q1 = Q();
 function frame(dir: THREE.Vector3, hint: THREE.Vector3, out: THREE.Quaternion) {
   _y.copy(dir).normalize();
   _x.crossVectors(_y, hint);
@@ -26,7 +28,7 @@ function orient(d0: THREE.Vector3, h0: THREE.Vector3, d: THREE.Vector3, h: THREE
   frame(d0, h0, _q0).invert();
   return frame(d, h, out).multiply(_q0);
 }
-/** IK de dos huesos: devuelve la articulación intermedia. */
+/** IK de dos huesos: devuelve la articulación intermedia (y acerca `t` si no alcanza). */
 function joint(a: THREE.Vector3, t: THREE.Vector3, l1: number, l2: number, hint: THREE.Vector3, out: THREE.Vector3) {
   const d = t.clone().sub(a);
   let L = d.length();
@@ -37,8 +39,41 @@ function joint(a: THREE.Vector3, t: THREE.Vector3, l1: number, l2: number, hint:
   const h = hint.clone().addScaledVector(d, -hint.dot(d)).normalize();
   return out.copy(a).addScaledVector(d, l1 * c).addScaledVector(h, l1 * s);
 }
+const rest = (b: string) => V(...REST[b]);
+const LIMB = ['L', 'R'].map((S) => {
+  const h = rest('thigh' + S), k = rest('shin' + S), a = rest('foot' + S), s = rest('uarm' + S), e = rest('farm' + S), w = rest('hand' + S), g = GRIP[S as 'L' | 'R'];
+  return {
+    th: k.clone().sub(h), sh: a.clone().sub(k), ua: e.clone().sub(s), fa: w.clone().sub(e), bend: e.clone().sub(s.clone().add(w).multiplyScalar(0.5)),
+    hip: h.sub(rest('pelvis')), shd: s.sub(rest('chest')), gd: V(...g.d), gax: V(...g.ax), gc: V(...g.c).sub(w), l: [k.distanceTo(rest('thigh' + S)), a.distanceTo(k), 0, 0],
+  };
+});
+for (const l of LIMB) { l.l[2] = l.ua.length(); l.l[3] = l.fa.length(); }
+const LEG = LIMB[0].l[0] + LIMB[0].l[1];
+const SP = rest('spine').sub(rest('pelvis')), CH = rest('chest').sub(rest('spine')), HE = rest('head').sub(rest('chest'));
 
-const FWD = new THREE.Vector3(0, 0, -1);
+/** Pose completa relativa al origen de la figura. */
+export class Pose {
+  P = V(0, 0.98, 0);
+  q = [Q(), Q(), Q(), Q()]; // pelvis, columna, pecho, cabeza
+  foot = [V(-0.12, 0, 0), V(0.12, 0, 0)];
+  fq = [Q(), Q()];
+  knee = [V(0, 0, -1), V(0, 0, -1)];
+  hand = [V(-0.3, 0.9, 0), V(0.3, 0.9, 0)];
+  elbow = [V(-1, -1, 1), V(1, -1, 1)];
+  /** eje del puño (hacia el pulgar) */
+  grip = [V(0, 0, -1), V(0, 0, -1)];
+  pole = [V(0, 1, 0), V(0, 1, 0)];
+  /** altura de la bota sobre el apoyo: 0,045 con esquí */
+  lift = 0;
+  private vs() { return [this.P, ...this.foot, ...this.knee, ...this.hand, ...this.elbow, ...this.grip, ...this.pole]; }
+  private qs() { return [...this.q, ...this.fq]; }
+  copy(o: Pose) { const a = this.vs(), b = o.vs(); a.forEach((v, i) => v.copy(b[i])); const c = this.qs(), d = o.qs(); c.forEach((v, i) => v.copy(d[i])); this.lift = o.lift; return this; }
+  mix(o: Pose, t: number) { const a = this.vs(), b = o.vs(); a.forEach((v, i) => v.lerp(b[i], t)); const c = this.qs(), d = o.qs(); c.forEach((v, i) => v.slerp(d[i], t)); this.lift = lerp(this.lift, o.lift, t); return this; }
+  turn(q: THREE.Quaternion) { for (const v of this.vs()) v.applyQuaternion(q); for (const c of this.qs()) c.premultiply(q); return this; }
+}
+
+export type Act = 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point';
+export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null }
 
 export class Rig {
   private lean = new Spring(0, 2.1, 0.78);
@@ -67,7 +102,138 @@ export class Rig {
   readonly ski = [0, 1].map(() => ({ pos: V(), fwd: V(), side: V() }));
   edgeAngle = 0;
 
-  constructor(private m: SkierModel, private field: HeightField) {}
+  private pose = new Pose();
+  private from = new Pose();
+  private shown = new Pose();
+  private mode = '';
+  private blend = 1;
+  private phase = 0;
+  private gait = new Spring(0, 1.6, 1);
+  /** agarres en mundo (camilla): sustituyen a los bastones */
+  tow: [THREE.Vector3, THREE.Vector3] | null = null;
+  poles = true;
+  readonly origin = V();
+
+  constructor(private m: Figure, private field: Ground) {}
+
+  private enter(mode: string, dt: number, sec: number) {
+    if (mode !== this.mode) { if (this.mode) { this.from.copy(this.shown); this.blend = 0; } this.mode = mode; }
+    this.blend = Math.min(1, this.blend + dt / sec);
+  }
+
+  /** Funde con el modo anterior y coloca los huesos. */
+  private solve(skis: boolean, poles: boolean) {
+    const p = this.shown.copy(this.pose), B = this.m.bones;
+    if (this.blend < 1) { const t = this.blend * this.blend * (3 - 2 * this.blend); p.copy(this.from).mix(this.pose, t); }
+    const set = (b: BoneName, pos: THREE.Vector3, rot: THREE.Quaternion) => { B[b].position.copy(pos); B[b].quaternion.copy(rot); };
+    const sp = SP.clone().applyQuaternion(p.q[0]).add(p.P), ch = CH.clone().applyQuaternion(p.q[1]).add(sp), he = HE.clone().applyQuaternion(p.q[2]).add(ch);
+    set('pelvis', p.P, p.q[0]); set('spine', sp, p.q[1]); set('chest', ch, p.q[2]); set('head', he, p.q[3]);
+    for (const i of [0, 1]) {
+      const S = i ? 'R' : 'L', l = LIMB[i], q = Q();
+      // pierna
+      const h = l.hip.clone().applyQuaternion(p.q[0]).add(p.P);
+      const an = V(0, ANKLE + p.lift, 0.03).applyQuaternion(p.fq[i]).add(p.foot[i]);
+      const kn = joint(h, an, l.l[0], l.l[1], p.knee[i], V());
+      set(('thigh' + S) as BoneName, h, orient(l.th, FWD, kn.clone().sub(h), p.knee[i], q));
+      set(('shin' + S) as BoneName, kn, orient(l.sh, FWD, an.clone().sub(kn), p.knee[i], q));
+      set(('foot' + S) as BoneName, an, p.fq[i]);
+      const ski = B[('ski' + S) as BoneName];
+      ski.position.copy(p.foot[i]); ski.quaternion.copy(p.fq[i]); ski.scale.setScalar(skis ? 1 : 0);
+      // brazo
+      const shd = l.shd.clone().applyQuaternion(p.q[2]).add(ch), hd = p.hand[i].clone();
+      const el = joint(shd, hd, l.l[2], l.l[3], p.elbow[i], V());
+      set(('uarm' + S) as BoneName, shd, orient(l.ua, l.bend, el.clone().sub(shd), p.elbow[i], q));
+      const fa = hd.clone().sub(el);
+      set(('farm' + S) as BoneName, el, orient(l.fa, l.bend, fa, p.elbow[i], q));
+      const hq = orient(l.gax, l.gd, p.grip[i], fa, Q());
+      set(('hand' + S) as BoneName, hd, hq);
+      const po = B[('pole' + S) as BoneName];
+      po.position.copy(l.gc).applyQuaternion(hq).add(hd);
+      frame(p.pole[i], FWD, po.quaternion);
+      po.scale.setScalar(poles ? 1 : 0);
+    }
+  }
+
+  /** A pie, de rodillas, tumbado… Todo en ejes locales y luego se gira al rumbo. */
+  walk(dt: number, w: Walker) {
+    this.t += dt;
+    const t = this.t, p = this.pose, v = this.gait.step(w.speed, dt), move = smoothstep(0.12, 0.9, v), run = smoothstep(2.1, 3.4, v);
+    this.enter(w.act, dt, w.act === 'lie' ? 0.8 : 0.38);
+    const e = (y: number, pit: number, r: number, o: THREE.Quaternion) => o.setFromAxisAngle(UP, -y).multiply(_q0.setFromAxisAngle(XAX, -pit)).multiply(_q1.setFromAxisAngle(FWD, r));
+    const br = Math.sin(t * 1.6) * 0.012, look = w.look ?? 0;
+    p.lift = 0;
+    const duty = lerp(0.64, 0.36, run), T = lerp(1.18, 0.66, smoothstep(0.6, 3.4, v)), S = v * T * duty;
+    this.phase = (this.phase + (dt / T) * (v > 0.05 ? 1 : 0)) % 1;
+    const ph = this.phase * Math.PI * 2;
+    // ---- base: de pie o andando
+    p.P.set(Math.cos(ph) * 0.022 * move * (1 - run) + Math.sin(t * 0.5) * 0.008 * (1 - move), 0.975 - 0.018 * move - 0.05 * run + (Math.cos(ph * 2 + 0.7) * lerp(0.016, 0.042, run)) * move + br * 0.2, 0.03 - 0.03 * run);
+    const lean = 0.05 * move + 0.17 * run, tw = Math.sin(ph) * lerp(0.10, 0.17, run) * move;
+    e(tw, lean * 0.6, Math.cos(ph) * 0.03 * move, p.q[0]);
+    e(-tw * 0.1, lean, 0, p.q[1]);
+    e(-tw * 0.8, lean * 1.1 + br, 0, p.q[2]);
+    e(look, 0.03 + lean * 0.2 + Math.sin(t * 0.37) * 0.03 * (1 - move), 0, p.q[3]);
+    for (const i of [0, 1]) {
+      const s = i ? 1 : -1, u = (this.phase + (i ? 0.5 : 0)) % 1;
+      let f: number, y = 0, pit: number;
+      if (u < duty) { const k = u / duty; f = S * (0.5 - k); pit = 0.26 * (1 - smoothstep(0, 0.16, k)) - 0.52 * smoothstep(0.72, 1, k); }
+      else { const k = (u - duty) / (1 - duty); f = S * (-0.5 + smoothstep(0, 1, k) * 0.7 + k * 0.3); y = Math.sin(Math.PI * k) * lerp(0.085, 0.20, run); pit = lerp(-0.52, 0.26, smoothstep(0.05, 0.85, k)) - 0.5 * run * Math.sin(Math.PI * Math.min(1, k * 1.6)); }
+      pit *= move;
+      p.foot[i].set(s * lerp(0.125, 0.085, move), y * move + (pit < 0 ? Math.sin(-pit) * 0.17 : Math.sin(pit) * 0.10), -f * move - (1 - move) * (i ? 0.03 : -0.03));
+      p.fq[i].setFromAxisAngle(UP, -s * lerp(0.16, 0.05, move)).multiply(_q0.setFromAxisAngle(XAX, pit));
+      p.knee[i].set(s * lerp(0.22, 0.05, move), 0, -1);
+      const sw = -Math.sin(ph + (i ? Math.PI : 0)) * -1 * move, bend = run;
+      p.hand[i].set(s * lerp(0.36, 0.30, move), lerp(0.945, 0.985, move) + 0.17 * bend + Math.abs(sw) * lerp(0.03, 0.10, run), -0.05 - sw * lerp(0.20, 0.26, run) * s * s - 0.10 * bend);
+      p.elbow[i].set(s * 0.55, -0.35, 1);
+      p.grip[i].set(-s * 0.25, 0.25 + 0.6 * bend, -1).normalize();
+      p.pole[i].set(0, 1, 0);
+    }
+    const act = w.act;
+    if (act === 'radio') {
+      // mano izquierda al micro del tirante, cabeza hacia él
+      p.hand[0].set(-0.115, 1.435, -0.265); p.elbow[0].set(-0.9, -0.9, 0.25); p.grip[0].set(0.25, 1, -0.25).normalize();
+      e(-0.20, 0.17 + Math.sin(t * 5.3) * 0.02, -0.10, p.q[3]);
+    } else if (act === 'wave' || act === 'point') {
+      const k = act === 'wave' ? Math.sin(t * 5.2) : 0;
+      for (const i of act === 'wave' ? [0, 1] : [1]) { const s = i ? 1 : -1; p.hand[i].set(s * (0.34 + 0.13 * k), act === 'wave' ? 1.93 : 1.45, act === 'wave' ? -0.10 : -0.62); p.elbow[i].set(s, -0.3, 0.2); p.grip[i].set(-s * 0.6, 0.6, -0.2).normalize(); }
+    } else if (act === 'kneel' || act === 'work') {
+      const k = act === 'work' ? 1 : 0, a = t * 3.1;
+      p.P.set(0.0, 0.515 + br, 0.05);
+      e(0, 0.24 + 0.10 * k, 0, p.q[0]); e(0, 0.40 + 0.16 * k, 0, p.q[1]); e(0.05 * Math.sin(a * 0.5) * k, 0.55 + 0.20 * k + br, 0, p.q[2]); e(look * 0.6 + 0.12 * Math.sin(a * 0.31) * k, 0.62 + 0.10 * k, 0, p.q[3]);
+      p.foot[0].set(-0.17, 0, -0.30); p.fq[0].setFromAxisAngle(UP, 0.12); p.knee[0].set(-0.32, 0.25, -1);
+      p.foot[1].set(0.15, 0.135, 0.43); p.fq[1].setFromAxisAngle(XAX, -1.12); p.knee[1].set(0.10, -0.55, -1);
+      for (const i of [0, 1]) {
+        const s = i ? 1 : -1, b = a + i * 2.1;
+        p.hand[i].set(s * (0.15 + 0.045 * Math.sin(b) * k), lerp(0.60, 0.40, k) + 0.045 * Math.sin(b * 1.3) * k, -0.50 - 0.08 * k + 0.05 * Math.cos(b * 0.8) * k);
+        p.elbow[i].set(s, -0.5, 0.5); p.grip[i].set(-s * 0.75, 0.25, -0.55).normalize();
+      }
+    } else if (act === 'sit') {
+      p.P.set(0, 0.70, 0.18); e(0, 0.10, 0, p.q[0]); e(0, 0.16, 0, p.q[1]); e(0, 0.22 + br, 0, p.q[2]); e(look, 0.05, 0, p.q[3]);
+      for (const i of [0, 1]) {
+        const s = i ? 1 : -1;
+        p.foot[i].set(s * 0.27, 0.27, -0.22); p.fq[i].identity(); p.knee[i].set(s * 0.22, 0.5, -1);
+        p.hand[i].set(s * 0.33, 1.02, -0.47); p.elbow[i].set(s, -0.6, 0.4); p.grip[i].set(-s, 0.1, 0.1).normalize();
+      }
+    } else if (act === 'lie' || act === 'hurt') {
+      const h = act === 'hurt' ? 1 : 0; // herido: incorporado sobre un codo, se sujeta la pierna
+      const pit = lerp(-1.50, -0.72, h);
+      p.P.set(0, 0.150, 0); e(0, lerp(-1.52, -1.05, h), 0, p.q[0]); e(0, lerp(-1.50, -0.86, h), 0, p.q[1]); e(0, pit + br, 0, p.q[2]);
+      e(look + Math.sin(t * 0.8) * 0.12, lerp(-1.36, -0.18, h) + Math.sin(t * 0.6) * 0.05, 0, p.q[3]);
+      for (const i of [0, 1]) {
+        const s = i ? 1 : -1, up = h * (i ? 1 : 0);
+        p.foot[i].set(s * 0.13, lerp(0.135, 0.06, up), -0.86 + 0.24 * up); p.fq[i].setFromAxisAngle(UP, -s * 0.22).multiply(_q0.setFromAxisAngle(XAX, lerp(1.38, 0.72, up))); p.knee[i].set(s * 0.15, 1, -0.15);
+        p.hand[i].set(s * 0.10, 0.36 + br, lerp(0.13, 0.0, 1)); p.elbow[i].set(s, 0.05, 0.3); p.grip[i].set(-s * 0.9, 0.1, 0.3).normalize();
+      }
+      if (h) { p.hand[1].set(0.17, 0.37 + 0.01 * Math.sin(t * 2.2), -0.36); p.hand[0].set(-0.34, 0.09, 0.28); p.elbow[0].set(-0.8, 0.3, 0.8); }
+    }
+    this.origin.set(w.pos.x, w.pos.y, w.pos.z);
+    p.turn(_q1.setFromAxisAngle(UP, -w.heading));
+    if (w.tilt) p.turn(w.tilt);
+    if (w.hands) for (const i of [0, 1]) p.hand[i].copy(w.hands[i]).sub(this.origin);
+    // los pies pisan el terreno real
+    if (act !== 'lie' && act !== 'sit' && !w.tilt) for (const i of [0, 1]) p.foot[i].y += clamp(this.field.height(w.pos.x + p.foot[i].x, w.pos.z + p.foot[i].z) - w.pos.y, -0.35, 0.35);
+    this.m.root.position.copy(this.origin);
+    this.solve(false, false);
+  }
 
   reset() {
     for (const s of [this.lean, this.edge, this.twist, this.skiYaw, this.wedge, this.tuck, this.air, this.fall, this.look, this.pushW]) s.set(0);
@@ -111,7 +277,10 @@ export class Rig {
 
     // ---------- marco de referencia
     const C = V().set(p.pos.x, p.pos.y, p.pos.z);
-    m.root.position.copy(C);
+    m.root.position.copy(C); this.origin.copy(C);
+    this.enter('ski', dt, 0.4);
+    const pose = this.pose;
+    pose.lift = 0.045;
     this.n.set(p.normal.x, p.normal.y, p.normal.z);
     const U = this.up.lerp(this.n.clone().lerp(UP, 0.42).normalize(), 1 - Math.exp(-9 * dt)).normalize().clone();
     this.fallYaw += dt * fall * this.fallSide * Math.min(5, v * 0.55);
@@ -123,7 +292,7 @@ export class Rig {
 
     // ---------- esquís
     const stance = 0.142 + 0.022 * smoothstep(5, 18, v) + 0.20 * wedge + 0.05 * Math.abs(lean) + 0.03 * hockey;
-    const feet: THREE.Vector3[] = [];
+    const feet = pose.foot;
     const q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
     for (const i of [0, 1]) {
       const s = i ? 1 : -1;
@@ -152,18 +321,17 @@ export class Rig {
       const r = f.clone().cross(nrm).normalize(), n2 = r.clone().cross(f);
       q.setFromRotationMatrix(_m.makeBasis(r, n2, f.clone().negate()));
       q.premultiply(q2.setFromAxisAngle(f, roll));
-      const foot = m.feet[i];
-      foot.position.copy(w).sub(C);
-      foot.quaternion.copy(q);
-      feet.push(foot.position.clone());
+      feet[i].copy(w).sub(C);
+      pose.fq[i].copy(q);
       const k = this.ski[i];
       k.pos.copy(w); k.fwd.copy(f); k.side.set(1, 0, 0).applyQuaternion(q);
     }
 
     // ---------- pelvis y columna
     const mid = feet[0].clone().add(feet[1]).multiplyScalar(0.5);
+    const hipL = ANKLE + 0.045 + (hip - 0.165) * (LEG / 0.81);
     const back = 0.045 + (0.80 - Math.min(hip, 0.8)) * 0.62 + 0.05 * tuck;
-    const P = mid.clone().addScaledVector(U, hip * Math.cos(lean)).addScaledVector(R, Math.sin(lean) * hip * 0.93 - p.stopSide * hockey * -0.10).addScaledVector(F, -back - 0.09 * hockey);
+    const P = mid.clone().addScaledVector(U, hipL * Math.cos(lean)).addScaledVector(R, Math.sin(lean) * hipL * 0.93 - p.stopSide * hockey * -0.10).addScaledVector(F, -back - 0.09 * hockey);
     if (fall > 0.01) {
       const down = U.clone().multiplyScalar(0.21 + 0.05 * Math.abs(Math.sin(t * 7)) * clamp01(v / 8)).addScaledVector(R, this.fallSide * 0.08).addScaledVector(F, -0.05);
       P.lerp(down, clamp01(fall));
@@ -178,27 +346,14 @@ export class Rig {
     const qS = basis(torsoYaw * 0.7 + skiYaw * 0.22, pitch * 0.92, lean * 0.40 + fr);
     const breathe = Math.sin(t * 1.7) * 0.012 * (0.4 + idle);
     const qC = basis(torsoYaw + push * 0, pitch * 1.18 + breathe + 0.35 * fall, lean * 0.24 + fr);
-    const B = m.bones;
-    const set = (b: BoneName, pos: THREE.Vector3, rot: THREE.Quaternion) => { B[b].position.copy(pos); B[b].quaternion.copy(rot); };
-    const sp = P.clone().add(V().set(0, J.spineY - J.hipY, 0).applyQuaternion(qP));
-    const ch = sp.clone().add(V().set(0, J.chestY - J.spineY, 0).applyQuaternion(qS));
-    const he = ch.clone().add(V().set(0, J.neckY - J.chestY, 0).applyQuaternion(qC));
-    set('pelvis', P, qP); set('spine', sp, qS); set('chest', ch, qC);
+    pose.P.copy(P); pose.q[0].copy(qP); pose.q[1].copy(qS); pose.q[2].copy(qC);
     // la cabeza se mantiene nivelada y se adelanta a la curva
-    set('head', he, basis(look, lerp(0.10, 0.02, idle) + 0.12 * tuck + 0.3 * fall, lean * 0.12 + fr * 0.8));
-
-    // ---------- piernas
+    pose.q[3].copy(basis(look, lerp(0.10, 0.02, idle) + 0.12 * tuck + 0.3 * fall, lean * 0.12 + fr * 0.8));
     for (const i of [0, 1]) {
-      const s = i ? 1 : -1, S = i ? 'R' : 'L';
-      const h = P.clone().add(V().set(s * J.hipX, 0, 0).applyQuaternion(qP));
-      const foot = m.feet[i];
-      const an = foot.position.clone().add(V().set(0, J.ankleY + 0.035, 0.0).applyQuaternion(foot.quaternion));
-      const kneeDir = V().set(0, 0, -1).applyQuaternion(foot.quaternion).addScaledVector(R, Math.sin(lean) * 0.5 - s * wedge * 0.3 + s * 0.08);
-      const kn = joint(h, an, THIGH, SHIN, kneeDir, V());
-      const th = kn.clone().sub(h), sh = an.clone().sub(kn);
-      set(('thigh' + S) as BoneName, h, orient(V().set(s * (J.kneeX - J.hipX), J.kneeY - J.hipY, 0), FWD, th, kneeDir, new THREE.Quaternion()));
-      set(('shin' + S) as BoneName, kn, orient(V().set(s * (J.ankleX - J.kneeX), J.ankleY - J.kneeY, 0), FWD, sh, kneeDir, new THREE.Quaternion()));
+      const s = i ? 1 : -1;
+      pose.knee[i].set(0, 0, -1).applyQuaternion(pose.fq[i]).addScaledVector(R, Math.sin(lean) * 0.5 - s * wedge * 0.3 + s * 0.08);
     }
+    const ch = SP.clone().applyQuaternion(qP).add(P).add(CH.clone().applyQuaternion(qS));
 
     // ---------- clavada de bastón al iniciar cada giro
     const dir = Math.sign(p.steer);
@@ -212,11 +367,11 @@ export class Rig {
     // ---------- brazos y bastones
     const qA = basis(torsoYaw + look * 0.15, pitch * 0.35 + 0.35 * fall, lean * 0.3 + fr);
     for (const i of [0, 1]) {
-      const s = i ? 1 : -1, S = i ? 'R' : 'L';
+      const s = i ? 1 : -1;
       this.plant[i] = Math.max(0, this.plant[i] - dt / 0.55);
       const pl = Math.sin(Math.PI * clamp01(this.plant[i])) ;
       const bounce = this.handY[i].step((p.impact - 0.2 * Math.abs(p.latAcc) / 20) * -0.12 + chatter * 1.4 + air * (0.14 + 0.05 * Math.sin(t * 3 + i)), dt);
-      const shd = ch.clone().add(V().set(s * J.shX, J.shY - J.chestY, 0).applyQuaternion(qC));
+      const shd = ch.clone().add(LIMB[i].shd.clone().applyQuaternion(qC));
       const st = Math.sin(this.stroke), stF = push * (1 - tuck);
       const bal = clamp(lean * s, -1, 1); // brazo exterior algo más alto y abierto
       const tgt = V().set(
@@ -227,30 +382,29 @@ export class Rig {
       if (fall > 0.01) tgt.lerp(_x.set(s * 0.35, 0.18 + 0.16 * Math.sin(t * 8 + i * 2) * clamp01(v / 6), -0.28), clamp01(fall));
       const hd = shd.clone().add(tgt.applyQuaternion(qA));
       const eh = V().set(s * lerp(0.85, 0.35, tuck), -0.75, 0.55).applyQuaternion(qA);
-      const el = joint(shd, hd, UPARM, FOREARM, eh, V());
-      const d0 = V().set(s * (J.elX - J.shX), J.elY - J.shY, 0), d1 = V().set(s * (J.haX - J.elX), J.haY - J.elY, 0);
-      set(('uarm' + S) as BoneName, shd, orient(d0, _z.set(0, 0, 1).clone(), el.clone().sub(shd), eh, new THREE.Quaternion()));
-      const fa = hd.clone().sub(el), qF = orient(d1, V().set(0, 0, 1), fa, eh, new THREE.Quaternion());
-      set(('farm' + S) as BoneName, el, qF);
-      const hand = m.hands[i];
-      hand.position.copy(hd);
-      frame(fa.clone().negate(), F, hand.quaternion);
+      pose.elbow[i].copy(eh);
+      pose.hand[i].copy(hd);
       // bastón: arrastra hacia atrás con la velocidad, vertical al clavar o en parado
       const trail = clamp01(smoothstep(1, 9, v) * (1 - pl) + tuck) * (1 - idle);
       const pd = V().addScaledVector(F, lerp(0.10, -0.78, trail) + pl * 0.35 - stF * 0.45).addScaledVector(U, lerp(-1, lerp(-0.62, -0.16, tuck), trail)).addScaledVector(R, s * (0.10 + 0.10 * air) + lean * 0.12);
       if (fall > 0.01) pd.lerp(V().addScaledVector(R, s * 0.8).addScaledVector(F, 0.5).addScaledVector(U, 0.05), clamp01(fall));
       pd.normalize();
-      const pole = m.poles[i];
-      const grip = hd.clone().add(V().set(0, -0.052, -0.012).applyQuaternion(hand.quaternion));
+      const grip = hd;
       // la punta nunca atraviesa la nieve
       const tip = grip.clone().addScaledVector(pd, 1.1).add(C), g = this.field.height(tip.x, tip.z) - 0.05;
       if (tip.y < g) {
         tip.y = g;
         pd.copy(tip).sub(C).sub(grip).normalize();
       }
-      pole.position.copy(grip);
-      frame(pd.negate(), F, pole.quaternion);
+      pose.pole[i].copy(pd).negate();
+      pose.grip[i].copy(pose.pole[i]);
+      if (this.tow && fall < 0.3) {
+        // camilla: puños en los tiradores, brazos atrás y abajo
+        pose.hand[i].copy(this.tow[i]).sub(C);
+        pose.elbow[i].copy(R).multiplyScalar(s * 0.8).addScaledVector(U, -0.1).addScaledVector(F, -0.7);
+        pose.grip[i].copy(F).addScaledVector(U, 0.5).normalize();
+      }
     }
-    void FWD;
+    this.solve(true, this.poles && !this.tow);
   }
 }

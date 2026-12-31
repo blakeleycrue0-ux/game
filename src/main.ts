@@ -12,7 +12,7 @@ import { placeRocks, Rocks } from './world/rocks';
 import { makePoles } from './world/props';
 import { Shadows } from './world/shadows';
 import { SkierPhysics, type Controls, type Obstacle } from './player/physics';
-import { SkierModel } from './player/skier';
+import { Figure } from './player/figure';
 import { Rig } from './player/rig';
 import { ChaseCamera } from './player/camera';
 import { makeFlakes, Spray, Tracks } from './player/snowfx';
@@ -64,7 +64,7 @@ async function boot() {
   await run((function* () { yield 1; })(), 88, 95);
 
   const scene = new THREE.Scene(), rockSet = new Rocks(rocks), poles = makePoles(field);
-  const model = new SkierModel(), rig = new Rig(model, field), chase = new ChaseCamera(field), tracks = new Tracks(field);
+  const model = new Figure(), rig = new Rig(model, field), chase = new ChaseCamera(field), tracks = new Tracks(field);
   const spray = new Spray(tier.spray, field);
   scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray >> 1));
   const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
