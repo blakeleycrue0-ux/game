@@ -179,9 +179,7 @@ function material(o: Outfit) {
           float ear = min(${(EYE[1] + 0.012).toFixed(4)} - r.y, r.z - ${(EYE[2] + 0.02).toFixed(3)});
           alb = mix(alb, vec3(0.022), st(ear)); gl = mix(gl, 0.05, st(ear));
           if (uRescue > 0.5) badge(vec2((r.z - ${(EYE[2] + 0.10).toFixed(3)}) * sign(-r.x) * -1.0, r.y - ${(EYE[1] + 0.058).toFixed(4)}) , 0.024, alb, gl, cT);
-          vec2 hv = vec2(ax - 0.052, r.z - ${(EYE[2] + 0.085).toFixed(3)}); float top = st(r.y - ${(EYE[1] + 0.075).toFixed(3)});
-          float vent = 0.0; for (int k = 0; k < 3; k++) vent = max(vent, st(bx(hv - vec2(0.004 * float(k), -0.045 + 0.046 * float(k)), vec2(0.0052, 0.0155)) + 0.004)); vent *= top;
-          alb = mix(alb, vec3(0.012), vent); gl = mix(gl, 0.02, vent);
+          float rib = ln(ax - 0.050, 0.0012) * st(r.y - ${(EYE[1] + 0.085).toFixed(3)}); alb *= 1.0 - 0.75 * rib;
           float jn = ln(r.y - ${(EYE[1] + 0.047).toFixed(4)} - 0.10 * max(0.0, r.z - ${(EYE[2] + 0.06).toFixed(3)}), 0.0011); alb *= 1.0 - 0.7 * jn;
           alb *= 0.90 + 0.16 * texture2D(uNoise, r.xz * 2.6 + r.y).r; gl *= 0.75 + 0.5 * texture2D(uNoise, r.xy * 4.0).r;
           alb *= mix(0.25, 1.0, smoothstep(0.25, 0.6, vAO));

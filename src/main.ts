@@ -84,6 +84,7 @@ async function boot() {
   const applyTier = () => {
     forest.setQuality(tier.d0, tier.d1);
     terrain.lodScale = tier.lod;
+    under.amount = tier.lod > 0.9 ? 1 : tier.lod - 0.15;
   };
   applyTier();
 

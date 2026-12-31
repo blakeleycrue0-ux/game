@@ -38,8 +38,8 @@ function blade(b: Buf, pts: C3[], w: number, a: number, c0: C3, c1: C3, H: numbe
 function stem(b: Buf, p: C3, d: C3, len: number, w: number, r: () => number, depth: number, H: number, col: C3, lodMul: number) {
   const pts: C3[] = [p]; let q = p, v = d; const seg = depth ? 2 : 3;
   for (let k = 0; k < seg; k++) { v = [v[0] + (r() - 0.5) * 0.45, v[1] + (r() - 0.35) * 0.25, v[2] + (r() - 0.5) * 0.45]; const l = Math.hypot(...v), s = len / seg / l; q = [q[0] + v[0] * s, q[1] + v[1] * s, q[2] + v[2] * s]; pts.push(q); }
-  const a = r() * 6.28; blade(b, pts, w, a, col, col.map((x) => x * 1.35) as C3, H, 0.55); blade(b, pts, w, a + 1.57, col, col.map((x) => x * 1.35) as C3, H, 0.55);
-  if (depth < 2) for (let k = 0; k < 3 * lodMul; k++) { const i = 1 + ((r() * (pts.length - 1)) | 0), o = pts[i], g = r() * 6.283; stem(b, o, [d[0] * 0.5 + Math.cos(g) * 0.75, 0.55 + r() * 0.5, d[2] * 0.5 + Math.sin(g) * 0.75], len * lerp(0.35, 0.6, r()), w * 0.55, r, depth + 1, H, col, lodMul); }
+  const a = r() * 6.28; blade(b, pts, w, a, col, col.map((x) => x * 1.35) as C3, H, 0.55); if (depth < 2) blade(b, pts, w, a + 1.57, col, col.map((x) => x * 1.35) as C3, H, 0.55);
+  if (depth < 2) for (let k = 0; k < (depth ? 2 : 3) * lodMul; k++) { const i = 1 + ((r() * (pts.length - 1)) | 0), o = pts[i], g = r() * 6.283; stem(b, o, [d[0] * 0.5 + Math.cos(g) * 0.75, 0.55 + r() * 0.5, d[2] * 0.5 + Math.sin(g) * 0.75], len * lerp(0.35, 0.6, r()), w * 0.55, r, depth + 1, H, col, lodMul); }
 }
 /** montoncito de nieve al pie: ancla la planta al suelo */
 function heap(b: Buf, R: number, h: number, r: () => number) {
@@ -79,6 +79,8 @@ void main(){
 
 interface Item { k: number; x: number; y: number; z: number; s: number; rot: number; gx: number; gz: number; h: number }
 export class Under {
+  /** proporción de plantas según la calidad */
+  amount = 1;
   readonly group = new THREE.Group(); readonly shadowGroup = new THREE.Group();
   private sets: { geo: THREE.InstancedBufferGeometry; mesh: THREE.Mesh; p: THREE.InstancedBufferAttribute; q: THREE.InstancedBufferAttribute; n: number }[];
   private cells = new Map<number, Item[]>(); private last = new THREE.Vector3(1e9, 0, 0); private mark = new THREE.Vector3(1e9, 0, 0); private slot = 1;
@@ -132,7 +134,7 @@ export class Under {
     if (d > 1.3) { T[this.slot].set(this.mark.x, who.y + 0.6, this.mark.z, d < 20 ? Math.min(1, 0.25 + speed * 0.09) : 0); this.slot = (this.slot % 5) + 1; this.mark.set(who.x, who.y, who.z); }
     if (cam.distanceToSquared(this.last) < 6) return; this.last.copy(cam);
     for (const s of this.sets) s.n = 0;
-    for (let i = Math.floor((cam.x - FAR) / CELL); i <= Math.floor((cam.x + FAR) / CELL); i++) for (let j = Math.floor((cam.z - FAR) / CELL); j <= Math.floor((cam.z + FAR) / CELL); j++) for (const o of this.cell(i, j)) { const s = this.sets[o.k]; if (s.n * 4 >= s.p.array.length || (o.x - cam.x) ** 2 + (o.z - cam.z) ** 2 > FAR * FAR) continue; s.p.array.set([o.x, o.y, o.z, o.s], s.n * 4); s.q.array.set([o.rot, o.gx, o.gz, o.h], s.n * 4); s.n++; }
+    for (let i = Math.floor((cam.x - FAR) / CELL); i <= Math.floor((cam.x + FAR) / CELL); i++) for (let j = Math.floor((cam.z - FAR) / CELL); j <= Math.floor((cam.z + FAR) / CELL); j++) for (const o of this.cell(i, j)) { const s = this.sets[o.k]; if (o.h > this.amount || s.n * 4 >= s.p.array.length || (o.x - cam.x) ** 2 + (o.z - cam.z) ** 2 > FAR * FAR) continue; s.p.array.set([o.x, o.y, o.z, o.s], s.n * 4); s.q.array.set([o.rot, o.gx, o.gz, o.h], s.n * 4); s.n++; }
     for (const s of this.sets) { s.geo.instanceCount = s.n; s.mesh.visible = s.n > 0; for (const a of [s.p, s.q]) { a.clearUpdateRanges(); a.addUpdateRange(0, s.n * 4); a.needsUpdate = true; } }
 
   }

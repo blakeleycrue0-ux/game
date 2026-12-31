@@ -21,6 +21,24 @@ El juego es ahora **Mountain Rescue**: base transitable, patrullero nuevo y seis
 | Vibración | Hecho | Sin comprobar |
 | DualSense real en Chrome y Safari del Mac | Pendiente | Lo prueba el usuario |
 
+## Realismo · Diciembre de 2026
+
+"Probado" es con capturas dentro del juego y, donde se indica, con medida o robot. El tacto en vivo lo juzga el usuario.
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Rescatista: tejido mate, casco, gafas, reposo, arranque, parada y giro con peso | Probado | Capturas |
+| Pies sin patinar | Probado | Medido: 0,3 mm por fotograma de media andando; hasta 11 mm en medias vueltas |
+| Física del esquí: canto progresivo, carga, derrape que luego muerde, frenada, aire y aterrizaje | Probado | 17 pruebas y seis misiones; falta juzgar el tacto |
+| Interior de la base: operaciones, enfermería, descanso, taquillas y garaje | Probado | Capturas y misiones |
+| Exterior: máquina pisanieves, leña, combustible, vallas, señales, antena, huellas y roderas | Probado | Capturas |
+| Nieve con relieve, zonas pisadas y montones | Probado | Capturas |
+| Bosque: alerces, troncos secos, tocones, matas, hierba, piedras y troncos caídos | Probado | Capturas y robot |
+| Plantas y ramas que se apartan al pasar | Hecho | Falta verlo en movimiento |
+| Helicóptero y moto rehechos | Probado | Capturas; la cabina del helicóptero no tiene interior visible |
+| Luz, oclusión ambiental y garaje iluminado | Probado | Capturas; la oclusión solo en calidad alta |
+| Rendimiento | Falta pulido | Calidad alta: unos 450 dibujados y 1,85 M de triángulos en pista (antes 420 y 1,38 M). Fotogramas por segundo sin medir en un equipo real |
+
 ## Siguientes fases, en este orden
 
 | Tarea | Estado |
@@ -38,8 +56,8 @@ El juego es ahora **Mountain Rescue**: base transitable, patrullero nuevo y seis
 | Pista pisada, nieve polvo, hielo, rocas, carteles | Probado | Capturas |
 | Telecabina en marcha con estaciones y cabinas | Probado | Capturas |
 | Pista de servicio | Falta pulido | Es sencilla |
-| Fundido de árboles cercanos | Falta pulido | Punteado visible a pocos metros |
-| Interior de la base | Falta pulido | Algo oscuro y con mobiliario sencillo |
+| Fundido de árboles cercanos | Falta pulido | Ya no hay punteado junto a la cámara; queda algo en el cambio de detalle a media distancia |
+| Interior de la base | Probado | Rehecho en la fase de realismo |
 
 ## Mountain Rescue · B. Patrullero
 
