@@ -1,0 +1,35 @@
+/** Patrullero a pie: andar, correr, subir cuestas con esfuerzo y no atravesar nada. */
+import { clamp, damp, lerp, smoothstep, wrapAngle } from '../core/math';
+import { Vec, type Obstacle } from './physics';
+import type { World } from '../world/ground';
+import type { Act } from './rig';
+
+export class Walk {
+  pos = new Vec(); vel = new Vec();
+  heading = 0; speed = 0; act: Act = 'stand'; look = 0;
+  constructor(private w: World, private near: (x: number, z: number) => Obstacle[] | undefined) {}
+  place(x: number, z: number, heading: number) { this.pos.set(x, this.w.height(x, z), z); this.vel.set(0, 0, 0); this.heading = heading; this.speed = 0; this.act = 'stand'; }
+
+  /** `mx,mz`: dirección deseada en mundo, módulo 0..1. */
+  step(dt: number, mx: number, mz: number, run: boolean) {
+    const m = Math.min(1, Math.hypot(mx, mz)), free = this.act === 'stand' || this.act === 'radio';
+    const powder = 1 - this.w.groomAt(this.pos.x, this.pos.z);
+    let top = lerp(1.75, 3.9, run ? 1 : smoothstep(0.75, 1, m) * 0.6) * m;
+    if (this.act === 'radio') top = Math.min(top, 1.6);
+    if (!free) top = 0;
+    // cuesta arriba o en nieve honda cuesta
+    const ux = m > 0.01 ? mx / m : 0, uz = m > 0.01 ? mz / m : 0;
+    const g = (this.w.height(this.pos.x + ux, this.pos.z + uz) - this.w.height(this.pos.x, this.pos.z));
+    top *= (1 - 0.42 * powder) * clamp(1 - Math.max(0, g) * 1.1 - Math.max(0, -g - 0.3) * 0.5, 0.3, 1);
+    if (m > 0.05 && free) this.heading = wrapAngle(this.heading + wrapAngle(Math.atan2(ux, -uz) - this.heading) * (1 - Math.exp(-9 * dt)));
+    this.vel.x = damp(this.vel.x, ux * top, 9, dt); this.vel.z = damp(this.vel.z, uz * top, 9, dt);
+    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    this.w.push(this.pos, 0.30, this.vel);
+    for (const o of this.near(this.pos.x, this.pos.z) ?? []) {
+      const dx = this.pos.x - o.x, dz = this.pos.z - o.z, R = o.r + 0.28, d = Math.hypot(dx, dz) || 1e-3;
+      if (d < R) { this.pos.x = o.x + (dx / d) * R; this.pos.z = o.z + (dz / d) * R; }
+    }
+    this.pos.y = damp(this.pos.y, this.w.height(this.pos.x, this.pos.z), 22, dt);
+    this.speed = Math.hypot(this.vel.x, this.vel.z);
+  }
+}

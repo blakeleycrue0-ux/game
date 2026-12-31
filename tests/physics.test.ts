@@ -49,7 +49,7 @@ describe('física de esquí', () => {
     // no hay huecos: cada franja de 60 m tiene bosque a ambos lados
     for (let z = -120; z > FINISH_Z; z -= 60) for (const s of [-1, 1]) {
       const n = planted.trees.filter((t) => Math.abs(t.z - z) < 30 && (t.x - pisteAt(z)[0]) * s > 0 && Math.abs(t.x - pisteAt(z)[0]) < 90).length;
-      expect(n, `z=${z} lado=${s}`).toBeGreaterThan(8);
+      expect(n, `z=${z} lado=${s}`).toBeGreaterThan(6); // la línea de la telecabina abre un pasillo sin árboles
     }
   });
   it('en la salida no resbala solo, y remando arranca', () => {

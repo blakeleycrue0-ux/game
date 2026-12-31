@@ -34,6 +34,8 @@ export class Shadows {
     G.uShSkier.value = this.skierRT.depthTexture;
   }
 
+  addStatic(o: THREE.Object3D) { this.treeScene.add(o); }
+
   private aim(cam: THREE.OrthographicCamera, c: THREE.Vector3, back: number, texel: number) {
     cam.position.copy(c).addScaledVector(SUN_DIR, back);
     cam.lookAt(c);
@@ -62,20 +64,23 @@ export class Shadows {
     G.uShTreeC.value.set(ahead.x, ahead.z, this.radius, 1 / this.size);
   }
 
-  updateSkier(skier: THREE.Object3D, pos: THREE.Vector3, scene: THREE.Scene) {
+  /** Sombra fina de lo que rodea al jugador; el encuadre crece solo si hace falta. */
+  updateNear(list: THREE.Object3D[], pos: THREE.Vector3) {
     const c = pos.clone(); c.y += 0.7;
-    this.aim(this.skierCam, c, 6, 0);
-    const parent = skier.parent, oldO = scene.overrideMaterial;
-    const s = this.tmp;
-    s.add(skier);
+    let R = 1.9;
+    for (const o of list) R = Math.max(R, Math.min(6.5, Math.hypot(o.position.x - pos.x, o.position.y - pos.y, o.position.z - pos.z) + (o === list[0] ? 0 : 1.7)));
+    const k = this.skierCam; k.right = k.top = this.span = R > this.span ? R : this.span + (R - this.span) * 0.1; k.left = k.bottom = -k.right; k.far = 12 + R; k.updateProjectionMatrix();
+    this.aim(k, c, 6 + R * 0.5, 0);
+    const s = this.tmp, home = list.map((o) => o.parent);
+    s.add(...list);
     s.overrideMaterial = this.skierMat;
     this.r.setRenderTarget(this.skierRT);
-    this.r.render(s, this.skierCam);
+    this.r.render(s, k);
     this.r.setRenderTarget(null);
     s.overrideMaterial = null;
-    scene.overrideMaterial = oldO;
-    parent?.add(skier);
-    G.uShSkierM.value.copy(BIAS).multiply(this.skierCam.projectionMatrix).multiply(this.skierCam.matrixWorldInverse);
+    list.forEach((o, i) => home[i]?.add(o));
+    G.uShSkierM.value.copy(BIAS).multiply(k.projectionMatrix).multiply(k.matrixWorldInverse);
   }
+  private span = 1.9;
   private tmp = new THREE.Scene();
 }

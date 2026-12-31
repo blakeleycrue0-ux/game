@@ -1,7 +1,7 @@
 /** GLSL y uniforms compartidos: una única luz, una única niebla, un único revelado para todo el juego. */
 import * as THREE from 'three';
 
-export const SUN_DIR = new THREE.Vector3(-0.80, 0.47, 0.20).normalize();
+export const SUN_DIR = new THREE.Vector3(0.78, 0.50, 0.26).normalize();
 
 export const G = {
   uTime: { value: 0 },
@@ -22,6 +22,9 @@ export const G = {
   /** densidad de la bruma: 1 = día claro */
   uHaze: { value: 1 },
   uExpo: { value: 0.345 },
+  /** ventisca 0..1 y desplazamiento acumulado del viento */
+  uStorm: { value: 0 },
+  uWind: { value: new THREE.Vector3() },
   /** interior de la base (caja en mundo) y encendido de sus lámparas */
   uInMin: { value: new THREE.Vector3(1e6, 1e6, 1e6) },
   uInMax: { value: new THREE.Vector3(-1e6, -1e6, -1e6) },
@@ -32,7 +35,8 @@ precision highp float;
 precision highp sampler2DShadow;
 uniform float uTime;
 uniform vec3 uSunDir, uSunCol, uSkyCol, uBounce, uFogCol, uFocus;
-uniform float uHaze, uExpo;
+uniform float uHaze, uExpo, uStorm;
+uniform vec3 uWind;
 uniform vec3 uInMin, uInMax;
 uniform sampler2D uNoise;
 uniform highp sampler2DShadow uShTree;
@@ -54,7 +58,9 @@ vec3 applyFog(vec3 c, vec3 wp){
   float od = dist * (0.000062 + 0.00030 * avg) * uHaze;
   float s = max(dot(v, uSunDir), 0.0);
   vec3 fc = uFogCol + uSunCol * (0.10 * pow(s, 5.0) + 0.05 * s);
-  vec3 T = exp(-od * vec3(0.72, 0.92, 1.25));
+  // ventisca: velo gris que se lo come todo a unas decenas de metros
+  od = od * vec3(0.72, 0.92, 1.25).y; vec3 T = exp(-od * vec3(0.783, 1.0, 1.359) - uStorm * uStorm * dist * 0.0135);
+  fc = mix(fc, vec3(0.62, 0.69, 0.80) * (0.9 + 0.1 * v.y), uStorm);
   return c * T + fc * (1.0 - T);
 }
 /** Revelado: hombro suave para que la nieve no se queme y un punto de contraste en sombras. */

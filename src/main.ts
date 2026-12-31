@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './ui/style.css';
 import { G } from './shaders';
-import { AREA, FINISH_Z, pisteAt, START } from './world/layout';
+import { AREA, pisteAt } from './world/layout';
 import { HeightField, Terrain } from './world/terrain';
 import { makeNoiseTexture, makeSnowDetail } from './world/textures';
 import { Backdrop, makeSky } from './world/backdrop';
@@ -10,6 +10,11 @@ import { makeTrees } from './world/treeModels';
 import { Forest, plantForest, plantOuter, type Tree } from './world/forest';
 import { placeRocks, Rocks } from './world/rocks';
 import { makePoles } from './world/props';
+import { buildBase } from './world/base';
+import { makeSigns } from './world/signs';
+import { World } from './world/ground';
+import { Game } from './game/game';
+import { Hud, mmss } from './ui/hud';
 import { Shadows } from './world/shadows';
 import { SkierPhysics, type Controls, type Obstacle } from './player/physics';
 import { Figure } from './player/figure';
@@ -19,7 +24,7 @@ import { makeFlakes, Spray, Tracks } from './player/snowfx';
 import { Input } from './core/input';
 import { Sound } from './core/audio';
 import { detectTier, TIERS } from './core/quality';
-import { clamp, clamp01, wrapAngle } from './core/math';
+import { clamp, wrapAngle } from './core/math';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -64,10 +69,13 @@ async function boot() {
   await run((function* () { yield 1; })(), 88, 95);
 
   const scene = new THREE.Scene(), rockSet = new Rocks(rocks), poles = makePoles(field);
-  const model = new Figure(), rig = new Rig(model, field), chase = new ChaseCamera(field), tracks = new Tracks(field);
-  const spray = new Spray(tier.spray, field);
-  scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray >> 1));
-  const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
+  const signs = makeSigns(field), base = buildBase(field, signs);
+  scene.add(base.group);
+  const world = new World(field, base.solids);
+  const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
+  const spray = new Spray(tier.spray, world);
+  scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray * 2));
+  const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup, ...base.casters.map((o) => { const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.position.copy(o.position); return m; })], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
   const applyTier = () => {
     forest.setQuality(tier.d0, tier.d1);
     terrain.lodScale = tier.lod;
@@ -76,62 +84,54 @@ async function boot() {
 
   const obstacles: Obstacle[] = planted.trees.map((t) => ({ x: t.x, y: t.y, z: t.z, r: Math.max(0.1, protos[t.kind].trunk * t.s), h: protos[t.kind].height * t.s, brush: protos[t.kind].radius * t.s * (t.kind === 5 ? 0 : 0.5) }));
   for (const r of rocks) if (r.r > 0.45) obstacles.push({ x: r.x, y: r.y, z: r.z, r: r.r * 0.78, h: r.r * r.sy * 0.85 });
-  const phys = new SkierPhysics(field, obstacles.filter((o) => !(o.r === 0.1 && o.h < 1.6)));
+  for (const c of base.lift.circles) obstacles.push({ ...c, y: field.height(c.x, c.z), h: 12 });
+  const phys = new SkierPhysics(world, obstacles.filter((o) => !(o.r === 0.1 && o.h < 1.6)));
 
   // ---------- interfaz
-  let state: State = 'load';
-  let time = 0, top = 0, started = false, noteT = 0, falls = 0;
-  const store = { get: () => { try { return Number(localStorage.getItem('vertiente.best')) || 0; } catch { return 0; } }, set: (v: number) => { try { localStorage.setItem('vertiente.best', String(v)); } catch { /* sin almacenamiento */ } } };
-  let best = store.get();
-  const sound = new Sound();
-  const fmt = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0').replace('.', ',')}`;
-  const note = (s: string, sec = 1.8) => { const n = $('note'); n.textContent = s; n.classList.add('on'); noteT = sec; };
-  const input = new Input($('pad'), $('knob'), { brake: $('bBrake'), tuck: $('bTuck'), jump: $('bJump') }, {
-    restart: () => { if (state !== 'load' && state !== 'menu') begin(); },
-    pause: () => pause(),
+  let state: State = 'load', auto = params.has('auto');
+  const sound = new Sound(), touch = matchMedia('(pointer: coarse)').matches || params.has('touch');
+  const hud = new Hud(field, touch, () => sound.tone('radio'));
+  const playing = () => state === 'run' && !hud.open;
+  const input = new Input($('pad'), $('eye'), $('knob'), { brake: $('bBrake'), tuck: $('bTuck'), jump: $('bJump'), gas: $('bGas'), act: $('act') }, {
+    pause: () => { if (hud.open) { if (hud.closable) hud.close(); } else pause(); },
     mute: () => mute(),
+    map: () => { if (hud.open) { if (hud.closable) hud.close(); } else if (state === 'run') game.map(); },
+    radio: () => { if (playing()) game.radio(); },
+    swap: () => { if (playing()) game.swap(); },
+    restart: () => { if (playing() && game.free) game.startFree(); },
   });
-  document.body.classList.toggle('has-touch', input.touch || params.has('touch'));
-  $('help').innerHTML = (input.touch
-    ? [['Pulgar izquierdo', 'arrastra para girar'], ['Bola', 'agacharse o remar'], ['Freno', 'derrape'], ['Salto', 'mantén y suelta']]
-    : [['← →', 'girar'], ['↑', 'agacharse o remar'], ['↓', 'frenar'], ['Espacio', 'mantén y suelta para saltar'], ['R', 'volver a la cima'], ['P', 'pausa']]
+  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base });
+  document.body.classList.toggle('has-touch', touch);
+  $('bRadio').onclick = () => { if (playing()) game.radio(); };
+  $('bMap').onclick = () => { if (playing()) game.map(); };
+  $('bSwap').onclick = () => { if (playing()) game.swap(); };
+  $('help').innerHTML = (touch
+    ? [['Pulgar izquierdo', 'andar o girar'], ['Arrastrar a la derecha', 'mover la cámara'], ['Botón con texto', 'lo que puedes hacer ahí']]
+    : [['WASD o flechas', 'moverse'], ['Mayús', 'correr'], ['Ratón', 'arrastra para mirar'], ['E', 'usar'], ['F', 'esquís'], ['Espacio', 'saltar'], ['R', 'radio'], ['M', 'plano'], ['P', 'pausa']]
   ).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
   const mute = () => { sound.setMuted(!sound.muted); $('mute').textContent = sound.muted ? 'Sonido apagado' : 'Sonido activado'; };
-  const menu = (title: string, text: string, go: string, res: [string, string][] = []) => {
-    $('mt').textContent = title; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go;
-    $('res').hidden = !res.length;
-    $('res').innerHTML = res.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  const menu = (title: string, text: string, go: string, alt: string) => {
+    $('mt').textContent = title; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('alt').textContent = alt; $('alt').hidden = !alt;
     $('menu').classList.remove('off');
   };
-  const place = () => {
-    phys.reset(START.x, START.z); rig.reset(); tracks.clear(); spray.clear();
-    time = top = falls = 0; started = false;
-    for (let i = 0; i < 30; i++) rig.update(1 / 30, phys);
-  };
-  const begin = () => {
-    place(); chase.snap(phys);
-    state = 'run';
-    $('menu').classList.add('off'); $('menu').classList.remove('dim'); $('hud').hidden = false;
-    $('best').textContent = best ? `Mejor ${fmt(best)}` : '';
-    $('go').blur();
-    note(input.touch ? 'Mantén Bola para arrancar' : 'Mantén ↑ para arrancar', 3);
-  };
+  const enter = () => { state = 'run'; $('menu').classList.add('off'); $('menu').classList.remove('dim'); $('hud').hidden = false; ($('go') as HTMLButtonElement).blur(); hud.close(true); };
+  const begin = () => { game.startShift(); enter(); };
+  const free = () => { game.startFree(); enter(); hud.note(touch ? 'Mantén Bola para arrancar' : 'Mantén ↑ para arrancar', 3); };
   const pause = () => {
-    if (state === 'run') { state = 'pause'; input.release(); $('menu').classList.add('dim'); menu('Pausa', '', 'Seguir bajando'); sound.suspend(true); }
+    if (state === 'run') { state = 'pause'; input.release(); $('menu').classList.add('dim'); menu('Pausa', 'Las situaciones médicas son una simulación simplificada para jugar, no una guía de primeros auxilios.', 'Seguir', game.free ? 'Volver a la base' : 'Bajada libre'); sound.suspend(true); }
     else if (state === 'pause') { state = 'run'; $('menu').classList.add('off'); sound.suspend(false); }
   };
-  const finish = () => {
+  game.onFinish = () => {
+    if (state !== 'run' || !game.free) return;
     state = 'done';
-    const rec = !best || time < best;
-    if (rec) { best = time; store.set(best); }
-    const len = 1300;
-    $('menu').classList.add('dim');
-    menu(rec ? 'Mejor bajada' : 'Abajo', '', 'Otra vez', [['Tiempo', fmt(time)], ['Punta', `${Math.round(top * 3.6)} km/h`], ['Media', `${Math.round((len / time) * 3.6)} km/h`], ['Caídas', String(falls)]]);
-    $('hud').hidden = true;
+    const f = game.free, rec = !game.best || f.t < game.best;
+    if (rec) { game.best = f.t; game.save(); }
+    input.release();
+    hud.sheet(rec ? 'Mejor bajada' : 'Abajo', '', [{ label: 'Otra bajada', run: free }, { label: 'Ir a la base', run: begin }], { stats: [['Tiempo', mmss(f.t)], ['Punta', `${Math.round(f.top * 3.6)} km/h`], ['Caídas', String(f.falls)]], close: null });
   };
   $('go').onclick = () => { sound.start(); state === 'pause' ? pause() : begin(); };
+  $('alt').onclick = () => { sound.start(); sound.suspend(false); state === 'pause' && game.free ? begin() : free(); };
   $('mute').onclick = mute;
-  $('again').onclick = () => begin();
   $('stop').onclick = pause;
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'run') pause(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setTimeout(() => location.reload(), 400); });
@@ -147,66 +147,56 @@ async function boot() {
 
   // ---------- bucle
   const cam = chase.cam, ahead = new THREE.Vector3(), fwd = new THREE.Vector3();
-  const auto: Controls = { steer: 0, brake: 0, tuck: 0, jump: false };
+  const ap: Controls = { steer: 0, brake: 0, tuck: 0, jump: false };
   /** Piloto automático (solo pruebas): sigue la pista con giros enlazados. */
   const pilot = () => {
     const look = 9 + phys.speed * 0.7, tz = phys.pos.z - look, tx = pisteAt(tz)[0] + Math.sin(tz * 0.07) * 8;
-    auto.steer = clamp(wrapAngle(Math.atan2(tx - phys.pos.x, look) - phys.heading) * 2.4, -1, 1);
-    auto.tuck = phys.speed < 5 ? 1 : 0;
-    return auto;
+    ap.steer = clamp(wrapAngle(Math.atan2(tx - phys.pos.x, look) - phys.heading) * 2.4, -1, 1);
+    ap.tuck = phys.speed < 5 ? 1 : 0;
+    return ap;
   };
-  let autopilot = params.has('auto');
+  const advance = (dt: number) => { input.poll(); game.advance(dt, state === 'done' ? { steer: 0, brake: 1, tuck: 0, jump: false } : auto ? pilot() : null); };
 
-  const advance = (dt: number) => {
-    input.poll();
-    const c = autopilot ? pilot() : state === 'done' ? { steer: 0, brake: 1, tuck: 0, jump: false } : input;
-    const n = Math.max(1, Math.ceil(dt * 120));
-    let landed = 0, crashed = 0;
-    for (let i = 0; i < n; i++) { phys.step(dt / n, c); landed = Math.max(landed, phys.landed); crashed = Math.max(crashed, phys.crashed); }
-    phys.landed = landed; phys.crashed = crashed;
-    if (state !== 'run') return;
-    if (!started && phys.speed > 0.6) started = true;
-    if (started) time += dt;
-    top = Math.max(top, phys.speed);
-    if (crashed) { falls++; note('Al suelo'); }
-    if (landed > 0 && phys.airT > 0.9 && !crashed) note(`${phys.airT.toFixed(1).replace('.', ',')} s en el aire`, 1.4);
-    if (Math.abs(phys.pos.x) > 330 || phys.pos.z > 86 || phys.pos.z < AREA.z0 + 30) { begin(); note('Fuera de la montaña: vuelta a la cima', 2.6); }
-    if (phys.pos.z < FINISH_Z) finish();
-  };
-
+  let heliHome = true;
+  const heliCaster = new THREE.Mesh((game.heli.root.children[0] as THREE.Mesh).geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  heliCaster.position.copy(game.heli.pos); heliCaster.rotation.y = Math.PI / 2; shadows.addStatic(heliCaster);
+  const focus = new THREE.Vector3();
   const present = (dt: number) => {
     G.uTime.value += dt;
-    rig.update(dt, phys);
+    game.present(dt, state !== 'menu');
     if (state === 'menu') {
-      // plano de portada: esquiador en la cima con el valle detrás
-      const a = 0.62 + Math.sin(G.uTime.value * 0.05) * 0.10, wide = cam.aspect > 1;
-      const f = wide ? 5.4 : 6.6;
-      cam.position.set(phys.pos.x + Math.sin(a) * f, phys.pos.y + 1.55, phys.pos.z + Math.cos(a) * f);
-      cam.position.y = Math.max(cam.position.y, field.height(cam.position.x, cam.position.z) + 1.2);
-      const side = wide ? -1.9 : 0;
-      cam.lookAt(phys.pos.x + Math.cos(a) * side, phys.pos.y + (wide ? 1.35 : 2.2), phys.pos.z - Math.sin(a) * side);
-      if (cam.fov !== 44) { cam.fov = wide ? 44 : 52; cam.updateProjectionMatrix(); }
+      // portada: el patrullero en la explanada, con la base y el macizo detrás
+      const a = Math.sin(G.uTime.value * 0.05) * 0.05, tall = cam.aspect < 1, q = game.walk.pos;
+      cam.position.set(q.x + (tall ? 4.9 : 4.4), q.y + 1.45, q.z + (tall ? 0.5 : 1.9) + a * 6);
+      cam.lookAt(q.x - 4, q.y + (tall ? 1.75 : 1.9), q.z + (tall ? -0.3 : 1.7));
+      const fv = tall ? 58 : 46; if (cam.fov !== fv) { cam.fov = fv; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
-    } else chase.update(dt, phys);
-    tracks.update(phys, rig);
-    spray.update(dt, phys, rig);
-    G.uFocus.value.set(phys.pos.x, phys.pos.y + 0.9, phys.pos.z);
+    }
+    const p = game.pos;
+    focus.set(p.x, p.y, p.z);
+    G.uFocus.value.set(p.x, p.y + 0.9, p.z);
     cam.getWorldDirection(fwd).setY(0).normalize();
     ahead.copy(cam.position).addScaledVector(fwd, tier.shadowR * 0.62);
     ahead.y = field.height(clamp(ahead.x, -380, 380), clamp(ahead.z, AREA.z0 + 2, 90));
     terrain.update(cam.position);
     forest.update(cam.position);
-    shadows.updateTrees(ahead);
-    shadows.updateSkier(model.root, model.root.position, scene);
+    base.update(dt, p.x, p.z);
+    const home = game.heli.atBase; heliCaster.visible = home;
+    shadows.updateTrees(ahead, home !== heliHome); heliHome = home;
+    shadows.updateNear(game.casters(), focus);
     renderer.render(scene, cam);
-    if (state === 'run') {
-      $('time').textContent = fmt(time);
-      $('kmh').textContent = String(Math.round(phys.speed * 3.6));
-      $('mark').style.top = `${clamp01(phys.pos.z / FINISH_Z) * 100}%`;
-    }
-    if (noteT > 0 && (noteT -= dt) <= 0) $('note').classList.remove('on');
-    sound.update(phys);
-    phys.landed = phys.crashed = 0;
+    hud.update(dt);
+  };
+
+  // ---------- medidor de desarrollo (?dev o ?fps)
+  const meter = params.has('dev') || params.has('fps');
+  let mN = 0, mT = 0, mR = 0, worst = 0;
+  const measure = (ms: number, cpu: number) => {
+    mN++; mT += ms; mR += cpu; worst = Math.max(worst, ms);
+    if (mT < 500) return;
+    const r = renderer.info, heap = (performance as any).memory?.usedJSHeapSize;
+    hud.dev(`${(1000 * mN / mT).toFixed(0)} fps   peor ${worst.toFixed(0)} ms\nCPU ${(mR / mN).toFixed(1)} ms\n${r.render.calls} llamadas\n${(r.render.triangles / 1000).toFixed(0)}k triángulos\n${r.memory.geometries} geom · ${r.memory.textures} text${heap ? `\n${(heap / 1048576).toFixed(0)} MB JS` : ''}\n${renderer.domElement.width}×${renderer.domElement.height}`);
+    mN = mT = mR = worst = 0;
   };
 
   // resolución adaptativa: baja píxeles antes que calidad
@@ -221,13 +211,13 @@ async function boot() {
     else if (tier.next) { tier = TIERS[tier.next]; ratio = Math.min(ratio, tier.ratio); applyTier(); resize(); }
   };
 
-  place();
-  shadows.updateTrees(ahead.set(0, field.height(0, -20), -20), true);
+  game.startShift(); hud.hush();
+  shadows.updateTrees(ahead.set(-40, field.height(-40, 40), 40), true);
   await renderer.compileAsync(scene, cam);
   state = 'menu';
   bar.style.width = '100%';
   $<HTMLButtonElement>('go').disabled = false;
-  $('goT').textContent = 'Empezar a bajar';
+  $('goT').textContent = 'Empezar turno'; $('alt').hidden = false;
   setTimeout(() => (bar.style.opacity = '0'), 300);
 
   let last = performance.now(), manual = false;
@@ -238,25 +228,24 @@ async function boot() {
     last = now;
     if (state === 'pause') return;
     const dt = Math.min(ms / 1000, 0.05);
+    const c0 = performance.now();
     if (state !== 'menu') advance(dt);
     present(dt);
+    if (meter) measure(ms, performance.now() - c0);
     if (state === 'run' && ms < 250) adapt(ms);
   };
   requestAnimationFrame(frame);
 
-  // ganchos de prueba (scripts/shots.mjs)
+  // ganchos de prueba (scripts/)
   if (params.has('dev')) Object.assign(window, {
     game: {
-      THREE, renderer, scene, cam, phys, field, forest, rig, chase, rocks, G, model, begin, present, advance, shadows, terrain, backdrop,
+      THREE, renderer, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, present, advance, shadows, terrain, backdrop, base, g: game, hud, input,
       get state() { return state; },
-      manual(v: boolean) { manual = v; }, auto(v: boolean) { autopilot = v; },
-      sim(sec: number, c?: Partial<Controls>) {
+      manual(v: boolean) { manual = v; }, auto(v: boolean) { auto = v; },
+      sim(sec: number, c?: Partial<Controls> & { x?: number; y?: number; gas?: number; act?: boolean; run?: boolean }) {
         const k = Math.round(sec * 60);
-        for (let i = 0; i < k; i++) {
-          if (c) { autopilot = false; Object.assign(input, { poll() {} }, { steer: 0, brake: 0, tuck: 0, jump: false }, c); }
-          advance(1 / 60); rig.update(1 / 60, phys); chase.update(1 / 60, phys); tracks.update(phys, rig); spray.update(1 / 60, phys, rig);
-          if (i < k - 1) phys.landed = phys.crashed = 0;
-        }
+        if (c) { auto = false; Object.assign(input, { poll() {} }, { steer: 0, brake: 0, tuck: 0, jump: false, gas: 0, x: 0, y: 0, act: false, run: false }, c); }
+        for (let i = 0; i < k; i++) { advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); }
       },
     },
   });

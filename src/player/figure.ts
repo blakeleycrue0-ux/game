@@ -24,6 +24,9 @@ function geometries() {
     for (let a = 0; a < 3; a++) { const d = u8(n); for (let i = 0; i < n; i++) si[i * 4 + a] = d[i]; }
     for (let a = 0; a < 2; a++) { const d = u8(n); for (let i = 0; i < n; i++) sw[i * 4 + a] = d[i]; }
     for (let i = 0; i < n; i++) sw[i * 4 + 2] = Math.max(0, 255 - sw[i * 4] - sw[i * 4 + 1]);
+    // el simplificado deja algún vértice suelto lejísimos de su hueso (sale un pico): se pliega sobre un vecino de su triángulo
+    const far = (i: number) => { const r = REST[BONES[si[i * 4]]]; return !!r && Math.hypot(pos[i * 3] - r[0], pos[i * 3 + 1] - r[1], pos[i * 3 + 2] - r[2]) > 1.2; };
+    for (let t = 0; t < ix.length; t += 3) for (let k = 0; k < 3; k++) { const i = ix[t + k], j = [ix[t + ((k + 1) % 3)], ix[t + ((k + 2) % 3)]].find((q) => !far(q)); if (far(i) && j !== undefined) pos.copyWithin(i * 3, j * 3, j * 3 + 3); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
@@ -64,6 +67,7 @@ function material(o: Outfit) {
         vec4 w = modelMatrix * vec4(transformed, 1.0);
         vW = w.xyz; vN = mat3(modelMatrix) * objectNormal;
         gl_Position = projectionMatrix * viewMatrix * w;
+        if (uBag < 0.5 && vM < 2) vAO = mix(vAO, 1.0, smoothstep(-0.06, 0.02, position.z) * smoothstep(0.88, 0.96, position.y));
         if (uBag < 0.5 && (vM == 8 || vM == 9 || vM == 10)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragment: SHADOWS + /* glsl */ `
@@ -273,6 +277,7 @@ export class Figure {
     this.mesh.frustumCulled = false;
     this.root.add(this.mesh);
   }
+  setBag(v: boolean) { (this.mesh.material as THREE.ShaderMaterial).uniforms.uBag.value = v ? 1 : 0; }
   setLod(far: boolean) { this.mesh.geometry = this.geo[far ? 1 : 0]; }
   dispose() { this.mesh.skeleton.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }

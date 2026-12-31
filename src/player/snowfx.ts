@@ -131,7 +131,22 @@ export class Tracks {
     return rib.mesh;
   }
 
-  clear() { this.rib.clear(); this.last = [null, null]; }
+  clear() { this.rib.clear(); this.last = [null, null]; this.slots.clear(); }
+  private slots = new Map<string, { e: Edge; x: number; z: number; d: number }>();
+  /** Huella continua de cualquier cosa (oruga, camilla, otros esquiadores). `null` corta el trazo. */
+  trail(id: string, x: number, z: number, vx: number, vz: number, half: number, depth: number, gap = 0.35) {
+    const l = this.slots.get(id), moved = l ? Math.hypot(x - l.x, z - l.z) : 0;
+    if (l && moved < gap) return;
+    const d = (l?.d ?? 0) + moved, n = Math.hypot(vx, vz) || 1, e = edgeAt(this.f, x, z, -vz / n, vx / n, half, d, depth, 0.15);
+    if (l && moved < 3) { this.rib.quad(l.e, e); this.rib.flush(); }
+    this.slots.set(id, { e, x, z, d });
+  }
+  cut(id: string) { this.slots.delete(id); }
+  /** Pisada suelta de bota. */
+  print(x: number, z: number, h: number) {
+    const s = Math.sin(h), c = -Math.cos(h), e = (o: number) => edgeAt(this.f, x + s * o, z + c * o, -c, s, 0.085, o, 0.8, 0);
+    this.rib.quad(e(-0.16), e(0.16)); this.rib.flush();
+  }
 
   update(p: SkierPhysics, rig: Rig) {
     const on = p.mode === 'ski';
@@ -165,7 +180,7 @@ export class Spray {
   private iP: THREE.InstancedBufferAttribute; private iA: THREE.InstancedBufferAttribute;
   private head = 0; private acc = 0;
 
-  constructor(cap: number, private f: HeightField) {
+  constructor(cap: number, private f: { height(x: number, z: number): number }) {
     this.n = cap;
     this.p = new Float32Array(cap * 4); this.v = new Float32Array(cap * 4); this.a = new Float32Array(cap * 4);
     const g = new THREE.InstancedBufferGeometry();
@@ -217,6 +232,8 @@ export class Spray {
     this.base[i] = alpha; this.max[i] = life; this.grow[i] = grain > 0.5 ? 0.15 : 1.5;
   }
   private base = new Float32Array(4000); private max = new Float32Array(4000); private grow = new Float32Array(4000);
+
+  puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, alpha: number, grain = 0) { this.emit(x, y, z, vx, vy, vz, size, life, alpha, grain); }
 
   burst(x: number, y: number, z: number, vel: { x: number; y: number; z: number }, power: number) {
     const n = Math.min(110, 20 + power * 9);
@@ -279,16 +296,17 @@ export function makeFlakes(n: number) {
   const m = new THREE.Mesh(g, shader({
     transparent: true, depthWrite: false,
     vertex: /* glsl */ `
-      attribute vec4 iS; uniform float uTime; varying vec2 vQ; varying float vA; varying vec3 vW;
+      attribute vec4 iS; uniform float uTime, uStorm; uniform vec3 uWind; varying vec2 vQ; varying float vA; varying vec3 vW;
       void main(){
+        if (iS.w > 0.34 + uStorm && uStorm < 0.66) { gl_Position = vec4(2.0); vA = 0.0; vQ = vec2(0.0); vW = vec3(0.0); return; }
         vec3 box = vec3(26.0, 12.0, 26.0);
-        vec3 p = iS.xyz * box + vec3(uTime * 0.5 + sin(uTime * 0.7 + iS.w * 40.0) * 0.4, -uTime * (0.35 + iS.w * 0.4), uTime * 0.25);
+        vec3 p = iS.xyz * box + vec3(uTime * 0.5 + uWind.x + sin(uTime * 0.7 + iS.w * 40.0) * 0.4, -uTime * (0.35 + iS.w * 0.4) - uWind.y, uTime * 0.25 + uWind.z);
         p = mod(p - cameraPosition, box) - box * 0.5 + cameraPosition;
         vec4 mv = viewMatrix * vec4(p, 1.0);
         float d = -mv.z;
-        vA = smoothstep(0.8, 2.5, d) * smoothstep(13.0, 6.0, length(p - cameraPosition)) * (0.35 + 0.65 * fract(iS.w * 7.0 + uTime * 0.6));
+        vA = smoothstep(0.8, 2.5, d) * smoothstep(13.0, 6.0, length(p - cameraPosition)) * (0.35 + 0.65 * fract(iS.w * 7.0 + uTime * 0.6)); vA = mix(vA, smoothstep(0.8, 2.5, d) * smoothstep(13.0, 6.0, length(p - cameraPosition)), uStorm);
         vQ = position.xy; vW = p;
-        mv.xy += position.xy * (0.006 + 0.008 * iS.w);
+        mv.xy += position.xy * (0.006 + 0.008 * iS.w) * (1.0 + uStorm * 1.7);
         gl_Position = projectionMatrix * mv;
       }`,
     fragment: SHADOWS + /* glsl */ `

@@ -40,6 +40,7 @@ export function makeSky() {
           float band = smoothstep(0.46, 0.64, b + 0.10 - abs(d.y - 0.135) * 2.1) * smoothstep(0.03, 0.10, d.y);
           c = mix(c, vec3(0.78, 0.86, 1.0) + uSunCol * (0.05 + 0.25 * pow(s, 5.0)), band * 0.62);
           if (d.y < 0.0) c = mix(c, uFogCol, smoothstep(0.0, -0.06, d.y));
+          c = mix(c, vec3(0.62, 0.69, 0.80) * (0.92 + 0.14 * h), smoothstep(0.0, 0.7, uStorm));
           gl_FragColor = vec4(grade(c) + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
         }`,
     }),

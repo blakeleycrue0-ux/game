@@ -1,0 +1,57 @@
+/** Suelo que pisan todos (nieve + suelos construidos) y colisión con cajas. */
+import type { Ground } from '../player/physics';
+import type { Aabb } from './build';
+import type { HeightField } from './terrain';
+import { AID, BASE, LIFT_BOT, LIFT_TOP } from './layout';
+import { GAR, PAD_H, ROOM } from './base';
+
+export class World implements Ground {
+  constructor(readonly field: HeightField, readonly solids: Aabb[]) {}
+  height(x: number, z: number) {
+    const h = this.field.height(x, z);
+    if (x > -80 && x < -44 && z > 10 && z < 58) {
+      if (x > ROOM.x0 && x < ROOM.x1 + 0.3 && z > ROOM.z0 && z < ROOM.z1) return BASE.y + 0.08;
+      if (x > GAR.x0 && x < GAR.x1 + 0.3 && z > GAR.z0 && z < GAR.z1) return BASE.y + 0.05;
+      if (Math.hypot(x - PAD_H.x, z - PAD_H.z) < PAD_H.r) return Math.max(h, BASE.y + 0.07);
+    }
+    for (const p of [LIFT_TOP, LIFT_BOT]) if (Math.abs(x - p.x) < 5.6 && Math.abs(z - p.z) < 6) return Math.max(h, p.y + 0.12);
+    void AID;
+    return h;
+  }
+  normal(x: number, z: number, out: any, r?: number) { return this.field.normal(x, z, out, r); }
+  groomAt(x: number, z: number) { return this.field.groomAt(x, z); }
+  iceAt(x: number, z: number) { return this.field.iceAt(x, z); }
+
+  /** Saca un círculo de las cajas. Devuelve la velocidad normal perdida (0 = sin contacto). */
+  push(p: { x: number; y: number; z: number }, r: number, v?: { x: number; z: number }, h = 1.7) {
+    let hit = 0;
+    for (const b of this.solids) {
+      if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || p.y + h < b.y0 || p.y + 0.35 > b.y1) continue;
+      const cx = Math.max(b.x0, Math.min(p.x, b.x1)), cz = Math.max(b.z0, Math.min(p.z, b.z1));
+      let nx = p.x - cx, nz = p.z - cz, d = Math.hypot(nx, nz);
+      if (d >= r) continue;
+      if (d < 1e-5) { // centro dentro: por la cara más cercana
+        const e = [p.x - b.x0, b.x1 - p.x, p.z - b.z0, b.z1 - p.z], i = e.indexOf(Math.min(...e));
+        nx = i === 0 ? -1 : i === 1 ? 1 : 0; nz = i === 2 ? -1 : i === 3 ? 1 : 0; d = -e[i];
+      } else { nx /= d; nz /= d; }
+      p.x += nx * (r - d); p.z += nz * (r - d);
+      if (v) { const vn = v.x * nx + v.z * nz; if (vn < 0) { v.x -= vn * nx; v.z -= vn * nz; hit = Math.max(hit, -vn); } }
+    }
+    return hit;
+  }
+  /** Primer choque de un segmento con las cajas, 0..1 (1 = libre). */
+  ray(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, pad = 0.18) {
+    let best = 1;
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    for (const s of this.solids) {
+      let t0 = 0, t1 = best;
+      const ax = (o: number, d: number, lo: number, hi: number) => {
+        if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) t1 = -1; return; }
+        const u = (lo - o) / d, w = (hi - o) / d; t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w));
+      };
+      ax(a.x, dx, s.x0 - pad, s.x1 + pad); ax(a.y, dy, s.y0 - pad, s.y1 + pad); ax(a.z, dz, s.z0 - pad, s.z1 + pad);
+      if (t0 < t1 && t0 > 0) best = t0;
+    }
+    return best;
+  }
+}

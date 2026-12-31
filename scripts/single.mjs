@@ -7,5 +7,5 @@ let js = '';
 h = h.replace(/<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/g, (_, p) => { js += read(p); return ''; });
 h = h.replace('</body>', () => `<script type="module">${js.replace(/<\/script/g, '<\\/script')}</script>\n</body>`);
 mkdirSync('jugar', { recursive: true });
-writeFileSync('jugar/vertiente.html', h);
-console.log('jugar/vertiente.html', (h.length / 1024).toFixed(0), 'KB');
+writeFileSync('jugar/mountain-rescue.html', h);
+console.log('jugar/mountain-rescue.html', (h.length / 1024).toFixed(0), 'KB');

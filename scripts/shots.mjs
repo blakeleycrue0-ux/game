@@ -6,7 +6,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `--${k}=${d}`).split('=')[1];
 const names = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const [w, h] = arg('size', '1280x720').split('x').map(Number);
-const out = arg('out', 'shots');
+const out = arg('out', 'shots'), pre = arg('pre', '');
 mkdirSync(out, { recursive: true });
 const server = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' });
 await server.listen();
@@ -23,7 +23,7 @@ await page.evaluate(() => game.manual(true));
 
 // coloca al esquiador en z (y desvío lateral) con velocidad y simula unos segundos
 const at = (z, dx, v, sec, c, line = 'p') => page.evaluate(([z, dx, v, sec, c, line]) => {
-  const g = game; g.begin(); g.auto(false);
+  const g = game; g.free(); g.auto(false);
   const L = g.lines[line](z)[0], n = g.lines[line](z - 10)[0], hd = Math.atan2(n - L, 10);
   g.phys.reset(L + dx, z, hd);
   g.phys.vel.set(Math.sin(hd) * v, -v * 0.25, -Math.cos(hd) * v);
@@ -61,7 +61,7 @@ if (arg('atlas', '')) {
 }
 // pose a pie: figura principal en la cima, sin física
 const pose = (act, speed, a, dist, up, look, sec = 1, fov = 32) => page.evaluate(([act, speed, a, dist, up, look, sec, fov]) => {
-  const g = game; g.begin(); g.auto(false);
+  const g = game; g.free(); g.auto(false);
   const x = g.poseAt?.[0] ?? 4, z = g.poseAt?.[1] ?? -14, y = g.field.height(x, z);
   const w = { pos: { x, y, z }, heading: 0.5, speed, act };
   g.rig.update = (dt) => g.rig.walk(dt, w);
@@ -69,7 +69,30 @@ const pose = (act, speed, a, dist, up, look, sec = 1, fov = 32) => page.evaluate
   g.phys.pos.x = x; g.phys.pos.z = z; g.phys.pos.y = y;
   g.chase.update = () => { const c = g.cam; c.fov = fov; c.updateProjectionMatrix(); c.position.set(x + Math.sin(0.5 + a) * dist, y + up, z - Math.cos(0.5 + a) * dist); c.lookAt(x, y + look, z); c.updateMatrixWorld(); };
 }, [act, speed, a, dist, up, look, sec, fov]);
+const view = (p, t, fov) => async () => { await at(20, 0, 0, 0); await page.evaluate(([x, z]) => { game.phys.pos.x = x; game.phys.pos.z = z; game.phys.pos.y = game.field.height(x, z); }, [t[0], t[2]]); await cam(p, t, fov); };
+const run = (f) => () => page.evaluate(`(async()=>{const game=window.game,g=game.g;${f}})()`);
+const UNTIL = `const until=(re,c={})=>{for(let i=0;i<900&&!re.test(g.goalText);i++)game.sim(0.1,c);return g.goalText};`;
 const SHOTS = {
+  k_cabina: run(UNTIL+`game.begin(); g.bag=true; g.begin((await import('/src/game/missions.ts')).MISSIONS[5]); g.kit=true; until(/cabina parada/); const h=g.target; g.walk.place(h.x,h.z+0.5,0.5); g.d.chase.snapWalk(g.walk,0.5); until(/Asegura/); until(/Baja a/,{act:true}); game.sim(0.1,{}); game.sim(3.6,{act:true}); game.hud.hush();`),
+  k_zoom: async () => { await SHOTS.k_cabina(); await run('const q=g.patient.pos; game.cam.position.set(q.x+3.5,q.y+1,q.z+3.5); game.cam.lookAt(q.x,q.y,q.z); game.cam.updateMatrixWorld(); game.g.present=()=>{};')(); },
+  k_medico: run(UNTIL+`game.begin(); g.bag=true; const m=(await import('/src/game/missions.ts')).MISSIONS[0]; g.begin(m); g.kit=true; until(/Engancha/); g.sled.by='ski'; until(/Llega/); g.sled.by=null; g.sled.place(m.x-3.5,m.z+2.6,0.2); g.walk.place(m.x-0.8,m.z+1.6,0.4); game.chase.snapWalk(g.walk,0.9); until(/Valora/); game.sim(1.2,{act:true}); game.hud.hush();`),
+  k_material: run(UNTIL+`game.begin(); g.bag=true; const m=(await import('/src/game/missions.ts')).MISSIONS[0]; g.begin(m); g.kit=true; until(/Engancha/); g.sled.by='ski'; until(/Llega/); g.sled.by=null; g.sled.place(m.x-3.5,m.z+2.6,0.2); g.walk.place(m.x-0.8,m.z+1.6,0.4); game.chase.snapWalk(g.walk,0.9); until(/Valora/); until(/Elige/,{act:true}); game.sim(0.2,{});`),
+  j_inicio: run(`game.begin(); game.sim(1,{});`),
+  j_dentro: run(`game.begin(); g.walk.place(-49.5,41.5,-1.2); game.chase.snapWalk(g.walk); game.sim(1.2,{});`),
+  j_moto: run(`game.begin(); g.bag=true; g.moto.place(-30,30,0.3); g.sled.place(-31,34,0.3); g.sled.by='moto'; g.mount(); game.sim(2.6,{gas:1});`),
+  j_camilla: run(`game.begin(); g.bag=true; g.walk.place(20,-128,0); g.sled.place(20,-125.5,0); g.sled.load(true); g.patient.on=true; g.calm=80; g.skisOn(true); game.sim(2.6,{});`),
+  j_herido: run(`game.begin(); g.bag=g.kit=true; g.begin((await import('/src/game/missions.ts')).MISSIONS[0]); g.sled.by='ski'; game.sim(0.2,{}); const m=g.mission; g.walk.place(m.x-1.5,m.z+3.2,0.4); g.set('walk'); g.sled.place(m.x-3,m.z+3,0.2); game.chase.snapWalk(g.walk,0.5); game.sim(1.5,{});`),
+  j_plano: run(`game.begin(); g.bag=true; g.begin((await import('/src/game/missions.ts')).MISSIONS[1]); g.walk.place(20,-128,0); g.goal('x',{x:85,z:-534,r:85,label:'Zona de búsqueda'}); g.map();`),
+  j_hoja: run(`game.begin(); g.bag=g.kit=true; g.done={esquiador:183}; g.offers();`),
+  j_material: run(`game.begin(); g.bag=g.kit=true; const m=(await import('/src/game/missions.ts')).MISSIONS[0]; g.begin(m); g.sled.by='ski'; g.sled.by='ski'; g.script.next(); g.script.next(); g.script.next(); g.sled.by=null; g.sled.place(m.x-3,m.z+3,0.2); g.walk.place(m.x-0.6,m.z+1.7,0.3); g.set('walk'); game.chase.snapWalk(g.walk,0.9); game.sim(0.3,{}); game.sim(2,{act:true});`),
+  j_heli: run(`game.begin(); g.bag=g.kit=true; g.walk.place(30,-955,0.6); game.chase.snapWalk(g.walk,0.6); g.heli.pos.set(44,game.field.height(44,-975)+9,-975); g.heli.to.set(44,game.field.height(44,-975),-975); g.heli.rpm=1; g.heli.state='down'; game.sim(0.8,{});`),
+  j_cabina: run(`game.begin(); g.bag=g.kit=true; g.begin((await import('/src/game/missions.ts')).MISSIONS[5]); g.sled.by=null; game.sim(0.1,{}); const h=game.base.lift.stopAt(g.mission.z); g.walk.place(h.x,h.z+0.6,0); game.chase.snapWalk(g.walk,0.5); for(let i=0;i<5;i++){game.sim(1.2,{act:true});} game.sim(0.1,{}); game.sim(3.4,{act:true}); game.chase.tilt=-0.25;`),
+  j_puesto: run(`game.begin(); g.bag=true; g.walk.place(40,-1262,1.57); g.sled.place(37.7,-1262,1.57); g.sled.load(true); g.patient.on=true; g.calm=80; g.skisOn(true); game.chase.snap(game.phys); game.sim(0.6,{brake:1});`),
+  j_tormenta: run(`game.begin(); g.bag=true; g.storm=g.stormTo=0.8; g.walk.place(60,-330,0); g.skisOn(); g.d.phys.vel.set(0,-1,-7); game.sim(1.5,{});`),
+
+  b_frente: view([-22, 3.4, 33], [-46, 2.2, 41], 60), b_aire: view([-8, 24, 4], [-50, 0, 36], 55), b_hall: view([-46.8, 2.0, 45.2], [-53, 1.1, 37], 72), b_hall2: view([-54.4, 2.0, 35], [-49, 1.1, 43], 72),
+  b_enf: view([-56, 2.0, 39.2], [-62, 0.9, 36], 72), b_desc: view([-56, 2.0, 40.6], [-62, 0.9, 43.6], 72), b_garaje: view([-37, 1.9, 53.5], [-46, 1.0, 50.5], 58), b_heli: view([-52, 2.6, 13], [-64, 1.8, 22], 52),
+  b_camilla: view([-39.6, 1.9, 34.6], [-42.4, 0.5, 35], 60), b_moto: view([-39.6, 1.5, 48.2], [-42.5, 0.6, 50.5], 50), b_valle: view([22, 3.2, -1246], [50, 1.4, -1262], 58), b_lift: view([42, 3, 20], [62, 4.5, 40], 62), b_linea: view([-10, 5, -250], [16, 9, -420], 60),
   m_frente: () => pose('stand', 0, 0.5, 3.4, 1.4, 0.95), m_detras: () => pose('stand', 0, 2.75, 3.4, 1.6, 0.95),
   m_lado: () => pose('stand', 0, 1.6, 3.4, 1.4, 0.95), m_cara: () => pose('stand', 0, 0.55, 1.5, 1.72, 1.55), m_espalda: () => pose('stand', 0, 2.9, 1.6, 1.6, 1.35),
   m_anda: () => pose('stand', 1.5, 1.5, 3.6, 1.2, 0.9, 1.3), m_anda2: () => pose('stand', 1.5, 1.5, 3.6, 1.2, 0.9, 1.6), m_corre: () => pose('stand', 3.8, 1.5, 3.6, 1.2, 0.9, 1.4), m_corre2: () => pose('stand', 3.8, 1.2, 3.6, 1.2, 0.9, 1.55),
@@ -102,7 +125,7 @@ const SHOTS = {
   aerea: async () => { await at(-300, 0, 0, 0); await cam([-120, 120, 60], [30, 0, -420], 60); },
   rocas: async () => { await at(-300, 0, 0, 0); await cam([-20, 2.2, 12], [-34, 1, 30], 55); },
 };
-await page.evaluate(async () => { const m = await import('/src/world/layout.ts'); game.lines = { p: m.pisteAt, t: m.trailAt }; game._cu = game.chase.update; game._ru = game.rig.update; });
+await page.evaluate(async () => { const m = await import('/src/world/layout.ts'); game.lines = { p: m.pisteAt, t: m.trailAt }; game._cu = game.chase.update.bind(game.chase); delete game.chase.update; game._ru = game.rig.update; });
 if (arg('film', '')) { // tira de fotogramas: --film=z,desvío,velocidad,cada,n
   const [z, dx, v, every, n] = arg('film', '').split(',').map(Number);
   await at(z, dx, v, 0);
@@ -113,13 +136,13 @@ if (arg('film', '')) { // tira de fotogramas: --film=z,desvío,velocidad,cada,n
   }
 }
 for (const n of names.length ? names : arg('film', '') ? [] : Object.keys(SHOTS)) {
-  await page.evaluate(() => { game.chase.update = game._cu; game.rig.update = game._ru; });
+  await page.evaluate(() => { delete game.chase.update; delete game.rig.update; });
   await SHOTS[n]();
   if (n !== 'menu') await page.evaluate(() => { game.cam.near = 0.12; });
   await page.waitForTimeout(n === 'menu' ? 400 : 600);
   const info = await page.evaluate(() => { game.present(1 / 60); game.present(1 / 60); const r = game.renderer.info.render; const k = r.calls + ' llamadas, ' + (r.triangles / 1000 | 0) + 'k tris'; game.phys.speed; return k; });
-  if (arg('ui', '') === '') await page.addStyleTag({ content: '#note{display:none}' });
-  await page.screenshot({ path: `${out}/${n}.png` });
+  if (arg('ui', '') === '') await page.addStyleTag({ content: '#note,#dev{display:none!important}' });
+  await page.screenshot({ path: `${out}/${pre}${n}.png` });
   console.log(n, info);
 }
 await b.close();

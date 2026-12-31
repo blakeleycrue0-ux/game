@@ -1,69 +1,99 @@
 import type { Controls } from '../player/physics';
 import { clamp } from './math';
 
-/** Teclado + táctil. El pulgar izquierdo gira arrastrando; el derecho tiene freno, salto y agachado. */
+export interface Buttons { brake: HTMLElement; tuck: HTMLElement; jump: HTMLElement; gas: HTMLElement; act: HTMLElement }
+export interface Hooks { pause(): void; mute(): void; map(): void; radio(): void; swap(): void; restart(): void }
+
+/** Teclado, ratón y táctil. Pulgar izquierdo: palanca. Resto de la pantalla: cámara. Botones según el contexto. */
 export class Input implements Controls {
-  steer = 0; brake = 0; tuck = 0; jump = false;
-  readonly touch = matchMedia('(pointer: coarse)').matches;
+  steer = 0; brake = 0; tuck = 0; jump = false; gas = 0;
+  /** palanca para andar: x derecha, y adelante */
+  x = 0; y = 0; run = false; act = false;
+  touch = matchMedia('(pointer: coarse)').matches;
+  /** arrastre de cámara acumulado desde la última lectura */
+  dx = 0; dy = 0;
   private keys = new Set<string>();
-  private btn = { brake: false, tuck: false, jump: false };
-  private stick: { id: number; x: number } | null = null;
-  private analog = 0;
-  constructor(pad: HTMLElement, knob: HTMLElement, buttons: Record<'brake' | 'tuck' | 'jump', HTMLElement>, on: { restart(): void; pause(): void; mute(): void }) {
+  private btn = { brake: false, tuck: false, jump: false, gas: false, act: false };
+  /** pulsado desde la última lectura: un toque más corto que un fotograma también cuenta */
+  private tap = false;
+  private stick: { id: number; x: number; y: number } | null = null;
+  private look: { id: number; x: number; y: number } | null = null;
+  private ax = 0; private ay = 0;
+  constructor(pad: HTMLElement, eye: HTMLElement, private knob: HTMLElement, buttons: Buttons, on: Hooks) {
     addEventListener('keydown', (e) => {
-      if (e.metaKey || e.ctrlKey) return;
-      const k = e.code;
-      if (/^Arrow|Space/.test(k) && !(k === 'Space' && document.activeElement instanceof HTMLButtonElement)) e.preventDefault();
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.code, el = document.activeElement;
+      if (/^Arrow|Space/.test(k) && !((k === 'Space') && el instanceof HTMLButtonElement)) e.preventDefault();
       if (e.repeat) return;
-      this.keys.add(k);
-      if (k === 'KeyR') on.restart();
+      this.keys.add(k); if (k === 'KeyE' || k === 'Enter') this.tap = true;
       if (k === 'KeyP' || k === 'Escape') on.pause();
-      if (k === 'KeyM') on.mute();
+      else if (k === 'KeyN') on.mute();
+      else if (k === 'KeyM') on.map();
+      else if (k === 'KeyR') on.radio();
+      else if (k === 'KeyF') on.swap();
+      else if (k === 'KeyT') on.restart();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.release());
-    const RANGE = 74;
+    const R = 58;
+    const startLook = (el: HTMLElement, e: PointerEvent) => { if (this.look) return; this.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); };
+    const moveLook = (e: PointerEvent) => {
+      if (e.pointerId !== this.look?.id) return;
+      this.dx += e.clientX - this.look.x; this.dy += e.clientY - this.look.y; this.look.x = e.clientX; this.look.y = e.clientY;
+    };
+    const end = (e: PointerEvent) => {
+      if (e.pointerId === this.look?.id) this.look = null;
+      if (e.pointerId !== this.stick?.id) return;
+      this.stick = null; this.ax = this.ay = 0;
+      knob.classList.remove('on'); knob.style.setProperty('--d', '0px'); knob.style.setProperty('--e', '0px');
+    };
     pad.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return startLook(pad, e);
       if (this.stick) return;
-      this.stick = { id: e.pointerId, x: e.clientX };
+      this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY };
       pad.setPointerCapture(e.pointerId);
       knob.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
       knob.classList.add('on');
     });
     pad.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== this.stick?.id) return;
-      const d = e.clientX - this.stick.x;
+      moveLook(e);
+      const s = this.stick;
+      if (e.pointerId !== s?.id) return;
+      let x = e.clientX - s.x, y = e.clientY - s.y;
+      const d = Math.hypot(x, y);
       // si el pulgar se pasa, el centro le sigue: cambiar de lado siempre es inmediato
-      if (Math.abs(d) > RANGE) this.stick.x = e.clientX - Math.sign(d) * RANGE;
-      const a = clamp(d / RANGE, -1, 1);
-      this.analog = Math.sign(a) * Math.pow(Math.abs(a), 1.25);
-      knob.style.setProperty('--d', `${a * 34}px`);
+      if (d > R) { const k = (d - R) / d; s.x += x * k; s.y += y * k; x -= x * k; y -= y * k; }
+      this.ax = clamp(x / R, -1, 1); this.ay = clamp(-y / R, -1, 1);
+      knob.style.setProperty('--d', `${x * 0.62}px`); knob.style.setProperty('--e', `${y * 0.62}px`);
     });
-    const end = (e: PointerEvent) => {
-      if (e.pointerId !== this.stick?.id) return;
-      this.stick = null; this.analog = 0;
-      knob.classList.remove('on');
-      knob.style.setProperty('--d', '0px');
-    };
-    pad.addEventListener('pointerup', end);
-    pad.addEventListener('pointercancel', end);
-    for (const k of ['brake', 'tuck', 'jump'] as const) {
-      const b = buttons[k], set = (v: boolean) => (e: Event) => { e.preventDefault(); this.btn[k] = v; b.classList.toggle('on', v); };
+    eye.addEventListener('pointerdown', (e) => startLook(eye, e));
+    eye.addEventListener('pointermove', moveLook);
+    for (const el of [pad, eye]) for (const t of ['pointerup', 'pointercancel'] as const) el.addEventListener(t, end);
+    for (const k of Object.keys(buttons) as (keyof Buttons)[]) {
+      const b = buttons[k], set = (v: boolean) => (e: Event) => { e.preventDefault(); this.btn[k] = v; if (v && k === 'act') this.tap = true; b.classList.toggle('on', v); };
       b.addEventListener('pointerdown', set(true));
       for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, set(false));
     }
     addEventListener('contextmenu', (e) => e.preventDefault());
   }
   release() {
-    this.keys.clear(); this.stick = null; this.analog = 0;
-    this.btn.brake = this.btn.tuck = this.btn.jump = false;
+    this.tap = false;
+    this.keys.clear(); this.stick = this.look = null; this.ax = this.ay = 0;
+    for (const k of Object.keys(this.btn) as (keyof Buttons)[]) this.btn[k] = false;
+    this.knob.classList.remove('on');
+    this.poll();
   }
   poll() {
     const k = this.keys, has = (...c: string[]) => c.some((x) => k.has(x));
-    const d = (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0);
-    this.steer = d || this.analog;
+    const d = (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0), u = (has('ArrowUp', 'KeyW') ? 1 : 0) - (has('ArrowDown', 'KeyS') ? 1 : 0);
+    this.steer = d || Math.sign(this.ax) * Math.pow(Math.abs(this.ax), 1.25);
     this.brake = has('ArrowDown', 'KeyS') || this.btn.brake ? 1 : 0;
     this.tuck = has('ArrowUp', 'KeyW') || this.btn.tuck ? 1 : 0;
+    this.gas = has('ArrowUp', 'KeyW') || this.btn.gas ? 1 : 0;
     this.jump = has('Space') || this.btn.jump;
+    this.act = has('KeyE', 'Enter') || this.btn.act || this.tap; this.tap = false;
+    this.run = has('ShiftLeft', 'ShiftRight') || Math.hypot(this.ax, this.ay) > 0.93;
+    const n = Math.max(1, Math.hypot(d, u));
+    this.x = d || u ? d / n : this.ax; this.y = d || u ? u / n : this.ay;
   }
 }

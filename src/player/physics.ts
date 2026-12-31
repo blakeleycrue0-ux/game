@@ -38,11 +38,16 @@ export class SkierPhysics {
   /** lado de la frenada: hacia dónde se cruzan los esquís */
   stopSide = 1;
   landed = 0; crashed = 0;
+  /** carga remolcada 0..1: frena peor y gira más despacio */
+  tow = 0;
+  /** colisión con construcciones: devuelve la velocidad del golpe */
+  walls: ((p: Vec, v: Vec) => number) | null = null;
   private jumpHeld = 0;
-  private grid = new Map<number, Obstacle[]>();
+  private grid: Map<number, Obstacle[]> = new Map();
   private n = new Vec(0, 1, 0);
 
-  constructor(private g: Ground, obstacles: Obstacle[]) {
+  constructor(private g: Ground, obstacles: Obstacle[], share?: SkierPhysics) {
+    if (share) this.grid = share.grid;
     for (const o of obstacles)
       for (let i = Math.floor((o.x - (o.brush ?? o.r) - 1) / 8); i <= Math.floor((o.x + (o.brush ?? o.r) + 1) / 8); i++)
         for (let j = Math.floor((o.z - (o.brush ?? o.r) - 1) / 8); j <= Math.floor((o.z + (o.brush ?? o.r) + 1) / 8); j++) {
@@ -106,6 +111,7 @@ export class SkierPhysics {
       // apurar el giro cruza el esquí más de lo que el canto agarra: derrapa y frena
       w *= 1 + 0.85 * smoothstep(0.72, 1, as) + 0.55 * this.brake;
       w *= 1 - 0.45 * this.tuck;
+      w *= 1 - 0.18 * this.tow;
       // un esquiador no gira sobre sí mismo: el esquí se cruza hasta cierto punto y no más…
       const tilt = Math.hypot(n.x, n.z), downhill = tilt > 0.04 ? Math.atan2(n.x, -n.z) : 0;
       const over = v > 1 ? wrapAngle(this.heading - this.course) * Math.sign(this.steer) : 0;
@@ -148,7 +154,7 @@ export class SkierPhysics {
     if (fall) dec = lerp(5.4, 6.4, powder);
     else {
       dec += lerp(0.36, 0.85, powder) + powder * 0.035 * v;
-      dec += this.brake * lerp(6.8, 6.0, powder) * (1 - 0.38 * this.ice) * lerp(0.62, 1, smoothstep(3, 14, v));
+      dec += this.brake * lerp(6.8, 6.0, powder) * (1 - 0.38 * this.ice) * lerp(0.62, 1, smoothstep(3, 14, v)) * (1 - 0.22 * this.tow);
       dec += Math.abs(Math.sin(this.slip)) * lerp(3.4, 3.8, powder);
       dec += Math.abs(this.steer) * 0.35;
     }
@@ -263,11 +269,15 @@ export class SkierPhysics {
     this.jumpHeld = 0; this.crouch = 0; this.push = 0;
   }
 
-  private near(x: number, z: number) { return this.grid.get(Math.floor(x / 8) * 65536 + Math.floor(z / 8)); }
+  near(x: number, z: number) { return this.grid.get(Math.floor(x / 8) * 65536 + Math.floor(z / 8)); }
 
   private collide() {
     const { pos, vel } = this;
     this.brush = 0;
+    if (this.walls) {
+      const hit = this.walls(pos, vel);
+      if (hit > 0) { if (this.mode !== 'air') pos.y = this.g.height(pos.x, pos.z); if (hit > 4.2) { vel.scale(0.45); this.crash(); } }
+    }
     const list = this.near(pos.x, pos.z);
     if (!list) return;
     for (const o of list) {
