@@ -150,10 +150,12 @@ export function farHeight(x: number, z: number): number {
   const ox = Math.max(0, Math.abs(x) - 384), oz = Math.max(0, z - 96, -1376 - z);
   const near = smoothstep(40, 1000, Math.sqrt(ox * ox + oz * oz));
   let far = -130 + 26 * noise2(x * 0.0012, z * 0.0012);
-  const m = smoothstep(1250, 5200, d);
+  const m = smoothstep(1700, 6400, d);
   const warp = noise2(x * 0.0003 + 7, z * 0.0003) * 700;
   const r = ridged2((x + warp) * 0.00026 + 2.4, (z - warp) * 0.00026 + 0.7, 7);
-  far += m * (r * r * 3300 + r * 380);
+  far += m * (Math.pow(r, 2.2) * 2050 + r * 160);
+  // contrafuertes y canales: detalle que se lee a contraluz
+  far += m * (1 - Math.abs(noise2(x * 0.0016 + 3, z * 0.0016))) * r * 150;
   far += smoothstep(1100, 2400, d) * (1 - m) * fbm2(x * 0.0021, z * 0.0021, 4) * 90;
   if (near >= 1) return far;
   return lerp(heightAt(x, z, tmp), far, near);

@@ -139,7 +139,7 @@ export class Rocks {
       for (let k = 0; k < 4; k++) {
         const list = rocks.filter((r) => r.kind === k && r.r > 1.2 === big);
         if (!list.length) continue;
-        const geo = rockGeo(k, big ? 14 : 5);
+        const geo = rockGeo(k, big ? 8 : 3);
         // troceado por franjas para que el frustum descarte lo que no se ve
         const bands = new Map<number, Rock[]>();
         for (const r of list) { const b = Math.floor(r.z / 260); (bands.get(b) ?? bands.set(b, []).get(b)!).push(r); }

@@ -34,8 +34,8 @@ export function makeSky() {
           vec3 cc = vec3(0.80, 0.88, 1.0) * 0.85 + uSunCol * (0.12 + 0.35 * pow(s, 8.0));
           c = mix(c, cc, a);
           // banco de nubes bajo, pegado al horizonte
-          float az = atan(d.x, -d.z);
-          float b = n(vec2(az * 0.42 + uTime * 0.0002, d.y * 1.5)) * 0.65 + n(vec2(az * 1.5, d.y * 5.0) + 0.2) * 0.35;
+          float az = atan(d.x, -d.z) / 6.2831853; // periódico: sin costura
+          float b = textureLod(uNoise, vec2(az * 3.0 + uTime * 0.0002, d.y * 1.5), 0.0).r * 0.65 + textureLod(uNoise, vec2(az * 9.0, d.y * 5.0) + 0.2, 0.0).r * 0.35;
           float band = smoothstep(0.46, 0.64, b + 0.10 - abs(d.y - 0.135) * 2.1) * smoothstep(0.03, 0.10, d.y);
           c = mix(c, vec3(0.78, 0.86, 1.0) + uSunCol * (0.05 + 0.25 * pow(s, 5.0)), band * 0.62);
           if (d.y < 0.0) c = mix(c, uFogCol, smoothstep(0.0, -0.06, d.y));

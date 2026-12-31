@@ -164,9 +164,24 @@ function conifer(c: Conifer, lod: 0 | 1): THREE.BufferGeometry {
       const w = (len * c.widthK + 0.22) * (lod ? 1.55 : 1);
       bough(b, {
         y: y0, az, len: len * (lod ? 1.04 : 1), pitch, curve: c.curve * lerp(1, 0.4, t), width: w, cell: c.cell, fold: c.fold,
-        segs: lod ? 1 : len > 1.1 ? 3 : 2, ao0: lerp(0.2, 0.5, t), ao1: lerp(0.86, 1, t),
+        segs: lod ? 1 : len > 1.1 ? 3 : 2, ao0: lerp(0.24, 0.55, t), ao1: 1,
         curtain: lod ? (skip > 0.8 ? curtain * 1.2 : 0) : curtain, bend: bendAt(y0 / c.h),
       });
+    }
+    // faldón interior: masa de ramillas que tapa el tronco desde cualquier ángulo
+    const fr = Math.min(0.85, c.r * env * 0.27), fn = lod ? 3 : 4;
+    if (fr > 0.1 && !(lod && k % 2)) for (let q = 0; q < fn; q++) {
+      const az = rot0 + k * 1.7 + (q / fn) * 6.283 + (r() - 0.5) * 0.4;
+      const d = V(Math.sin(az), 0, Math.cos(az)), sd = V(d.z, 0, -d.x), o = bendAt(y / c.h);
+      const w = Math.max(0.3, ((6.283 * fr) / fn) * 1.25), h = c.gap * (lod ? 3.0 : 1.9) * lerp(0.85, 1.25, r()), rr = fr * lerp(0.8, 1.2, r());
+      const n3 = d.clone().multiplyScalar(0.85).setY(0.3).normalize(), flip = r() < 0.5;
+      const ids: number[] = [];
+      for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+        const p = o.clone().addScaledVector(d, rr * (0.62 + 0.5 * v)).addScaledVector(sd, (u - 0.5) * w).setY(y + 0.25 - v * h + (u - 0.5) * 0.2);
+        const m3 = n3.clone().addScaledVector(sd, (u - 0.5) * 0.7).normalize();
+        ids.push(b.vert(p.x, p.y, p.z, m3, (1 + lerp(0.01, 0.99, flip ? 1 - u : u)) / 2, lerp(0.006, 0.494, v), lerp(0.40, 0.26, v) * lerp(0.9, 1.5, t), 1));
+      }
+      b.i.push(ids[0], ids[2], ids[1], ids[0], ids[3], ids[2]);
     }
     y += c.gap * lerp(1.12, 0.62, t) * lerp(0.85, 1.15, r());
   }
@@ -174,7 +189,7 @@ function conifer(c: Conifer, lod: 0 | 1): THREE.BufferGeometry {
   const tip = bendAt(1);
   for (let q = 0; q < (lod ? 2 : 4); q++)
     bough(b, {
-      y: c.h * 0.95, az: (q * 6.283) / 4 + rot0, len: c.h * 0.03 + 0.42, pitch: 1.18, curve: 0.25, width: 0.34, cell: c.cell, fold: 0.3,
+      y: c.h * 0.95, az: (q * 6.283) / 4 + rot0, len: c.h * 0.02 + 0.3, pitch: 1.36, curve: 0.1, width: 0.2, cell: c.cell, fold: 0.3,
       segs: 1, ao0: 0.8, ao1: 1, curtain: 0, bend: tip,
     });
   return b.geo();
@@ -211,7 +226,7 @@ function pine(seed: number, h: number, bare: number, spread: number, lod: 0 | 1)
       b.i.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]);
     }
   };
-  const limbs = Math.round(24 * (1 - bare) * (h / 12));
+  const limbs = Math.round(30 * (1 - bare) * (h / 12));
   for (let k = 0; k < limbs; k++) {
     const t = (k + r() * 0.8) / limbs, y = lerp(h * bare, h * 0.96, t);
     const az = k * 2.4 + r() * 0.9;
@@ -226,7 +241,7 @@ function pine(seed: number, h: number, bare: number, spread: number, lod: 0 | 1)
     for (let q = 0; q < m; q++) {
       const f = lerp(0.42, 1.06, (q + 0.5) / m);
       const c = o.clone().lerp(p2, f).add(V((r() - 0.5) * 0.7, (r() - 0.25) * 0.55, (r() - 0.5) * 0.7).multiplyScalar(0.5 + len * 0.28));
-      tuft(c, lerp(0.95, 1.4, r()) * (lod ? 1.75 : 1), dir.clone().multiplyScalar(0.7).add(V(0, 0.45, 0)).normalize(), lerp(0.42, 1, f) * lerp(0.75, 1, t), lod ? 2 : 3);
+      tuft(c, lerp(1.0, 1.55, r()) * (lod ? 1.75 : 1), dir.clone().multiplyScalar(0.7).add(V(0, 0.45, 0)).normalize(), lerp(0.42, 1, f) * lerp(0.75, 1, t), lod ? 2 : 3);
     }
   }
   const top = at(h * 0.96);
@@ -236,19 +251,19 @@ function pine(seed: number, h: number, bare: number, spread: number, lod: 0 | 1)
 
 export function makeTrees(): TreeProto[] {
   const spruce: Conifer = {
-    h: 19, r: 2.9, base: 1.0, trunk: 0.24, gap: 0.62, per: 6, exp: 0.86, pitchTop: 0.42, pitchLow: -0.42, curve: 0.42,
+    h: 19, r: 3.5, base: 0.9, trunk: 0.23, gap: 0.56, per: 6, exp: 0.98, pitchTop: 0.42, pitchLow: -0.42, curve: 0.42,
     fold: 0.5, cell: [0, 0], curtain: 0.78, widthK: 0.62, seed: 11, jitter: 0.3, lean: 0.5, asym: 0.12,
   };
   const fir: Conifer = {
-    h: 17, r: 2.75, base: 0.7, trunk: 0.23, gap: 0.56, per: 6, exp: 0.74, pitchTop: 0.35, pitchLow: -0.12, curve: -0.2,
+    h: 17, r: 3.2, base: 0.7, trunk: 0.21, gap: 0.54, per: 6, exp: 0.88, pitchTop: 0.35, pitchLow: -0.12, curve: -0.2,
     fold: 0.34, cell: [0, 1], curtain: 0.34, widthK: 0.72, seed: 23, jitter: 0.22, lean: 0.3, asym: 0.08,
   };
   const defs: [string, (l: 0 | 1) => THREE.BufferGeometry, number][] = [
     ['picea-alta', (l) => conifer(spruce, l), 0.24],
-    ['picea-ancha', (l) => conifer({ ...spruce, h: 15.5, r: 3.3, seed: 37, exp: 0.95, curtain: 0.95, asym: 0.2, trunk: 0.25 }, l), 0.25],
-    ['picea-subalpina', (l) => conifer({ ...spruce, h: 16.5, r: 1.75, seed: 51, per: 6, gap: 0.52, exp: 0.62, pitchLow: -0.6, curtain: 0.6, asym: 0.25, jitter: 0.42 }, l), 0.2],
+    ['picea-ancha', (l) => conifer({ ...spruce, h: 15.5, r: 3.9, seed: 37, exp: 1.08, curtain: 0.95, asym: 0.2, trunk: 0.25 }, l), 0.25],
+    ['picea-subalpina', (l) => conifer({ ...spruce, h: 16.5, r: 2.15, seed: 51, per: 6, gap: 0.5, exp: 0.78, pitchLow: -0.6, curtain: 0.6, asym: 0.25, jitter: 0.42 }, l), 0.2],
     ['abeto', (l) => conifer(fir, l), 0.23],
-    ['abeto-viejo', (l) => conifer({ ...fir, h: 20, r: 3.05, seed: 67, base: 3.4, exp: 0.6, jitter: 0.4, asym: 0.25, trunk: 0.29 }, l), 0.29],
+    ['abeto-viejo', (l) => conifer({ ...fir, h: 20, r: 3.4, seed: 67, base: 2.6, exp: 0.74, jitter: 0.4, asym: 0.25, trunk: 0.29 }, l), 0.29],
     ['pino', (l) => pine(5, 12.5, 0.36, 2.7, l), 0.21],
     ['pino-cembro', (l) => pine(18, 10.5, 0.17, 2.2, l), 0.2],
     ['joven', (l) => conifer({ ...spruce, h: 3.6, r: 1.05, base: 0.18, trunk: 0.05, gap: 0.27, per: 5, seed: 83, curtain: 0.2, widthK: 0.7, lean: 0.3 }, l), 0.05],

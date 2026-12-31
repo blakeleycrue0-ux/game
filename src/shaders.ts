@@ -43,7 +43,7 @@ vec3 applyFog(vec3 c, vec3 wp){
   float k = 1.0 / 420.0;
   float dh = (h1 - h0) * k;
   float avg = abs(dh) < 1e-3 ? exp(-h0*k) : (exp(-h0*k) - exp(-h1*k)) / dh;
-  float od = dist * (0.000065 + 0.00036 * avg);
+  float od = dist * (0.000045 + 0.00026 * avg);
   float s = max(dot(v, uSunDir), 0.0);
   vec3 fc = uFogCol + uSunCol * (0.10 * pow(s, 5.0) + 0.05 * s);
   vec3 T = exp(-od * vec3(0.72, 0.92, 1.25));
@@ -51,7 +51,7 @@ vec3 applyFog(vec3 c, vec3 wp){
 }
 /** Revelado: hombro suave para que la nieve no se queme y un punto de contraste en sombras. */
 vec3 grade(vec3 x){
-  x *= 0.50;
+  x *= 0.385;
   x = (x*(1.42*x + 0.10)) / (x*(1.32*x + 0.62) + 0.10);
   float l = dot(x, vec3(0.2126,0.7152,0.0722));
   x = mix(vec3(l), x, 1.06);
@@ -108,11 +108,11 @@ vec3 snowLight(vec3 N, vec3 V, vec3 wp, float shadow, float ao, float dist){
   c += uSunCol * shadow * (0.10 * pow(nh, 22.0) + 0.35 * fr * pow(nh, 8.0)) * step(0.0, nl);
   // destellos de cristales: celdas ancladas al suelo que se encienden según el ángulo
   if (dist < 26.0) {
-    vec2 p = wp.xz * 34.0;
+    vec2 p = wp.xz * 60.0;
     vec2 id = floor(p), f = fract(p) - 0.5;
     vec3 r = texture2D(uNoise, (id + 0.5) / 256.0).agb;
     vec3 gN = normalize(N + (r - 0.5) * 1.5);
-    float g = pow(max(dot(gN, H), 0.0), 420.0) * smoothstep(0.42, 0.1, length(f + (r.xy - 0.5) * 0.4));
+    float g = pow(max(dot(gN, H), 0.0), 420.0) * smoothstep(0.34, 0.05, length(f + (r.xy - 0.5) * 0.3));
     c += uSunCol * g * shadow * 3.4 * (1.0 - smoothstep(8.0, 26.0, dist));
   }
   return c;

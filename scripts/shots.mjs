@@ -41,6 +41,24 @@ const close = (back, up, side, fov = 40) => page.evaluate(([back, up, side, fov]
   c.fov = fov; c.updateProjectionMatrix();
   g.chase.update = () => { c.position.set(p.pos.x - s * back - k * side, p.pos.y + up, p.pos.z - k * back + s * side); c.lookAt(p.pos.x, p.pos.y + 0.85, p.pos.z); c.updateMatrixWorld(); };
 }, [back, up, side, fov]);
+if (arg('info', '')) console.log(await page.evaluate(() => {
+  const g = game, o = {}, n = (m) => (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+  g.forest.lods.forEach((l, i) => l.forEach((k, j) => { o[g.forest.protos[j].name + ' lod' + i] = n(k.mesh); }));
+  o.trees = g.forest.trees.length; o.rocks = g.rocks.length;
+  o.skier = 0; g.model.root.traverse((m) => { if (m.isMesh) o.skier += n(m); });
+  o.backdrop = g.backdrop.group.children.reduce((a, m) => a + n(m), 0);
+  o.rockMeshes = g.scene.children[4].children.map((m) => n(m) * m.count | 0).join(',');
+  return JSON.stringify(o, null, 1);
+}));
+if (arg('atlas', '')) {
+  const { writeFileSync } = await import('node:fs');
+  for (const k of ['atlasA', 'atlasB']) {
+    const d = await page.evaluate((k) => { const g = game, rt = g.forest[k], w = rt.width, h = rt.height, b = new Uint8Array(w * h * 4);
+      g.renderer.readRenderTargetPixels(rt, 0, 0, w, h, b); const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), im = x.createImageData(w, h);
+      for (let y = 0; y < h; y++) for (let i = 0; i < w * 4; i++) im.data[y * w * 4 + i] = i % 4 === 3 ? 255 : b[(h - 1 - y) * w * 4 + i]; x.putImageData(im, 0, 0); return c.toDataURL('image/png').split(',')[1]; }, k);
+    writeFileSync(`${out}/${k}.png`, Buffer.from(d, 'base64'));
+  }
+}
 const SHOTS = {
   menu: () => page.evaluate(() => 0),
   cima: () => at(0, 0, 0, 0),
@@ -74,6 +92,7 @@ for (const n of names.length ? names : Object.keys(SHOTS)) {
   await page.evaluate(() => { game.chase.update = game._cu; });
   await SHOTS[n]();
   if (n !== 'menu') await page.evaluate(() => { game.cam.near = 0.12; });
+  await page.waitForTimeout(n === 'menu' ? 400 : 600);
   const info = await page.evaluate(() => { game.present(1 / 60); game.present(1 / 60); const r = game.renderer.info.render; const k = r.calls + ' llamadas, ' + (r.triangles / 1000 | 0) + 'k tris'; game.phys.speed; return k; });
   if (arg('ui', '') === '') await page.addStyleTag({ content: '#note{display:none}' });
   await page.screenshot({ path: `${out}/${n}.png` });

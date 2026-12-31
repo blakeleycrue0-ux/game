@@ -196,7 +196,9 @@ export class Spray {
           vec3 V = normalize(cameraPosition - vW);
           float sh = treeShadow(vW, 0.003);
           float back = pow(max(dot(-V, uSunDir), 0.0), 3.0);
-          vec3 c = vec3(0.95, 0.97, 1.0) * (uSkyCol * 0.72 + uBounce * 0.25 + uSunCol * sh * (0.42 + 0.7 * back - vQ.y * 0.08));
+          // volumen: canto iluminado hacia el sol, vientre en sombra azul
+          float lit = 0.5 + 0.5 * dot(vQ, normalize((viewMatrix * vec4(uSunDir, 0.0)).xy + 1e-3)) + (n - 0.5) * 1.2;
+          vec3 c = vec3(0.95, 0.97, 1.0) * (uSkyCol * 0.72 + uBounce * 0.35 + uSunCol * sh * (mix(0.30, 0.66, clamp(lit, 0.0, 1.0)) + 0.6 * back));
           gl_FragColor = vec4(grade(applyFog(c, vW)), a);
         }`,
     }));
@@ -229,7 +231,7 @@ export class Spray {
     if (p.crashed) this.burst(p.pos.x, p.pos.y, p.pos.z, p.vel, p.crashed);
     if (on || (p.mode === 'fall' && v > 1.5)) {
       const powder = 1 - p.groom, carve = Math.abs(rig.edgeAngle) * smoothstep(5, 14, v);
-      const rate = p.mode === 'fall' ? 130 : 420 * p.skid * smoothstep(1, 10, v) + 120 * carve + powder * 130 * smoothstep(3, 14, v) + 9 * smoothstep(7, 18, v);
+      const rate = p.mode === 'fall' ? 130 : 700 * p.skid * smoothstep(1, 10, v) + 330 * carve + powder * 210 * smoothstep(3, 14, v) + 9 * smoothstep(7, 18, v);
       this.acc = Math.min(this.acc + rate * dt, 36);
       // la nieve sale hacia fuera de la curva (o hacia delante en la frenada)
       const ux = p.vel.x / v, uz = p.vel.z / v, out = -Math.sign(p.brake > 0.3 && v > 5 ? 0 : rig.edgeAngle);
@@ -239,10 +241,10 @@ export class Spray {
         const x = k.pos.x - k.fwd.x * s, z = k.pos.z - k.fwd.z * s, y = this.f.height(x, z) + 0.03;
         const e = 0.35 + 0.65 * Math.random(), side = out * e * (1.0 + 2.6 * p.skid + 2.0 * carve) + (Math.random() - 0.5) * 0.8;
         const fw = v * lerp(0.22, 0.62, p.brake) * e;
-        const up = (0.35 + 1.9 * p.skid + 0.9 * carve + powder * 1.0) * e * smoothstep(0, 11, v) * 1.25 + 0.15;
+        const up = (0.35 + 2.3 * p.skid + 1.7 * carve + powder * 1.0) * e * smoothstep(0, 11, v) * 1.25 + 0.15;
         const grain = Math.random() < lerp(0.32, 0.55, p.groom) ? 1 : 0;
-        this.emit(x, y, z, ux * fw - uz * side, up + p.vel.y * 0.3, uz * fw + ux * side, grain ? 0.010 + Math.random() * 0.022 : lerp(0.07, 0.24, Math.random()) * (0.6 + 0.6 * p.skid + 0.4 * powder),
-          grain ? 0.4 + Math.random() * 0.4 : 0.45 + Math.random() * 0.65, grain ? 0.95 : lerp(0.10, 0.30, clamp01(p.skid + powder * 0.6)), grain);
+        this.emit(x, y, z, ux * fw - uz * side, up + p.vel.y * 0.3, uz * fw + ux * side, grain ? 0.010 + Math.random() * 0.022 : lerp(0.10, 0.34, Math.random()) * (0.6 + 0.7 * p.skid + 0.35 * carve + 0.4 * powder),
+          grain ? 0.4 + Math.random() * 0.4 : 0.45 + Math.random() * 0.65, grain ? 0.95 : lerp(0.22, 0.55, clamp01(p.skid + carve * 0.6 + powder * 0.6)), grain);
       }
     }
     for (let i = 0; i < this.n; i++) {

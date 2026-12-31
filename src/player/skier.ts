@@ -6,11 +6,11 @@ import { smoothstep } from '../core/math';
 
 /** Pose de reposo (m). Mira hacia -Z, derecha = +X. */
 export const J = {
-  hipY: 0.94, hipX: 0.1, kneeY: 0.52, ankleY: 0.13,
+  hipY: 0.94, hipX: 0.1, kneeY: 0.52, kneeX: 0.142, ankleY: 0.13, ankleX: 0.168,
   spineY: 1.08, chestY: 1.24, neckY: 1.5, headY: 1.58,
   shX: 0.185, shY: 1.43, elX: 0.335, elY: 1.19, haX: 0.47, haY: 0.98,
 };
-export const THIGH = J.hipY - J.kneeY, SHIN = J.kneeY - J.ankleY;
+export const THIGH = Math.hypot(J.hipY - J.kneeY, J.kneeX - J.hipX), SHIN = Math.hypot(J.kneeY - J.ankleY, J.ankleX - J.kneeX);
 export const UPARM = Math.hypot(J.elX - J.shX, J.elY - J.shY), FOREARM = Math.hypot(J.haX - J.elX, J.haY - J.elY);
 
 const BONES = ['pelvis', 'spine', 'chest', 'head', 'thighL', 'shinL', 'thighR', 'shinR', 'uarmL', 'farmL', 'uarmR', 'farmR'] as const;
@@ -59,7 +59,7 @@ function paint(o: { a: number; b?: number; c?: number; pattern?: number; gloss?:
           alb = mix(alb, cB, st(0.895 - vR.y));
         #elif PAT == 2
           // pantalón: refuerzo interior y costura lateral
-          alb = mix(alb, cB, st(0.30 - vR.y) * 0.9);
+          alb = mix(alb, cB, st(0.235 - vR.y) * 0.9);
           seam = max(ln(vR.z + 0.005, 0.002) * step(0.1, abs(vR.x)), ln(vR.y - 0.56, 0.0018) * step(vR.z, 0.0));
         #elif PAT == 3
           // casco: franja y ventilaciones
@@ -166,7 +166,7 @@ export class SkierModel {
   constructor() {
     const rest: Record<BoneName, [number, number, number]> = {
       pelvis: [0, J.hipY, 0], spine: [0, J.spineY, 0], chest: [0, J.chestY, 0], head: [0, J.neckY, 0],
-      thighL: [-J.hipX, J.hipY, 0], shinL: [-J.hipX, J.kneeY, 0], thighR: [J.hipX, J.hipY, 0], shinR: [J.hipX, J.kneeY, 0],
+      thighL: [-J.hipX, J.hipY, 0], shinL: [-J.kneeX, J.kneeY, 0], thighR: [J.hipX, J.hipY, 0], shinR: [J.kneeX, J.kneeY, 0],
       uarmL: [-J.shX, J.shY, 0], farmL: [-J.elX, J.elY, 0], uarmR: [J.shX, J.shY, 0], farmR: [J.elX, J.elY, 0],
     };
     // Huesos planos (sin jerarquía): el rig calcula cada uno en espacio de mundo con IK.
@@ -187,7 +187,7 @@ export class SkierModel {
       this.root.add(s);
     };
 
-    const JACKET = 0xc23a16, DARK = 0x1b1e22, LIGHT = 0xe9e6df;
+    const JACKET = 0xa62f17, DARK = 0x1b1e22, LIGHT = 0xe9e6df;
     // ---- chaqueta
     const torso = smin(0.09,
       cone([0, 0.93, 0.01], [0, 1.12, 0.012], 0.172, 0.158, 0.74),
@@ -206,7 +206,7 @@ export class SkierModel {
     };
     const body = smin(0.055, torso, arm(-1), arm(1), collar);
     const jacket = smax(0.018, (x, y, z) => body(x, y, z) + folds(x, y, z), (x, y, z) => 0.865 - y + (Math.abs(x) > 0.24 ? -1 : 0) - z * 0.12);
-    skinned(skin(mesh(jacket, [-0.56, 0.8, -0.22], [0.56, 1.64, 0.24], 0.0165), (x, y, _z, add) => {
+    skinned(skin(mesh(jacket, [-0.56, 0.8, -0.22], [0.56, 1.64, 0.24], 0.0215), (x, y, _z, add) => {
       const s = Math.sign(x), ax = Math.abs(x);
       // coordenada a lo largo del brazo
       const dx = J.elX - J.shX, dy = J.elY - J.shY, L = Math.hypot(dx, dy);
@@ -222,20 +222,20 @@ export class SkierModel {
 
     // ---- pantalón
     const leg = (s: number) => smin(0.05,
-      cone([s * J.hipX, J.hipY - 0.03, 0.005], [s * J.hipX, J.kneeY, -0.004], 0.112, 0.081),
-      cone([s * J.hipX, J.kneeY, -0.004], [s * J.hipX, 0.235, 0.012], 0.081, 0.09));
+      cone([s * J.hipX, J.hipY - 0.03, 0.005], [s * J.kneeX, J.kneeY, -0.004], 0.098, 0.074),
+      cone([s * J.kneeX, J.kneeY, -0.004], [s * J.ankleX, 0.15, 0.014], 0.074, 0.083));
     const kn: SDF = (x, y, z) => Math.exp(-(((y - 0.5) / 0.08) ** 2)) * Math.sin(y * 88 + x * 20) * 0.004 * (z > 0 ? 1 : 0.3)
       + Math.exp(-(((y - 0.29) / 0.05) ** 2)) * Math.sin(y * 105 + x * 12) * 0.0045;
-    const hips = smin(0.06, cone([0, 0.93, 0.008], [0, 1.0, 0.008], 0.15, 0.148, 0.78), leg(-1), leg(1));
-    const pants = smax(0.015, smax(0.012, (x, y, z) => hips(x, y, z) + kn(x, y, z), (_x, y) => 0.215 - y), (_x, y) => y - 1.05);
-    skinned(skin(mesh(pants, [-0.26, 0.17, -0.18], [0.26, 1.1, 0.2], 0.0165), (x, y, _z, add) => {
-      const sR = smoothstep(-0.035, 0.035, x), up = smoothstep(0.80, 0.98, y), kn2 = smoothstep(0.585, 0.455, y);
+    const hips = smin(0.06, cone([0, 0.93, 0.008], [0, 1.0, 0.008], 0.15, 0.148, 0.78), smin(0.012, leg(-1), leg(1)));
+    const pants = smax(0.015, smax(0.012, (x, y, z) => hips(x, y, z) + kn(x, y, z), (_x, y) => 0.125 - y), (_x, y) => y - 1.05);
+    skinned(skin(mesh(pants, [-0.29, 0.08, -0.18], [0.29, 1.1, 0.2], 0.02), (x, y, _z, add) => {
+      const sR = smoothstep(-0.02, 0.02, x), up = smoothstep(0.80, 0.98, y), kn2 = smoothstep(0.585, 0.455, y);
       add('pelvis', up);
       for (const [q, w] of [['R', sR], ['L', 1 - sR]] as const) {
         add(('thigh' + q) as BoneName, (1 - up) * (1 - kn2) * w);
         add(('shin' + q) as BoneName, (1 - up) * kn2 * w);
       }
-    }), paint({ a: 0x23272c, b: 0x101214, pattern: 2, cloth: 1, gloss: 0.04 }));
+    }), paint({ a: 0x343a42, b: 0x15181b, pattern: 2, cloth: 1, gloss: 0.04 }));
 
     const rigid = (parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
       const o = new THREE.Mesh(g, m);
@@ -248,12 +248,12 @@ export class SkierModel {
     const pack = smin(0.03, box([0, 0.02, 0.185], [0.128, 0.185, 0.07], 0.05), box([0, -0.05, 0.235], [0.096, 0.095, 0.045], 0.035));
     const dark = paint({ a: 0x2b2f34, gloss: 0.05, cloth: 1 }), black = paint({ a: 0x0c0d0f, gloss: 0.28 }), light = paint({ a: 0xd9d6cf, gloss: 0.12 });
     const chest = this.bones.chest;
-    rigid(chest, mesh(pack, [-0.18, -0.24, 0.07], [0.18, 0.26, 0.32], 0.013), dark);
+    rigid(chest, mesh(pack, [-0.18, -0.24, 0.07], [0.18, 0.26, 0.32], 0.02), dark);
     for (const s of [-1, 1]) {
       rigid(chest, new THREE.BoxGeometry(0.018, 0.27, 0.008), black, s * 0.07, 0.03, 0.258).rotation.z = s * 0.05;
       const strap = smax(0.004, smin(0.02, cone([s * 0.095, 0.17, 0.13], [s * 0.1, 0.262, 0.0], 0.02, 0.02), cone([s * 0.1, 0.262, 0], [s * 0.105, 0.09, -0.142], 0.02, 0.02),
         cone([s * 0.105, 0.09, -0.142], [s * 0.15, -0.07, -0.02], 0.016, 0.014)), (x) => Math.abs(x - s * 0.102) - 0.05);
-      rigid(chest, mesh(strap, [s * 0.11 - 0.09, -0.12, -0.19], [s * 0.11 + 0.09, 0.31, 0.18], 0.0125), black);
+      rigid(chest, mesh(strap, [s * 0.11 - 0.09, -0.12, -0.19], [s * 0.11 + 0.09, 0.31, 0.18], 0.018), black);
     }
     rigid(chest, new THREE.BoxGeometry(0.05, 0.014, 0.006), light, 0, 0.115, 0.257);
 
@@ -263,22 +263,22 @@ export class SkierModel {
     H.position.y = J.headY - J.neckY;
     const shell = smax(0.012, smin(0.03, ellipsoid([0, 0.085, 0.008], [0.112, 0.118, 0.138]), ellipsoid([0, 0.02, 0.045], [0.104, 0.085, 0.1])),
       (_x, y, z) => -(y - 0.052 + Math.max(0, z + 0.02) * 0.95 + Math.max(0, -z - 0.02) * -0.12));
-    rigid(H, mesh(shell, [-0.14, -0.1, -0.17], [0.14, 0.22, 0.18], 0.0105), paint({ a: 0xe4e2dc, b: 0x17191c, c: 0x17191c, pattern: 3, gloss: 0.42 }));
+    rigid(H, mesh(shell, [-0.14, -0.1, -0.17], [0.14, 0.22, 0.18], 0.0145), paint({ a: 0xe4e2dc, b: 0x17191c, c: 0x17191c, pattern: 3, gloss: 0.42 }));
     const face = smin(0.03, ellipsoid([0, 0.045, -0.012], [0.083, 0.1, 0.1]), cone([0, -0.02, 0.0], [0, -0.11, 0.012], 0.066, 0.078));
-    rigid(H, mesh(face, [-0.12, -0.2, -0.14], [0.12, 0.16, 0.12], 0.0125), paint({ a: 0x1d2024, cloth: 1, gloss: 0.03 }));
+    rigid(H, mesh(face, [-0.12, -0.2, -0.14], [0.12, 0.16, 0.12], 0.02), paint({ a: 0x1d2024, cloth: 1, gloss: 0.03 }));
     const gog = smax(0.01, ellipsoid([0, 0.052, -0.022], [0.099, 0.075, 0.12]), (_x, y, z) => Math.max(Math.abs(y - 0.046) - 0.041, z + 0.052));
-    rigid(H, mesh(gog, [-0.12, -0.02, -0.17], [0.12, 0.12, -0.02], 0.009), paint({ a: 0x2a1206, gloss: 1.0 }));
+    rigid(H, mesh(gog, [-0.12, -0.02, -0.17], [0.12, 0.12, -0.02], 0.0125), paint({ a: 0x2a1206, gloss: 1.0 }));
     const band = smax(0.004, ellipsoid([0, 0.075, 0.008], [0.1165, 0.124, 0.1435]), (_x, y, z) => Math.max(Math.abs(y - 0.066 - z * 0.12) - 0.016, -z - 0.06));
-    rigid(H, mesh(band, [-0.14, 0.02, -0.08], [0.14, 0.12, 0.17], 0.0085), black);
+    rigid(H, mesh(band, [-0.14, 0.02, -0.08], [0.14, 0.12, 0.17], 0.0115), black);
 
     // ---- botas, esquís, manos, bastones
     const boot = smin(0.035,
       box([0, 0.05, -0.035], [0.05, 0.045, 0.148], 0.032),
       cone([0, 0.1, 0.03], [0, 0.265, -0.022], 0.062, 0.07));
-    const bootG = mesh(smax(0.01, boot, (_x, y, z) => y - 0.285 + z * 0.2), [-0.1, -0.02, -0.21], [0.1, 0.33, 0.15], 0.0125);
+    const bootG = mesh(smax(0.01, boot, (_x, y, z) => y - 0.285 + z * 0.2), [-0.1, -0.02, -0.21], [0.1, 0.33, 0.15], 0.019);
     const skiG = skiGeometry(), bootM = paint({ a: 0x1a1c1f, gloss: 0.3 }), skiM = paint({ a: 0xe8e5de, b: 0x15171a, c: 0xc23a16, pattern: 4, gloss: 0.35 });
     const fist = smin(0.03, ellipsoid([0, -0.052, -0.006], [0.043, 0.054, 0.05]), cone([0, 0.035, 0], [0, -0.02, 0], 0.052, 0.04), cone([0.0, -0.045, -0.035], [0.0, -0.07, -0.05], 0.022, 0.018));
-    const fistG = mesh(fist, [-0.08, -0.13, -0.1], [0.08, 0.1, 0.08], 0.0115), gloveM = paint({ a: 0x16181b, cloth: 1, gloss: 0.06 });
+    const fistG = mesh(fist, [-0.08, -0.13, -0.1], [0.08, 0.1, 0.08], 0.0165), gloveM = paint({ a: 0x16181b, cloth: 1, gloss: 0.06 });
     const shaftG = new THREE.CylinderGeometry(0.0085, 0.0055, 1.12, 7), gripG = new THREE.CylinderGeometry(0.0165, 0.014, 0.13, 8);
     const basketG = new THREE.CylinderGeometry(0.044, 0.05, 0.01, 12);
     for (const s of [-1, 1]) {

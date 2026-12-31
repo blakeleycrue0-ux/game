@@ -117,13 +117,14 @@ vec3 treeLight(vec3 alb, vec3 N, vec3 V, float ao, float snow, float sh, float l
   float back = pow(max(dot(-V, uSunDir), 0.0), 3.0) * leaf * (1.0 - snow);
   vec3 sun = uSunCol * sh * (dif * mix(0.55, 1.0, ao) + back * 0.55 * ao);
   float up = N.y * 0.5 + 0.5;
-  vec3 amb = mix(uBounce * 0.62, uSkyCol * 0.80, up) * ao;
+  // cielo azul por arriba, rebote cálido-neutro de la nieve por abajo
+  vec3 amb = mix(uBounce * 1.05, vec3(0.44, 0.56, 0.76) * 1.25, up) * (0.12 + 0.88 * ao);
   return alb * (sun + amb);
 }
 vec3 leafColor(vec3 c, float hue, float ao){
   c = pow(c, vec3(2.2));
-  c *= mix(vec3(0.86, 0.95, 1.12), vec3(1.30, 1.10, 0.82), hue);
-  return c * 1.45;
+  c *= mix(vec3(0.90, 0.97, 1.04), vec3(1.22, 1.06, 0.80), hue);
+  return c * 1.30;
 }
 `;
 
@@ -222,7 +223,7 @@ export class Forest {
     for (const pass of [0, 1]) {
       const t = pass ? this.atlasB : this.atlasA;
       r.setRenderTarget(t);
-      r.setClearColor(pass ? 0x808000 : 0x2a3a28, 0);
+        r.setClearColor(pass ? new THREE.Color().setRGB(0.5, 0.5, 0.4) : 0, pass ? 1 : 0);
       r.clear();
       u.uPass.value = pass;
       this.protos.forEach((p, j) => {
@@ -261,7 +262,7 @@ export class Forest {
           vec3 V = normalize(cameraPosition - vW), N = normalize(vN);
           float alpha = 1.0, snow = 0.0, ao = vD.x, leaf = 1.0;
           // bosque cerrado: menos luz abajo
-          float deep = mix(1.0, mix(0.42, 1.0, smoothstep(0.0, 0.8, vH)), vI.w);
+          float deep = mix(1.0, mix(0.52, 1.0, smoothstep(0.0, 0.7, vH)), vI.w);
           vec3 alb;
           if (vD.y < 1.5) {
             vec2 dx = dFdx(vUv) * 1024.0, dy = dFdy(vUv) * 1024.0;
@@ -272,7 +273,7 @@ export class Forest {
             if (alpha < 0.05) discard;
             float top = vD.y > 0.5 ? 0.62 : (gl_FrontFacing ? 1.0 : 0.0);
             float patchy = texture2D(uNoise, vLocal.xz * 0.11 + vI.x).r;
-            snow = smoothstep(0.30, 0.62, b.b * top * (0.45 + 0.75 * vI.y) + (patchy - 0.5) * 0.7 * top);
+            snow = smoothstep(0.26, 0.54, b.b * top * (0.55 + 0.75 * vI.y) + (patchy - 0.5) * 0.6 * top);
             vec3 T = normalize(cross(vec3(0.0, 1.0, 0.001), N)), B = cross(N, T);
             vec2 nm = (b.rg - 0.5) * 1.5 * (1.0 - snow * 0.6);
             N = normalize(N + T * nm.x + B * nm.y + vec3(0.0, snow * 0.35, 0.0));
@@ -422,14 +423,17 @@ export class Forest {
           vec2 dx = dFdx(vUv) * sz, dy = dFdy(vUv) * sz;
           float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
           vec4 a = texture2D(uA, vUv), b = texture2D(uB, vUv);
+          // deshacer la mezcla con el fondo que introducen los mipmaps
+          float cov = max(a.a, 0.08);
+          a.rgb /= cov; b = clamp((b - (1.0 - a.a) * vec4(0.5, 0.5, 0.4, 1.0)) / cov, 0.0, 1.0);
           float al = a.a * (1.0 + mip * 0.28);
           float alpha = clamp((al - 0.45) / max(fwidth(al), 0.001) + 0.5, 0.0, 1.0);
           if (alpha < 0.05) discard;
           vec2 n = b.rg * 2.0 - 1.0;
           vec3 N = normalize(vX * n.x + vec3(0.0, n.y, 0.0) + vZ * sqrt(max(0.05, 1.0 - dot(n, n))));
           float cl = texture2D(uNoise, vUv * vec2(9.0, 7.0) + vI.x).r;
-          float snow = smoothstep(0.30, 0.66, b.b * (0.45 + 0.75 * vI.y) + (cl - 0.5) * 0.5);
-          float ao = b.a * mix(1.0, mix(0.42, 1.0, smoothstep(0.0, 0.8, vH)), vI.w);
+          float snow = smoothstep(0.24, 0.58, b.b * (0.55 + 0.75 * vI.y) + (cl - 0.5) * 0.45);
+          float ao = b.a * mix(1.0, mix(0.52, 1.0, smoothstep(0.0, 0.7, vH)), vI.w);
           vec3 alb = mix(leafColor(a.rgb, vI.z, ao), vec3(0.88, 0.91, 0.96), snow * 0.9);
           N = normalize(N + vec3(0.0, snow * 0.35, 0.0));
           vec3 V = normalize(cameraPosition - vW);

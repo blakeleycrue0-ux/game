@@ -38,7 +38,7 @@ function joint(a: THREE.Vector3, t: THREE.Vector3, l1: number, l2: number, hint:
   return out.copy(a).addScaledVector(d, l1 * c).addScaledVector(h, l1 * s);
 }
 
-const FWD = new THREE.Vector3(0, 0, -1), DOWN = new THREE.Vector3(0, -1, 0);
+const FWD = new THREE.Vector3(0, 0, -1);
 
 export class Rig {
   private lean = new Spring(0, 2.1, 0.78);
@@ -122,13 +122,13 @@ export class Rig {
     const rel = (f: number, r: number, u: number) => V().addScaledVector(F, f).addScaledVector(R, r).addScaledVector(U, u);
 
     // ---------- esquís
-    const stance = 0.125 + 0.022 * smoothstep(5, 18, v) + 0.085 * wedge + 0.05 * Math.abs(lean) + 0.03 * hockey;
+    const stance = 0.142 + 0.022 * smoothstep(5, 18, v) + 0.20 * wedge + 0.05 * Math.abs(lean) + 0.03 * hockey;
     const feet: THREE.Vector3[] = [];
     const q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
     for (const i of [0, 1]) {
       const s = i ? 1 : -1;
       const lead = 0.15 * Math.sin(lean) * s + 0.02 * s * idle;
-      const yaw = skiYaw - s * wedge * 0.30 + (inAir ? s * 0.02 : 0);
+      const yaw = skiYaw - s * wedge * 0.25 + (inAir ? s * 0.02 : 0);
       const f = F.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(R, Math.sin(yaw));
       const off = rel(lead - Math.sin(skiYaw) * s * stance * 0.6, s * stance * Math.cos(skiYaw), 0);
       const w = C.clone().add(off);
@@ -196,8 +196,8 @@ export class Rig {
       const kneeDir = V().set(0, 0, -1).applyQuaternion(foot.quaternion).addScaledVector(R, Math.sin(lean) * 0.5 - s * wedge * 0.3 + s * 0.08);
       const kn = joint(h, an, THIGH, SHIN, kneeDir, V());
       const th = kn.clone().sub(h), sh = an.clone().sub(kn);
-      set(('thigh' + S) as BoneName, h, orient(DOWN, FWD, th, kneeDir, new THREE.Quaternion()));
-      set(('shin' + S) as BoneName, kn, orient(DOWN, FWD, sh, kneeDir, new THREE.Quaternion()));
+      set(('thigh' + S) as BoneName, h, orient(V().set(s * (J.kneeX - J.hipX), J.kneeY - J.hipY, 0), FWD, th, kneeDir, new THREE.Quaternion()));
+      set(('shin' + S) as BoneName, kn, orient(V().set(s * (J.ankleX - J.kneeX), J.ankleY - J.kneeY, 0), FWD, sh, kneeDir, new THREE.Quaternion()));
     }
 
     // ---------- clavada de bastón al iniciar cada giro

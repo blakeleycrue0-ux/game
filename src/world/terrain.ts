@@ -212,17 +212,17 @@ function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture) {
         vec2 wild = d1 * 0.62 * f1 + d2 * 0.42 * f2 + d3 * 0.5;
 
         // --- pista pisada: canales de la pisapistas siguiendo el trazado
-        float pitch = 21.0;
+        float pitch = 118.0;
         float px = fwidth(vLat) * pitch;
-        float vis = (1.0 - smoothstep(0.8, 2.6, px));
+        float vis = (1.0 - smoothstep(0.7, 2.2, px));
         float lane = vLat / 5.2;
         float seam = abs(fract(lane + 0.5) - 0.5) * 5.2;
         float wear = texture2D(uNoise, vW.xz * 0.013).r * 0.7 + texture2D(uNoise, vec2(vLat * 0.09, vW.z * 0.006)).r * 0.6;
         float fresh = smoothstep(0.42, 0.82, wear);
-        float cord = cos(vLat * pitch) * 0.34 * vis * fresh;
+        float cord = cos(vLat * pitch) * 0.40 * vis * fresh;
         // paso de esquiadores: nieve rascada y amontonada
         vec2 scr = texture2D(uDetail, vec2(vW.x * 0.34, vW.z * 0.07) + d3).rg - 0.5;
-        vec2 packed = vec2(cord, 0.0) + scr * 0.55 * (1.0 - fresh * 0.75) * f1 + d2 * 0.16 * f2 + d3 * 0.12;
+        vec2 packed = vec2(cord, 0.0) + scr * 0.95 * (1.0 - fresh * 0.6) * f1 + d2 * 0.16 * f2 + d3 * 0.30;
         packed.x += (vLat - (floor(lane + 0.5)) * 5.2) * exp(-seam * seam * 30.0) * 1.4 * f1 * fresh;
         // --- cordón de nieve removida en el borde
         float rim = groom * (1.0 - groom) * 4.0;

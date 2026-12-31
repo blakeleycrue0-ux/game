@@ -22,7 +22,7 @@ function ctx(w: number, h: number, fill: string) {
 
 export function makeBranchAtlas() {
   const b: Brush = {
-    col: ctx(S * 2, S * 2, 'rgb(38,52,36)'), msk: ctx(S * 2, S * 2, '#000'),
+    col: ctx(S * 2, S * 2, 'rgb(44,52,40)'), msk: ctx(S * 2, S * 2, '#000'),
     nor: ctx(S * 2, S * 2, 'rgb(128,128,0)'), aux: ctx(S * 2, S * 2, 'rgb(0,150,0)'),
   };
   const r = rng(99);
@@ -65,7 +65,7 @@ export function makeBranchAtlas() {
 
   /** Ramilla con agujas a ambos lados. */
   const twig = (x: number, y: number, a: number, len: number, needle: number, base: number[], ao: number, dens = 1, curve = 0) => {
-    const st = 2.6 / dens, n = Math.max(3, (len / st) | 0);
+    const st = 3.3 / dens, n = Math.max(3, (len / st) | 0);
     let px = x, py = y, ang = a;
     const pts: number[][] = [];
     for (let i = 0; i <= n; i++) {
@@ -80,7 +80,7 @@ export function makeBranchAtlas() {
       const nl = needle * lerp(1, 0.62, t * t) * lerp(0.8, 1.15, r());
       for (const s of [-1, 1]) {
         const na = qa + s * lerp(0.95, 0.5, t) + (r() - 0.5) * 0.35;
-        line(qx, qy, qx + Math.cos(na) * nl, qy + Math.sin(na) * nl, lerp(1.7, 2.3, r()), green(base, lerp(0.72, 1.12, t)), clamp(ao + t * 0.25, 0, 1));
+        line(qx, qy, qx + Math.cos(na) * nl, qy + Math.sin(na) * nl, lerp(1.1, 1.7, r()), green(base, lerp(0.72, 1.12, t)), clamp(ao + t * 0.25, 0, 1));
       }
       if (r() < 0.5) line(qx, qy, qx + Math.cos(qa) * nl * 0.8, qy + Math.sin(qa) * nl * 0.8, 2, green(base, 1.1), clamp(ao + 0.25, 0, 1));
     }
@@ -114,17 +114,17 @@ export function makeBranchAtlas() {
     for (let y = 20; y < S * 0.9; y += 12) if (r() < o.snow + 0.1) snowBlob(cx + (r() - 0.5) * 12, y, lerp(12, 24, r()), 0.85);
   };
 
-  cell(0, 0, () => bough([62, 88, 50], { side: 0.45, gap: 17, ang: 1.02, needle: 13, sub: 1.25, snow: 0.62 }));
+  cell(0, 0, () => bough([70, 84, 58], { side: 0.45, gap: 33, ang: 0.98, needle: 11, sub: 0.95, snow: 0.6 }));
   cell(1, 0, () => {
     // ramillas péndulas bajo la rama (típicas de Picea abies)
     line(0, 6, S, 6, 6, [58, 43, 32], 0.5);
-    for (let k = 0; k < 74; k++) {
+    for (let k = 0; k < 44; k++) {
       const x = 10 + r() * (S - 20), env = Math.sin((x / S) * Math.PI) * 0.45 + 0.5;
-      twig(x, 2 + r() * 14, Math.PI / 2 + (r() - 0.5) * 0.5, S * env * lerp(0.4, 0.98, r()), 12, [52, 76, 45], 0.35 + r() * 0.3, 1, (r() - 0.5) * 0.4);
+      twig(x, 2 + r() * 14, Math.PI / 2 + (r() - 0.5) * 0.5, S * env * lerp(0.4, 0.98, r()), 12, [60, 72, 50], 0.35 + r() * 0.3, 1, (r() - 0.5) * 0.4);
     }
     for (let k = 0; k < 40; k++) snowBlob(r() * S, 4 + r() * 60, lerp(8, 18, r()), 0.6);
   });
-  cell(0, 1, () => bough([46, 82, 58], { side: 0.44, gap: 13, ang: 1.22, needle: 15, sub: 1.0, snow: 0.72 }));
+  cell(0, 1, () => bough([58, 78, 62], { side: 0.44, gap: 27, ang: 1.12, needle: 12, sub: 0.85, snow: 0.7 }));
   cell(1, 1, () => {
     // penacho de pino: brotes con agujas largas radiales
     const c = S / 2;
@@ -132,9 +132,9 @@ export function makeBranchAtlas() {
       const a = r() * 6.283, d = Math.sqrt(r()) * S * 0.31, x = c + Math.cos(a) * d, y = c + Math.sin(a) * d;
       line(c, c, x, y, 3, [84, 58, 40], 0.35);
       const depth = 0.35 + 0.6 * (k / 24);
-      for (let i = 0; i < 105; i++) {
+      for (let i = 0; i < 62; i++) {
         const na = r() * 6.283, l = lerp(38, 82, r());
-        line(x, y, x + Math.cos(na) * l, y + Math.sin(na) * l, lerp(1.6, 2.3, r()), green([60, 88, 54], 0.62 + 0.6 * depth), depth);
+        line(x, y, x + Math.cos(na) * l, y + Math.sin(na) * l, lerp(1.6, 2.3, r()), green([70, 84, 60], 0.62 + 0.6 * depth), depth);
       }
       if (r() < 0.8) snowBlob(x, y, lerp(20, 42, r()), 0.8);
     }
