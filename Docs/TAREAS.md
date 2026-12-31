@@ -247,6 +247,7 @@ Punto de restauración anterior: etiqueta `v0.7-antes-rescate` y `jugar/anterior
 | La carretera se hundía en los cruces | Corregido |
 | Añadir la carretera cambiaba de sitio y color el bosque entero | Corregido |
 | El detalle de las cabinas se dibujaba en toda la línea | Corregido |
+| Al frenar fuerte, la nube de nieve tapaba al esquiador | Corregido |
 | Primer fotograma con un pico de 8 ms de lógica | Abierto, sin efecto visible |
 
 ## Siguiente paso recomendado

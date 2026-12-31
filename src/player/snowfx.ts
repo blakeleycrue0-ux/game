@@ -199,12 +199,15 @@ export class Spray {
     this.mesh = new THREE.Mesh(g, shader({
       transparent: true, depthWrite: false,
       vertex: /* glsl */ `
-        attribute vec4 iP, iA; varying vec2 vQ; varying vec4 vA; varying vec3 vW;
+        attribute vec4 iP, iA; varying vec2 vQ; varying vec4 vA; varying vec3 vW; uniform vec3 uFocus;
         void main(){
           vQ = position.xy; vA = iA; vW = iP.xyz;
           float c = cos(iA.y), s = sin(iA.y);
           vec2 q = mat2(c, s, -s, c) * position.xy * iP.w;
           vec4 mv = viewMatrix * vec4(iP.xyz, 1.0);
+          // la nube no tapa al esquiador ni se pega a la cámara: se aclara en el cono de visión
+          if (iA.w < 0.5) { vec3 d = uFocus - cameraPosition, k = iP.xyz - cameraPosition; float L = max(length(d), 0.1), t = dot(k, d) / L, r = length(k - d / L * t);
+            float cone = (1.0 - smoothstep(L - 0.5, L + 0.5, t)) * (1.0 - smoothstep(0.7 + iP.w, 1.9 + iP.w, r)) * step(L, 14.0); vA.x *= (1.0 - cone * mix(0.22, 0.88, smoothstep(-0.75, -0.05, iP.y + iP.w * 0.6 - uFocus.y))) * smoothstep(0.8, 3.2, length(k)); }
           mv.xy += q;
           gl_Position = iA.x <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
         }`,

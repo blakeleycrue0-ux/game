@@ -77,5 +77,7 @@ export default ({ ev, shot, film, arg, page }) => {
       await ev(`E.shift(11); g.crowd=true; g.bag=true; g.kit=3; const m=E.ms.find(q=>q.id==='ambulancia'); g.begin(m); g.script=null; g.calm=92; g.patient.place(24,-1284,0,'lie'); g.patient.on=false; g.walk.place(24,-1283,-1.2); g.d.chase.snapWalk(g.walk); g.d.hud.hush(); g.finish(m); E.sim(1.2)`); await shot('1_termina_en_el_valle');
       await ev(`E.sim(12,{y:0.8}); g.callT=0.1; E.until(()=>g.ringing,20); E.sim(0.3)`); await shot('2_nuevo_aviso_alli_mismo'); await ev(`E.sim(0.1,{radio:true}); g.answered=true; E.until(()=>g.d.hud.asking,15); E.sim(0.4)`); await page.waitForTimeout(500); await shot('3_central_pregunta'); await ev(`g.d.hud.pick(0); E.sim(4)`); await shot('4_mision_aceptada');
     },
+    media_vuelta: async () => { await ev(`E.shift(10.5); game.free(); game.hud.note('',0.01); game.phys.reset(34,-420); game.phys.vel.set(0,-3,-10); game.chase.snap(game.phys); for(let i=0;i<7.4*15;i++) game.sim(1/15,{steer:Math.sin(i/15*1.9)*-0.9})`); for (const n of ['1', '2', '3']) { await ev(`for(let i=0;i<8;i++){game.sim(1/15,{brake:1}); game.present(0.001);}`); await shot(n); } },
+    frenada: async () => { await ev(`E.shift(10.5); game.free(); game.hud.note('',0.01); game.phys.reset(34,-420); game.phys.vel.set(0,-3,-13); game.chase.snap(game.phys); E.sim(0.4)`); for (const [n, t] of [['1_empieza', 0.25], ['2_a_fondo', 0.4], ['3_casi_parado', 0.6]]) { await ev(`for(let i=0;i<${t}*20;i++){game.sim(0.05,{brake:1}); game.present(0.001);}`); await shot(n); } },
   };
 };
