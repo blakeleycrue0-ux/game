@@ -31,7 +31,7 @@ export class Heli {
   /** aceleración vertical en g y mayor cambio de actitud: para comprobar que no hay tirones */
   g = 1;
   readonly doors = [0, 0, 0, 0];
-  constructor(private w: World, readonly craft: Craft) { this.fx = new HeliGround(w, craft); this.reset(); }
+  constructor(private w: World, readonly craft: Craft, cap = 420) { this.fx = new HeliGround(w, craft, cap); this.reset(); }
   get root() { return this.craft.root; }
   get atBase() { return this.state === 'apagado' && this.home; }
   get onGround() { return this.phase === 'suelo'; }

@@ -31,6 +31,9 @@ export const G = {
   uDayK: { value: new THREE.Vector3(1, 1, 1) }, uNight: { value: 0 }, uGlow: { value: 0 }, uFarSh: { value: 1 },
   /** luces de la estación (xyz, intensidad), cuántas hay, ajuste de exposición y linterna frontal */
   uLamps: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLampN: { value: 0 }, uLampK: { value: 1 }, uHead: { value: new THREE.Vector4() }, uHeadD: { value: new THREE.Vector3(0, 0, -1) },
+  /** luces que se mueven: destellos de vehículos (3 puntos con color) y focos (2). `uAux` = 1 si hay alguna encendida */
+  uAux: { value: 0 }, uPt: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, uPtC: { value: Array.from({ length: 3 }, () => new THREE.Vector3()) }, uSp: { value: Array.from({ length: 2 }, () => new THREE.Vector4()) }, uSpD: { value: Array.from({ length: 2 }, () => new THREE.Vector3(0, -1, 0)) },
+  /** chorro del rotor sobre la vegetación (x, y, z, fuerza) */ uWash: { value: new THREE.Vector4() },
   /** sombra de contacto de los suelos interiores */
   uAo: { value: null as THREE.Texture | null }, uAoR: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, uAoN: { value: 0 },
   /** interior de la base (caja en mundo) y encendido de sus lámparas */
@@ -48,7 +51,7 @@ uniform vec3 uWind;
 uniform vec3 uInMin, uInMax, uDayK, uHeadD;
 uniform float uNight, uGlow, uFarSh, uLampK;
 uniform int uLampN;
-uniform vec4 uLamps[8], uHead;
+uniform vec4 uLamps[8], uHead, uPt[3], uSp[2]; uniform vec3 uPtC[3], uSpD[2]; uniform float uAux;
 uniform sampler2D uNoise;
 uniform highp sampler2DShadow uShTree;
 uniform highp sampler2DShadow uShSkier;
@@ -103,7 +106,11 @@ vec3 lamps(vec3 p, vec3 N){
   vec3 o = vec3(0.0);
   for (int i = 0; i < 8; i++) { if (i >= uLampN) break; vec3 d = uLamps[i].xyz - p; float r2 = dot(d, d); o += uLamps[i].w * (0.30 + 0.70 * max(dot(N, d) / sqrt(r2 + 1e-3), 0.0)) / (1.0 + r2 * 0.16) * smoothstep(34.0, 10.0, sqrt(r2)); }
   o *= vec3(1.0, 0.77, 0.51);
-  if (uHead.w > 0.0) { vec3 d = p - uHead.xyz; float r = length(d), a = dot(d / max(r, 1e-3), uHeadD); o += vec3(0.86, 0.94, 1.0) * uHead.w * smoothstep(0.80, 0.975, a) * (0.35 + 0.65 * max(dot(N, -d / max(r, 1e-3)), 0.0)) / (1.0 + r * r * 0.012) * smoothstep(0.3, 1.2, r); }
+  if (uHead.w > 0.0) { vec3 d = p - uHead.xyz; float r = length(d), a = dot(d / max(r, 1e-3), uHeadD); o += vec3(0.86, 0.94, 1.0) * uHead.w * smoothstep(0.76, 0.995, a) * (0.35 + 0.65 * max(dot(N, -d / max(r, 1e-3)), 0.0)) / (1.0 + r * r * 0.022) * smoothstep(0.3, 1.2, r); }
+  if (uAux > 0.0) {
+    for (int i = 0; i < 3; i++) if (uPt[i].w > 0.001) { vec3 d = uPt[i].xyz - p; float r2 = dot(d, d); o += uPtC[i] * uPt[i].w * (0.35 + 0.65 * max(dot(N, d) / sqrt(r2 + 1e-3), 0.0)) / (1.0 + r2 * 0.035) * smoothstep(48.0, 12.0, sqrt(r2)); }
+    for (int i = 0; i < 2; i++) if (uSp[i].w > 0.001) { vec3 d = p - uSp[i].xyz; float r = length(d), a = dot(d / max(r, 1e-3), uSpD[i]); o += vec3(1.0, 0.95, 0.86) * uSp[i].w * (0.75 * smoothstep(0.90, 0.985, a) + 0.25 * smoothstep(0.72, 0.95, a)) * (0.35 + 0.65 * max(dot(N, -d / max(r, 1e-3)), 0.0)) / (1.0 + r * r * 0.006) * smoothstep(0.2, 1.0, r); }
+  }
   return o;
 }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
@@ -111,7 +118,7 @@ float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.005
 
 /** Vegetación que se aparta: el primer roce es quien pasa ahora; los demás, su estela que se apaga. */
 export const TOUCH = /* glsl */ `
-uniform vec4 uTouch[6];
+uniform vec4 uTouch[6], uWash;
 vec3 touchBend(vec3 wp, float flex, float reach, float time){
   vec3 o = vec3(0.0);
   for (int i = 0; i < 6; i++) {
@@ -122,6 +129,7 @@ vec3 touchBend(vec3 wp, float flex, float reach, float time){
     float sw = i == 0 ? 1.0 : cos(time * 10.0 + float(i) * 1.7 + r * 3.0) * 0.55;
     o.xz += n * k * sw; o.y -= k * abs(sw) * 0.45;
   }
+  if (uWash.w > 0.01) { vec2 d = wp.xz - uWash.xz; float r = length(d), k = uWash.w * smoothstep(27.0, 6.0, r); o.xz += d / max(r, 0.1) * k * (0.62 + 0.38 * sin(time * 14.0 + wp.x * 2.3 + wp.z * 1.7) * sin(time * 5.1 + wp.x)); o.y -= 0.22 * k; }
   return o * flex;
 }
 `;
@@ -166,7 +174,7 @@ vec3 snowLight(vec3 N, vec3 V, vec3 wp, float shadow, float ao, float dist){
   vec3 wrap = clamp((nl + vec3(0.06, 0.09, 0.16)) / (1.0 + vec3(0.06, 0.09, 0.16)), 0.0, 1.0);
   vec3 sun = uSunCol * mix(vec3(dif), wrap, 0.7) * shadow;
   vec3 amb = uSkyCol * (0.42 + 0.36 * N.y) + uBounce * 0.12;
-  vec3 c = vec3(0.86, 0.885, 0.925) * (sun + amb * ao + (uNight > 0.05 ? lamps(wp, N) : vec3(0.0)));
+  vec3 c = vec3(0.86, 0.885, 0.925) * (sun + amb * ao + (uNight > 0.05 || uAux > 0.0 ? lamps(wp, N) : vec3(0.0)));
   vec3 H = normalize(uSunDir + V);
   float nh = max(dot(N, H), 0.0);
   float fr = pow(1.0 - max(dot(N, V), 0.0), 4.0);

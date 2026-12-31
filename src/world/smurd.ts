@@ -17,11 +17,12 @@ export interface Craft {
   readonly caster: THREE.Object3D;
   /** silueta ligera para la sombra en vuelo */
   readonly silhouette: THREE.Object3D;
-  readonly real: boolean;
+  readonly real: boolean; /** nieve en suspensión alrededor, 0..1 */ dust?: number;
   main: number; tail: number; rpm: number; load: number; tiltX: number; tiltZ: number; power: number;
   /** 0 cerrada · 1 abierta: delante derecha, detrás derecha, delante izquierda, detrás izquierda */
   readonly doors: number[];
   sync(dt: number, cam: THREE.Vector3): void;
+  /** brillo de la baliza roja ahora mismo, 0..1 */ flash?(): number;
 }
 export interface Detail { near: number; mid: number; far: number; full: boolean; tex: number }
 
@@ -92,9 +93,9 @@ function discMaterial(u: Record<string, THREE.IUniform>) {
       void main(){
         bool tail = vT > 1.5; float r = vP.x, a;
         // fracción del círculo que tapan las palas a ese radio, más un resto de estela giratoria
-        float cover = tail ? 0.42 * smoothstep(0.12, 0.17, r) * (1.0 - smoothstep(0.49, 0.51, r)) : min(4.0 * 0.29 / (6.2832 * max(r, 0.4)), 0.32) * smoothstep(0.45, 1.0, r) * (1.0 - smoothstep(5.0, 5.08, r));
+        float cover = tail ? 0.42 * smoothstep(0.12, 0.17, r) * (1.0 - smoothstep(0.49, 0.51, r)) : min(4.0 * 0.29 / (6.2832 * max(r, 0.4)), 0.32) * smoothstep(0.45, 1.0, r) * (1.0 - smoothstep(4.7, 5.08, r));
         float st = 0.5 + 0.5 * cos(vP.y * (tail ? 10.0 : 4.0) + uTime * 23.0); a = cover * (1.35 + 1.0 * st * st) * uBlur;
-        vec3 alb = tail ? vec3(0.06) : mix(vec3(0.045), vec3(0.62, 0.46, 0.035), smoothstep(4.36, 4.42, r)), V = normalize(cameraPosition - vW);
+        vec3 alb = tail ? vec3(0.06) : mix(vec3(0.045), vec3(0.30, 0.24, 0.06), smoothstep(4.2, 4.6, r)), V = normalize(cameraPosition - vW);
         vec3 c = alb * (uSunCol * 0.62 + uSkyCol * 0.75) + uSunCol * 0.02;
         a = mix(a, min(a * 2.2, 0.7), pow(1.0 - abs(V.y), 6.0) * step(vT, 1.5));
         gl_FragColor = vec4(grade(applyFog(c, vW)), a);
@@ -158,28 +159,41 @@ export async function loadSmurd(d: Detail): Promise<Craft> {
   const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3)); dg.setAttribute('uv', new THREE.Float32BufferAttribute(du, 2)); dg.setAttribute('aT', new THREE.Float32BufferAttribute(dt2, 1)); dg.setIndex(di);
   const disc = new THREE.Mesh(dg, discMaterial(u)); dg.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.8, 1.6), 8); disc.renderOrder = 62; root.add(disc);
   // luces: baliza roja en lo alto de la deriva, estroboscópicas y posición en los planos fijos, faro bajo el morro
-  const L = [[0, 3.62, 6.72, 1, 0.06, 0.03, 0], [1.37, 1.95, 5.2, 0.05, 1, 0.25, 1], [-1.37, 1.95, 5.2, 1, 0.05, 0.03, 1], [0, 2.35, 7.12, 1, 1, 1, 2], [-0.87, 0.47, -3.3, 1, 0.94, 0.82, 3]], lp: number[] = [], lc: number[] = [], lq: number[] = [], li: number[] = [];
+  const L = [[0, 3.62, 6.72, 1, 0.045, 0.02, 0], [0, 0.42, -0.9, 1, 0.045, 0.02, 0], [1.37, 1.95, 5.2, 0.05, 1, 0.25, 1], [-1.37, 1.95, 5.2, 1, 0.05, 0.03, 1], [0, 2.35, 7.12, 1, 1, 1, 2], [-0.87, 0.47, -3.3, 1, 0.94, 0.82, 3]], lp: number[] = [], lc: number[] = [], lq: number[] = [], li: number[] = [];
   L.forEach((l, i) => { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { lp.push(l[0], l[1], l[2]); lc.push(l[3], l[4], l[5], l[6]); lq.push(x, y); } li.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setAttribute('aC', new THREE.Float32BufferAttribute(lc, 4)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(lq, 2)); lg.setIndex(li);
   const lamps = new THREE.Mesh(lg, shader({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: u,
     vertex: `attribute vec4 aC; uniform vec4 uLamp; varying vec3 vC; varying vec2 vQ;
       void main(){ vQ = uv; float k = aC.w < 0.5 ? uLamp.x : aC.w < 1.5 ? uLamp.y : aC.w < 2.5 ? uLamp.z : uLamp.w; vec4 w = modelMatrix * vec4(position, 1.0);
         if (aC.w > 2.5) k *= smoothstep(0.1, 0.8, dot(normalize(cameraPosition - w.xyz), normalize(mat3(modelMatrix) * vec3(0.0, -0.35, -1.0))));
-        vC = aC.rgb * k; vec4 mv = viewMatrix * w; float s = (0.10 + 0.0045 * length(mv.xyz)) * step(0.02, k); mv.xyz += normalize(-mv.xyz) * 0.18; mv.xy += uv * s; gl_Position = projectionMatrix * mv; }`,
-    fragment: 'varying vec3 vC; varying vec2 vQ; void main(){ float r = length(vQ), g = pow(max(1.0 - r, 0.0), 2.6); gl_FragColor = vec4((vC + smoothstep(0.3, 0.0, r) * dot(vC, vec3(0.34))) * g, 1.0); }' }));
+        vC = aC.rgb * k; vec4 mv = viewMatrix * w; float D = length(mv.xyz), s = (aC.w < 0.5 ? 0.55 + 0.021 * D : aC.w < 1.5 ? 0.16 + 0.0065 * D : 0.42 + 0.017 * D) * (0.72 + 0.28 * min(k, 1.0)) * step(0.02, k); mv.xyz += normalize(-mv.xyz) * 0.22; mv.xy += uv * s; gl_Position = projectionMatrix * mv; }`,
+    // núcleo que satura, halo ancho y un destello horizontal corto, como lo ve una cámara
+    fragment: 'varying vec3 vC; varying vec2 vQ; void main(){ float r = length(vQ), e = max(1.0 - r, 0.0), core = smoothstep(0.17, 0.05, r), halo = pow(e, 3.4) * 0.85 + 0.10 / (1.0 + 90.0 * r * r) * e, ray = exp(-abs(vQ.y) * 34.0) * pow(max(1.0 - abs(vQ.x), 0.0), 3.0) * 0.45; float m = max(vC.r, max(vC.g, vC.b)); gl_FragColor = vec4(vC * (halo + ray + core) + core * m * vec3(0.75), 1.0); }' }));
   lg.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.8, 1.6), 9); lamps.renderOrder = 63; root.add(lamps);
+  // haz del faro: solo se ve cuando hay algo en el aire que lo refleje (nieve levantada, noche)
+  const cg = new THREE.CylinderGeometry(0.10, 3.6, 17, 28, 1, true); cg.translate(0, -8.5, 0); cg.rotateX(Math.atan2(1, 0.36)); cg.translate(-0.87, 0.47, -3.4);
+  const bu = { uK: { value: 0 }, uO: { value: new THREE.Vector3(-0.87, 0.47, -3.4) } }, beam = new THREE.Mesh(cg, shader({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: bu,
+    vertex: 'uniform vec3 uO; varying vec3 vN, vW; varying float vL; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * normal; vL = distance(position, uO); gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragment: 'uniform float uK; varying vec3 vN, vW; varying float vL; void main(){ float f = abs(dot(normalize(vN), normalize(cameraPosition - vW))); float n = texture2D(uNoise, vW.xy * 0.05 + uTime * 0.05).r; gl_FragColor = vec4(vec3(1.0, 0.95, 0.86) * uK * pow(f, 2.2) * exp(-vL * 0.16) * (0.6 + 0.8 * n), 1.0); }' }));
+  beam.renderOrder = 61; beam.frustumCulled = false; beam.visible = false; root.add(beam); const q3 = new THREE.Vector3(); let beat = 0;
 
   // variantes para sombra: misma malla, nivel mínimo, sin materiales
   const flat = (k: 2 | 3, mat: THREE.Material) => { const g = new THREE.Group(); for (const n of ['frame', 'body', 'glass']) { const s = geos[n], q = new THREE.BufferGeometry(); for (const a of ['position', 'aT']) q.setAttribute(a, s.geo.getAttribute(a)); q.setIndex(s.geo.getIndex()); q.setDrawRange(...s.ranges[k]); const m = new THREE.Mesh(q, mat); m.frustumCulled = false; g.add(m); } return g; };
   const plain = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: u, vertexShader: PARTS + 'void main(){ vec3 p = position * uSpan + uMin, n = vec3(0.0); part(p, n); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p, 1.0); }', fragmentShader: 'varying float vT, vR; uniform float uBlur; void main(){ if (vT > 0.5 && vT < 1.5 && vR > 0.62 && uBlur > 0.5) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }' });
 
-  const c: Craft & { lod: number } = { root, caster: flat(2, plain), silhouette: flat(3, plain), real: true, main: 0.4, tail: 0, rpm: 0, load: 0, tiltX: 0, tiltZ: 0, power: 0, doors: [0, 0, 0, 0], lod: -1,
+  const c: Craft & { lod: number } = { root, caster: flat(2, plain), silhouette: flat(3, plain), real: true, main: 0.4, tail: 0, rpm: 0, load: 0, tiltX: 0, tiltZ: 0, power: 0, doors: [0, 0, 0, 0], lod: -1, dust: 0, flash: () => Math.min(1, beat),
     sync(dt, cam) {
       const w = c.rpm; c.main = (c.main + dt * 41.4 * w) % (Math.PI * 2); c.tail = (c.tail + dt * 41.4 * 9.07 * w) % (Math.PI * 2);
       u.uRot.value.set(c.main, c.tail, (u.uRot.value.z + dt * 90 * clamp(c.power * 1.4, 0, 1)) % (Math.PI * 2), 0);
       u.uDoor.value.fromArray(c.doors); u.uBlur.value = smoothstep(0.42, 0.78, w);
       u.uCone.value.set(-0.0062 * (1 - w * w) + 0.0068 * w * c.load, c.tiltX, c.tiltZ, 0);
-      const t = G.uTime.value, on = c.power > 0.02 ? 1 : 0; u.uLamp.value.set(on * Math.pow(Math.max(0, Math.sin(t * 5.2)), 6), on * 0.55, on * (t % 1.15 < 0.06 || (t % 1.15 > 0.16 && t % 1.15 < 0.22) ? 1.6 : 0), on * smoothstep(0.7, 0.95, w) * 1.3);
+      const t = G.uTime.value, on = c.power > 0.02 ? 1 : 0; const n = G.uNight.value, bq = t % 1.05, bk = on * (Math.exp(-(((bq - 0.10) / 0.055) ** 2)) + 0.85 * Math.exp(-(((bq - 0.30) / 0.055) ** 2))), st = t % 1.4, sk = on * (st > 0.70 && st < 0.76 || st > 0.86 && st < 0.92 ? 1.7 : 0), fk = on * smoothstep(0.7, 0.95, w); beat = bk;
+      u.uLamp.value.set(bk * 1.5, on * (0.55 + 0.45 * n), sk, fk * 1.5);
+      // lo mismo que se ve, ilumina: baliza y estroboscópica sobre el entorno, faro sobre la nieve
+      const near = root.position.distanceToSquared(cam) < 260 * 260 ? 1 : 0, A = (i: number, x: number, y: number, z: number, k: number) => { q3.set(x, y, z).applyMatrix4(root.matrixWorld); G.uPt.value[i].set(q3.x, q3.y, q3.z, k * near); };
+      A(0, 0, 3.4, 5.6, bk * (0.35 + 1.0 * n) * (n > 0.3 ? 1.5 : 1.0)); G.uPtC.value[0].set(1, 0.05, 0.02); A(1, 0, 2.2, 7.4, sk * (0.3 + 0.8 * n)); G.uPtC.value[1].set(0.92, 0.97, 1.1);
+      q3.set(-0.87, 0.47, -3.4).applyMatrix4(root.matrixWorld); G.uSp.value[0].set(q3.x, q3.y, q3.z, fk * near * (1.0 + 3.4 * n)); G.uSpD.value[0].set(0, -0.36, -1).transformDirection(root.matrixWorld);
+      G.uAux.value = near && on ? 1 : 0; beam.visible = !!near && fk > 0.05 && root.position.distanceTo(cam) > 6; bu.uK.value = fk * (0.16 * n + (0.16 + 0.22 * n) * c.dust!);
       lamps.visible = !!on; disc.visible = u.uBlur.value > 0.01;
       // detalle por distancia con histéresis; el original completo solo de cerca y donde sobra potencia
       const D = root.position.distanceTo(cam), k = (e: number, lod: number) => D < e * (c.lod <= lod && c.lod >= 0 ? 1.08 : 1);

@@ -60,7 +60,7 @@ export class Game {
 
   constructor(readonly d: Deps) {
     const near = (x: number, z: number) => d.phys.near(x, z), { world: w, scene, base } = d;
-    this.walk = new Walk(w, near); this.moto = new Moto(w, near); this.sled = new Sled(w, base.mat); this.heli = new Heli(w, d.craft);
+    this.walk = new Walk(w, near); this.moto = new Moto(w, near); this.sled = new Sled(w, base.mat); this.heli = new Heli(w, d.craft, d.spray.size);
     this.motoRoot.add(new THREE.Mesh(snowmobileGeometry(), base.mat));
     this.skiers = new Visitors(scene, w, d.phys, base.lift, d.people);
     const P = (o = CREW) => new Person(scene, w, o);

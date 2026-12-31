@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { clamp, damp, smoothstep } from '../core/math';
 import type { Spray } from '../player/snowfx';
-import { shader, SHADOWS, SUN_DIR } from '../shaders';
+import { G, shader, SHADOWS, SUN_DIR } from '../shaders';
 import type { World } from '../world/ground';
 import type { Craft } from '../world/smurd';
 import type { Heli } from './heli';
+import { Wash } from './wash';
 
 const N = 26, R = 6.4;
 /** Malla que se amolda al terreno. */
@@ -29,7 +30,9 @@ export class HeliGround {
   private shade: Sheet; private skim: Sheet; private rt = new THREE.WebGLRenderTarget(256, 256, { depthBuffer: false }); private cam = new THREE.OrthographicCamera(-R, R, R, -R, 0.1, 40); private scene = new THREE.Scene();
   private M = new THREE.Matrix4(); private uS = { uSil: { value: this.rt.texture }, uM: { value: this.M }, uSoft: { value: 0.01 }, uK: { value: 0 } }; private uW = { uC: { value: new THREE.Vector4() }, uP: { value: 0 } };
   private flow = 0; private acc = 0; private k = 0; private hold = new THREE.Group();
-  constructor(private w: World, private craft: Craft) {
+  readonly wash: Wash;
+  constructor(private w: World, private craft: Craft, cap = 420) {
+    this.wash = new Wash(w, cap);
     this.scene.background = new THREE.Color(1, 1, 1); this.hold.add(craft.silhouette); this.scene.add(this.hold);
     this.shade = new Sheet(w, shader({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, uniforms: this.uS,
       vertex: 'uniform mat4 uM; varying vec3 vW; varying vec2 vS, vQ; void main(){ vW = position; vQ = uv; vS = (uM * vec4(position, 1.0)).xy; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
@@ -46,12 +49,12 @@ export class HeliGround {
           vec2 d = vW.xz - uC.xz; float r = length(d), a = atan(d.x, d.y) / 6.28318;
           // hebras de nieve que salen del centro y se deshacen
           float n1 = texture2D(uNoise, vec2(a * 5.0 + r * 0.012, r * 0.055 - uP * 0.42)).r, n2 = texture2D(uNoise, vec2(a * 11.0 - r * 0.02, r * 0.10 - uP * 0.66)).g;
-          float k = uC.w * smoothstep(1.5, 5.5, r) * smoothstep(17.5, 8.0, r) * smoothstep(0.34, 0.72, n1 * 0.62 + n2 * 0.48);
+          float edge = 9.0 + 9.0 * texture2D(uNoise, vec2(a * 2.0, uP * 0.05)).r, q = n1 * 0.62 + n2 * 0.48; float k = uC.w * smoothstep(1.0, 6.0, r) * smoothstep(edge, edge * 0.35, r) * smoothstep(0.40, 0.66, q);
           if (k < 0.004) discard;
-          vec3 c = vec3(0.93, 0.95, 0.99) * (uSkyCol * 0.80 + uBounce * 0.3 + uSunCol * treeShadow(vW, 0.003) * 0.80 + uSkyCol * 0.22);
-          gl_FragColor = vec4(grade(applyFog(c, vW)), min(k * 0.80, 0.72));
+          vec3 c = vec3(0.93, 0.95, 0.99) * (uSkyCol * 0.80 + uBounce * 0.3 + uSunCol * treeShadow(vW, 0.003) * mix(0.42, 0.95, smoothstep(0.46, 0.70, q)) + uSkyCol * 0.22 + lamps(vW, vec3(0.0, 1.0, 0.0)));
+          gl_FragColor = vec4(grade(applyFog(c, vW)), min(k * 0.62, 0.55));
         }` }), 18, 18, 6);
-    this.group.add(this.shade.mesh, this.skim.mesh);
+    this.group.add(this.shade.mesh, this.skim.mesh, this.wash.mesh);
   }
   /** Silueta vista desde el sol. Va antes de pintar la escena. */
   render(r: THREE.WebGLRenderer) {
@@ -73,17 +76,16 @@ export class HeliGround {
       this.uS.uSoft.value = 0.004 + t * 0.0045 / R; this.uS.uK.value = smoothstep(130, 25, t) * 0.92 + 0.08;
     }
     // ---- chorro del rotor: depende de la potencia y de la altura, y desaparece por encima de 20 m
-    const agl = h.agl, want = this.craft.real || h.rpm > 0 ? h.rpm ** 2 * smoothstep(0.12, 0.95, h.load) * smoothstep(20, 2.5, agl) : 0;
+    const agl = h.agl, want = this.craft.real || h.rpm > 0 ? h.rpm ** 2 * smoothstep(0.12, 0.95, h.load) * smoothstep(19, 1.8, agl) : 0;
     this.k = damp(this.k, want, 1.8, dt); const k = this.k; this.flow += dt * (0.4 + 0.6 * h.rpm);
-    const pad = this.w.onPad(p.x, p.z), seen = k > 0.02 && near < 190; this.skim.mesh.visible = seen; if (!seen) return;
-    this.skim.lay(p.x, p.z); this.uW.uC.value.set(p.x, 0, p.z, k * (pad ? 0.62 : 1)); this.uW.uP.value = this.flow;
-    // la reserva de partículas es de todos: como mucho usa algo menos de la mitad
-    this.acc += dt * k * (pad ? 0.6 : 1) * spray.size * 0.27; const nn = Math.min(12, this.acc | 0); this.acc -= Math.floor(this.acc);
+    const pad = this.w.onPad(p.x, p.z), seen = k > 0.02 && near < 190; this.skim.mesh.visible = seen; this.craft.dust = k * this.wash.loose * (pad ? 0.5 : 1);
+    (G.uWash.value as THREE.Vector4).set(p.x, p.y, p.z, near < 190 ? k : 0); this.wash.update(dt, p.x, p.y, p.z, k, agl, pad ? 0.55 : 1, near); if (!seen) return;
+    this.skim.lay(p.x, p.z); this.uW.uC.value.set(p.x, 0, p.z, k * (pad ? 0.62 : 1) * (0.5 + 0.5 * this.wash.loose)); this.uW.uP.value = this.flow;
+    // granos sueltos, rápidos y rasantes
+    this.acc += dt * k * (pad ? 0.6 : 1) * spray.size * 0.12; const nn = Math.min(8, this.acc | 0); this.acc -= Math.floor(this.acc);
     for (let i = 0; i < nn; i++) {
-      const a = Math.random() * 6.283, r = 4.6 + Math.random() * 5.2 + (pad ? 3.2 : 0), c = Math.cos(a), s = Math.sin(a), x = p.x + c * r, z = p.z + s * r, v = (5 + Math.random() * 6) * (0.4 + 0.6 * k), y = this.w.height(x, z);
-      if (this.w.onPad(x, z)) continue;
-      if (Math.random() < 0.3) spray.puff(x, y + 0.06, z, c * v * 1.3, 0.7 + Math.random() * 1.6, s * v * 1.3, 0.02 + Math.random() * 0.04, 0.7 + Math.random() * 0.5, 0.85 * k, 1);
-      else spray.puff(x, y + 0.2, z, c * v, 0.8 + Math.random() * 2.6 * k, s * v, 0.55 + Math.random() * 1.0, 1.1 + Math.random() * 1.2, (0.26 + 0.30 * Math.random()) * k);
+      const a = Math.random() * 6.283, r = 3.6 + Math.random() * 7 + (pad ? 3.2 : 0), c = Math.cos(a), s = Math.sin(a), x = p.x + c * r, z = p.z + s * r, v = (8 + Math.random() * 8) * (0.4 + 0.6 * k), y = this.w.height(x, z);
+      if (!this.w.onPad(x, z)) spray.puff(x, y + 0.06, z, c * v, 0.5 + Math.random() * 1.4, s * v, 0.012 + Math.random() * 0.026, 0.5 + Math.random() * 0.5, 0.8 * k, 1);
     }
   }
 }
