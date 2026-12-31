@@ -4,7 +4,7 @@ import { LEDGE, liftX, pisteAt, trailAt } from '../world/layout';
 export type Kit = 'ferula' | 'collarin' | 'manta' | 'vendaje';
 export const KIT: Record<Kit, string> = { ferula: 'Férula de pierna', collarin: 'Collarín', manta: 'Manta térmica', vendaje: 'Vendaje compresivo' };
 export interface Mission {
-  id: string; title: string; place: string; brief: string; call: string[];
+  id: string; prio: 'alta' | 'media'; title: string; place: string; brief: string; call: string[];
   x: number; z: number;
   /** radio de búsqueda: el punto exacto no se conoce */
   search?: number;
@@ -16,25 +16,25 @@ export interface Mission {
 }
 const piste = (z: number, k: number) => { const [c, h] = pisteAt(z); return c + h * k; };
 export const MISSIONS: Mission[] = [
-  { id: 'esquiador', title: 'Esquiador herido', place: 'Pista azul, tramo medio', brief: 'Caída con dolor de pierna. Un compañero hace señas.', x: piste(-452, 0.62), z: -452, evac: 'camilla', friend: true, outfit: 0,
+  { id: 'esquiador', prio: 'media', title: 'Esquiador herido', place: 'Pista azul, tramo medio', brief: 'Caída con dolor de pierna. Un compañero hace señas.', x: piste(-452, 0.62), z: -452, evac: 'camilla', friend: true, outfit: 0,
     call: ['Patrulla, aquí Central. Esquiador caído en la pista azul, tramo medio.', 'No puede levantarse. Su compañero está con él, haciendo señas. Lleva la camilla.'],
     finding: 'He oído un crujido en la pierna derecha. No puedo apoyarla.', need: 'ferula', wrong: 'Así la pierna sigue moviéndose.', after: 'Mucho mejor así. Gracias.' },
-  { id: 'bosque', title: 'Persona perdida', place: 'Bosque entre la pista y la variante', brief: 'Sin contacto visual. Lleva un localizador encendido.', x: trailAt(-560)[0] - 27, z: -560, search: 85, evac: 'camilla', outfit: 3,
+  { id: 'bosque', prio: 'alta', title: 'Persona perdida', place: 'Bosque entre la pista y la variante', brief: 'Sin contacto visual. Lleva un localizador encendido.', x: trailAt(-560)[0] - 27, z: -560, search: 85, evac: 'camilla', outfit: 3,
     call: ['Patrulla, aquí Central. Tenemos a una persona perdida en el bosque, entre la pista y la variante.', 'Lleva localizador. Te guiará la señal del receptor: cuanto más fuerte, más cerca.'],
     finding: 'Llevo una hora quieta y ya no siento las manos. No me he golpeado.', need: 'manta', wrong: 'No está lesionada: lo que tiene es frío.', after: 'Ya entro en calor. Creía que no vendría nadie.' },
-  { id: 'aislada', title: 'Zona aislada', place: 'Ladera oeste, fuera de pista', brief: 'Terreno sin pisar: hace falta la moto de nieve.', x: -150, z: -330, evac: 'camilla', moto: true, friend: true, outfit: 1,
+  { id: 'aislada', prio: 'media', title: 'Zona aislada', place: 'Ladera oeste, fuera de pista', brief: 'Terreno sin pisar: hace falta la moto de nieve.', x: -150, z: -330, evac: 'camilla', moto: true, friend: true, outfit: 1,
     call: ['Patrulla, aquí Central. Accidente en la ladera oeste, lejos de la pista.', 'Con esquís no podrías volver a subir. Coge la moto del garaje y engancha la camilla.'],
     finding: 'La rodilla se ha hinchado muchísimo. El resto está bien.', need: 'vendaje', wrong: 'Eso no baja la hinchazón de la rodilla.', after: 'Aguanta. Ya puedo moverme un poco.' },
-  { id: 'helicoptero', title: 'Evacuación en helicóptero', place: 'Rellano inferior de la pista', brief: 'Golpe fuerte. Hay que preparar la zona de aterrizaje.', x: piste(-948, -0.45), z: -948, evac: 'heli', friend: true, outfit: 4,
+  { id: 'helicoptero', prio: 'alta', title: 'Evacuación en helicóptero', place: 'Rellano inferior de la pista', brief: 'Golpe fuerte. Hay que preparar la zona de aterrizaje.', x: piste(-948, -0.45), z: -948, evac: 'heli', friend: true, outfit: 4,
     call: ['Patrulla, aquí Central. Caída a mucha velocidad en el rellano de abajo.', 'Puede necesitar helicóptero. Valóralo y nos dices.'],
     finding: 'Me duele el cuello. Me hormiguean los dedos.', need: 'collarin', wrong: 'El cuello sigue sin sujetar.', after: 'Vale. No me muevo.' },
-  { id: 'tormenta', title: 'Tormenta', place: 'Variante del bosque', brief: 'Ventisca. Se ve muy poco: sigue las balizas y el receptor.', x: trailAt(-655)[0] + 8, z: -655, search: 60, storm: 0.8, evac: 'camilla', outfit: 5,
+  { id: 'tormenta', prio: 'alta', title: 'Tormenta', place: 'Variante del bosque', brief: 'Ventisca. Se ve muy poco: sigue las balizas y el receptor.', x: trailAt(-655)[0] + 8, z: -655, search: 60, storm: 0.8, evac: 'camilla', outfit: 5,
     call: ['Patrulla, aquí Central. Entra la tormenta y falta un esquiador en la variante.', 'La visibilidad cae por momentos. Ve despacio y fíate del receptor.'],
     finding: 'No veía nada y me senté a esperar. Estoy helado.', need: 'manta', wrong: 'Sigue tiritando. Necesita calor.', after: 'Mejor. No me sueltes.' },
-  { id: 'telecabina', title: 'Telecabina parada', place: 'Línea de la telecabina, tramo alto', brief: 'Dos personas dentro de una cabina. Descenso con cuerda.', x: liftX(-205), z: -205, evac: 'cuerda', outfit: 2,
+  { id: 'telecabina', prio: 'alta', title: 'Telecabina parada', place: 'Línea de la telecabina, tramo alto', brief: 'Dos personas dentro de una cabina. Descenso con cuerda.', x: liftX(-205), z: -205, evac: 'cuerda', outfit: 2,
     call: ['Patrulla, aquí Central. La telecabina se ha parado por una avería.', 'Hay dos personas en una cabina del tramo alto. Coge las cuerdas del almacén: hay que bajarlas.'],
     finding: '', need: 'manta', wrong: '', after: '' },
-  { id: 'vuelo', title: 'Vuelo de rescate', place: 'Ladera oeste, bosque alto', brief: 'Lejos de la pista. Vas a bordo del helicóptero.', x: LEDGE.x + 10.5, z: LEDGE.z + 6.5, lz: [LEDGE.x, LEDGE.z], evac: 'vuelo', outfit: 3,
+  { id: 'vuelo', prio: 'alta', title: 'Vuelo de rescate', place: 'Ladera oeste, bosque alto', brief: 'Lejos de la pista. Vas a bordo del helicóptero.', x: LEDGE.x + 10.5, z: LEDGE.z + 6.5, lz: [LEDGE.x, LEDGE.z], evac: 'vuelo', outfit: 3,
     call: ['Patrulla, aquí Central. Esquiador lesionado en la ladera oeste, lejos de la pista.', 'Por tierra tardaríais demasiado. El helicóptero os espera en la base.'],
     finding: 'Me he torcido la rodilla contra un tocón. No puedo bajar.', need: 'ferula', wrong: '', after: 'Qué alivio. No sabía si me veríais.' },
 ];

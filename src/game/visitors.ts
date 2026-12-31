@@ -14,7 +14,7 @@ import type { World } from '../world/ground';
 import { CLOTHES, Person, show } from './people';
 
 type Lift = ReturnType<typeof buildLift>;
-type State = 'esqui' | 'andar' | 'cola' | 'embarca' | 'viaja' | 'baja' | 'prepara' | 'descansa';
+type State = 'esqui' | 'andar' | 'cola' | 'embarca' | 'viaja' | 'baja' | 'prepara' | 'descansa' | 'marcha' | 'casa';
 const NEAR = 190, FAR = 230;
 const W = (st: number, x: number, z: number): [number, number] => { const p = local(st, x, z); return [p.x, p.z]; };
 /** del final de pista a la cola: puerta del lado de subida y pasillo entre barandillas */
@@ -22,6 +22,8 @@ const IN = [W(1, -9.6, -6), W(1, -6.6, -6), W(1, -4.85, -5.2)];
 const slot = (i: number): [number, number] => i ? W(1, -4.85, 1.9 - (i - 1) * 0.95) : W(1, -4.9, 2.9);
 /** de la cabina a la calle por el pasillo exterior */
 const OUT = [W(0, -6.4, 3.0), W(0, -6.4, -5.6), W(0, -9.4, -6)];
+/** salida del valle, hacia el aparcamiento detrás del puesto médico */
+const HOME: [number, number][] = [[-50, -1279], [-20, -1284], [20, -1290], [44, -1300]];
 const REST: [number, number][] = [[49.4, 33.5], [50.6, 34.2], [50.2, 35.4], [47.4, 30.2], [46.1, 31.3], [46.0, 29.6]];
 
 class Visitor extends Person {
@@ -32,7 +34,7 @@ class Visitor extends Person {
 }
 
 export class Visitors {
-  readonly list: Visitor[] = []; on = true;
+  readonly list: Visitor[] = []; on = true; /** la telecabina admite público */ open = true;
   /** plazas ocupadas por cabina; el jugador también cuenta */
   taken = -1;
   constructor(scene: THREE.Object3D, private w: World, share: SkierPhysics, private lift: Lift, n: number) {
@@ -62,6 +64,7 @@ export class Visitors {
       else if (p.state === 'prepara') { p.speed = 0; if ((p.t -= dt) <= 0) this.launch(p, p.pos.x, p.pos.z); }
       else if (p.state === 'andar') { if (this.follow(p, dt)) { p.state = 'cola'; p.t = turn++; } }
       else if (p.state === 'cola') {
+        if (!this.open) { this.walkTo(p, [W(1, -4.85, -5.4), W(1, -6.6, -6), W(1, -9.6, -6), ...HOME], 'marcha'); continue; }
         const i = queue.indexOf(p), s = slot(Math.min(i, 7));
         if (p.go(dt, s[0], s[1], 1.1)) { const c = W(1, -2.7, 4.6); p.face(dt, i ? Math.atan2(slot(i - 1)[0] - p.pos.x, -(slot(i - 1)[1] - p.pos.z)) : Math.atan2(c[0] - p.pos.x, -(c[1] - p.pos.z))); }
         if (i === 0 && Math.hypot(s[0] - p.pos.x, s[1] - p.pos.z) < 0.6 && lift.running && lift.rate === 1) {
@@ -73,6 +76,9 @@ export class Visitors {
         if (p.t < 1 && (c.open < 0.9 || c.k > 0.93)) { p.state = 'cola'; p.t = -1; p.cab = -1; continue; } // se cierra: espera a la siguiente
         p.go(dt, q.x, q.z, 1.5); if (p.t >= 1) p.pos.y = Math.max(p.pos.y, y);
         if (dx < 0.35) { if (p.t < 1) p.t = 1; else { p.state = 'viaja'; p.act = 'sit'; } }
+      } else if (p.state === 'marcha') { if (this.follow(p, dt)) { p.state = 'casa'; p.t = 0; } }
+      else if (p.state === 'casa') { // en el valle: solo deja de dibujarse cuando nadie puede verlo
+        p.speed = 0; if (d > 150) p.on = false; if (this.open && (p.t += dt) > 4 + p.id * 9 && (p.on || d > 150)) { p.on = true; this.walkTo(p, [...[...HOME].reverse().slice(1), ...IN]); }
       } else if (p.state === 'viaja') this.seatAt(p);
       else if (p.state === 'baja') {
         const q = lift.point(p.cab, 1.7, 0);
@@ -122,7 +128,7 @@ export class Visitors {
     if (end && (stop < 4 || (q.speed < 0.6 && stop < 30) || q.pos.z < LIFT_BOT.z + 13)) { p.pos.set(q.pos.x, q.pos.y, q.pos.z); p.heading = q.heading; this.arrive(p); return; }
     p.pos.set(q.pos.x, q.pos.y, q.pos.z); p.heading = q.heading; p.speed = q.speed;
   }
-  private arrive(p: Visitor) { p.near = false; p.speed = 0; p.mishap = 1 + (p.id * 3 + p.falls * 5) % 6; this.walkTo(p, IN); }
+  private arrive(p: Visitor) { p.near = false; p.speed = 0; p.mishap = 1 + (p.id * 3 + p.falls * 5) % 6; this.open ? this.walkTo(p, IN) : this.walkTo(p, HOME, 'marcha'); }
 
   /** Dibujo de los que esquían: la figura completa con esquís, huellas incluidas. */
   draw(dt: number, cam: THREE.Camera, tracks: Tracks) {

@@ -18,6 +18,8 @@ type Cap = { x0: number; z0: number; x1: number; z1: number; r: number; y0: numb
 export interface Cab { x: number; y: number; z: number; yaw: number; open: number; /** 0 arriba, 1 valle, -1 en línea */ at: number; /** 0..1 dentro de la zona lenta */ k: number }
 /** Ejes de estación (boca hacia −z local) a mundo. Arriba k=1; en el valle va girada media vuelta. */
 export const local = (st: number, x: number, z: number) => { const p = st ? LIFT_BOT : LIFT_TOP, k = st ? -1 : 1; return { x: p.x + k * x, z: p.z + k * z }; };
+/** luminarias que alumbran cada estación por dentro y su boca */
+export const HALL_LAMPS = [0, 1].flatMap((st) => ([[-5.4, 4.5, -4.5, 7, 0.36], [5.4, 4.5, -4.5, 7, 0.36], [-4.6, 4.5, 5.2, 7, 0.36], [4.6, 4.5, 5.2, 7, 0.36]] as const).map(([x, y, z, p, day]) => { const w = local(st, x, z); return { x: w.x, y: (st ? LIFT_BOT : LIFT_TOP).y + y, z: w.z, p, day }; }));
 export const inHall = (x: number, z: number, m = 0) => [LIFT_TOP, LIFT_BOT].findIndex((p) => Math.abs(x - p.x) < HALL.x + m && Math.abs(z - p.z) < HALL.z + m);
 
 export function buildLift(f: HeightField, mat: THREE.Material, glass: THREE.Material, group: THREE.Group) {
@@ -152,7 +154,7 @@ function hall(st: number, b: Builder, g: Builder, solids: Aabb[]) {
   // isla central: bancada, eje de la polea, motor y reductora
   b.rbox(-1.15, DECK, HUB - 1.15, 1.15, 0.95, HUB + 1.15, 0.05, M.concrete, 0x8c8984); b.tube([0, 0.9, HUB], [0, RAIL - 0.2, HUB], 0.42, M.metal, GREY, 18, 0.34); b.tube([0, RAIL + 0.2, HUB], [0, E - 0.2, HUB], 0.24, M.metal, GREY, 14);
   b.rbox(-0.55, E - 0.75, HUB - 0.55, 0.55, E - 0.12, HUB + 0.55, 0.06, M.paint, 0x2d5f86); b.tube([0, E - 0.42, HUB - 0.55], [0, E - 0.42, HUB - 1.75], 0.30, M.paint, 0x2d5f86, 16); for (let i = 0; i < 6; i++) b.tube([0, E - 0.42, HUB - 0.8 - i * 0.15], [0, E - 0.42, HUB - 0.84 - i * 0.15], 0.335, M.metal, 0x274f6e, 16);
-  b.rbox(-0.9, DECK, -5.2, 0.9, 2.05, -2.6, 0.04, M.paint, 0xb9bcbe); for (const z of [-4.35, -3.5]) b.box(0.9, 0.3, z - 0.004, 0.905, 1.95, z + 0.004, M.paint, 0x4a4e52); b.box(0.9, 1.2, -4.1, 0.93, 1.45, -3.75, M.paint, 0x15181b); b.box(0.905, 0.4, -5.0, 0.915, 0.7, -4.5, M.metal, 0x5a5f64);
+  b.rbox(-0.9, DECK, -5.2, 0.9, 2.05, -2.6, 0.04, M.metal, 0x6f767c); for (const z of [-4.35, -3.5]) b.box(0.9, 0.3, z - 0.004, 0.905, 1.95, z + 0.004, M.paint, 0x4a4e52); b.box(0.9, 1.2, -4.1, 0.93, 1.45, -3.75, M.paint, 0x15181b); b.box(0.905, 0.4, -5.0, 0.915, 0.7, -4.5, M.metal, 0x5a5f64);
   sol(-1.2, HUB - 1.2, 1.2, HUB + 1.2, 0, 4); sol(-0.9, -5.2, 0.9, -2.6, 0, 2.05);
   // valla de la isla
   const rail = (x0: number, z0: number, x1: number, z1: number, c = STEEL) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 1.5)); for (const y of [0.5, 0.8, 1.05]) b.tube([x0, DECK + y, z0], [x1, DECK + y, z1], y > 1 ? 0.026 : 0.014, M.metal, c, 8); for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; b.tube([x, DECK, z], [x, DECK + 1.05, z], 0.022, M.metal, c, 8); b.tube([x, DECK, z], [x, DECK + 0.015, z], 0.06, M.metal, c, 10); } sol(Math.min(x0, x1) - 0.04, Math.min(z0, z1) - 0.04, Math.max(x0, x1) + 0.04, Math.max(z0, z1) + 0.04, 0, 1.1); };

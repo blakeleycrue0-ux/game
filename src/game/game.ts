@@ -23,14 +23,17 @@ import { Heli, HELI_TEXT } from './heli';
 import { KIT, MISSIONS, type Kit, type Mission } from './missions';
 import { CLOTHES, CREW, Person } from './people';
 import { Visitors } from './visitors';
+import type { Day } from '../world/day';
 import { inHall, local } from '../world/lift';
 import { Sled } from './sled';
 
 type Mode = 'walk' | 'ski' | 'drive' | 'fly' | 'ride';
 interface Action { x: number; z: number; r: number; label: string; run(): void; hold?: number; act?: Act; modes?: Mode[]; prio?: number; face?: boolean }
 type Script = Generator<void, void, void>;
-export interface Deps { world: World; scene: THREE.Scene; input: Input; sound: Sound; hud: Hud; chase: ChaseCamera; phys: SkierPhysics; rig: Rig; model: Figure; tracks: Tracks; spray: Spray; base: ReturnType<typeof buildBase>; craft: Craft; /** visitantes simulados */ people: number }
+export interface Deps { world: World; scene: THREE.Scene; input: Input; sound: Sound; hud: Hud; chase: ChaseCamera; phys: SkierPhysics; rig: Rig; model: Figure; tracks: Tracks; spray: Spray; base: ReturnType<typeof buildBase>; craft: Craft; /** visitantes simulados */ people: number; day: Day }
 
+/** un minuto de juego cada 2,5 s: una jornada entera en unos 25 minutos */
+const PACE = 24;
 const DOORSTEP = { x: 47.5, z: AID.z }; // camilla ante las puertas del puesto médico
 const HOME = { x: -35.5, z: 40, h: -Math.PI / 2 };
 const MOTO0 = { x: -49.4, z: 51.6, h: Math.PI / 2 }, SLED0 = { x: -41.6, z: 44.6, h: Math.PI / 2 };
@@ -87,19 +90,20 @@ export class Game {
   get speed() { return this.mode === 'ski' ? this.d.phys.speed : this.mode === 'drive' ? this.moto.speed : this.mode === 'fly' ? this.heli.speed : this.mode === 'ride' ? 0 : this.walk.speed; }
   get inside() { return this.mode === 'walk' && (inRoom(this.pos.x, this.pos.z) || inGarage(this.pos.x, this.pos.z)); }
 
+  get indoors() { return this.inside || inHall(this.pos.x, this.pos.z) >= 0; }
   private set(m: Mode) {
     if (m !== 'ride') { this.trip = null; this.skiers.taken = -1; this.d.base.lift.rate = 1; this.hurry = false; }
     this.mode = m; this.d.hud.mode(m); this.d.rig.poles = m === 'ski'; this.held = 0; this.busy = null; this.armed = false;
     if (m !== 'ski') { this.d.tracks.cut('sled'); this.d.rig.tow = null; this.d.phys.tow = 0; }
   }
   startShift() {
-    this.free = null; this.mission = null; this.script = null; this.calm = null; this.target = null; this.stormTo = this.storm = 0; this.time = 0; this.callT = 7;
+    this.free = null; this.mission = null; this.script = null; this.calm = null; this.target = null; this.stormTo = this.storm = 0; this.time = 0; this.callT = 7; this.d.day.hour = 8.7; this.newDay();
     this.park(true); this.d.tracks.clear(); this.d.spray.clear(); this.d.hud.hush();
     this.walk.place(HOME.x, HOME.z, HOME.h); this.set('walk'); this.d.chase.snapWalk(this.walk); this.ringing = false; this.d.hud.ring(false);
     this.d.hud.goal(this.bag ? 'En espera. Pide aviso por radio' : 'Entra en la base y equípate en tu taquilla');
   }
   startFree() {
-    this.startShift(); this.free = { t: 0, top: 0, falls: 0, on: false };
+    this.startShift(); this.free = { t: 0, top: 0, falls: 0, on: false }; this.d.day.hour = 10;
     this.d.phys.reset(START.x, START.z); this.d.rig.reset(); this.set('ski'); this.d.chase.extra = 0; this.d.chase.snap(this.d.phys); this.d.hud.goal('Bajada libre hasta el valle');
   }
 
@@ -183,7 +187,7 @@ export class Game {
   /** Lista de avisos: el siguiente sin resolver va primero. */
   offers() {
     const next = MISSIONS.find((m) => !this.done[m.id]);
-    this.d.hud.sheet('Avisos', next ? 'Elige a cuál acudes.' : 'Turno completo. Puedes repetir cualquier aviso.', [...MISSIONS].sort((a, b) => (a === next ? -1 : b === next ? 1 : 0)).map((m) => ({ label: m.title, sub: `${m.place}${this.done[m.id] ? ` · resuelto en ${mmss(this.done[m.id])}` : ''}`, run: () => this.begin(m) })));
+    this.d.hud.sheet('Avisos', next ? 'Elige a cuál acudes.' : 'Turno completo. Puedes repetir cualquier aviso.', [...MISSIONS].sort((a, b) => (a === next ? -1 : b === next ? 1 : 0)).map((m) => ({ label: m.title, sub: `Prioridad ${m.prio}. ${m.place}${this.done[m.id] ? ` · resuelto en ${mmss(this.done[m.id])}` : ' · pendiente'}`, run: () => this.begin(m) })));
   }
   begin(m: Mission) {
     this.park(); this.mission = m; this.time = 0; this.falls = this.wrong = this.lost = 0; this.topSpeed = 0; this.calm = null; this.ringing = false; this.d.hud.ring(false);
@@ -202,7 +206,7 @@ export class Game {
 
   private *rescue(m: Mission): Script {
     const w = this.d.world;
-    this.say('Central', ...m.call); this.stormTo = m.storm ?? 0;
+    this.say('Central', ...m.call, `Prioridad ${m.prio}. Punto: ${m.place.charAt(0).toLowerCase()}${m.place.slice(1)}. Quedas asignado.`); this.stormTo = m.storm ?? 0;
     const p = this.patient, f = this.friend;
     if (m.evac === 'cuerda') { yield* this.cabin(m); return; }
     if (m.evac === 'vuelo') { yield* this.airlift(m); return; }
@@ -392,7 +396,7 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
 
   private finish(m: Mission) {
     const { hud, sound, input } = this.d, t = this.time, old = this.done[m.id], rec = !old || t < old, calm = this.calm;
-    if (rec) this.done[m.id] = t; this.save(); sound.tone('ok'); input.release();
+    if (rec) this.done[m.id] = t; this.jobs++; this.save(); sound.tone('ok'); input.release();
     const clean = this.falls === 0 && this.wrong === 0 && this.lost === 0, next = MISSIONS.find((q) => !this.done[q.id]);
     this.script = null; this.stepActs = []; this.target = null; this.calm = null; this.stormTo = 0;
     this.goal('Rescate completado');
@@ -412,6 +416,7 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
     if (id === 'locker') { this.bag = !this.bag || !!this.mission; model.setBag(this.bag); sound.tone('ok'); hud.note(this.bag ? 'Mochila, radio y arnés puestos' : 'Equipo guardado'); if (!this.mission) this.goal(this.bag ? 'En espera. Pide aviso por radio' : 'Equípate en tu taquilla'); this.callT = Math.min(this.callT, 5); }
     if (id === 'stock') { this.kit = true; sound.tone('ok'); hud.note(this.mission?.evac === 'cuerda' ? 'Cuerdas y arneses en la mochila' : 'Material repuesto: férula, collarín, manta y vendaje', 2.6); }
     if (id === 'nurse') { const n = Object.keys(this.done).length; hud.sheet('Enfermería', n ? `Has traído a ${n === 1 ? 'una persona' : `${n} personas`} esta temporada. Todas se recuperan bien.` : 'Todo en calma. Las dos camas están libres.', [], { stats: MISSIONS.filter((m) => this.done[m.id]).map((m) => [m.title, mmss(this.done[m.id])] as [string, string]) }); }
+    if (id === 'rest' && !this.mission && !this.script && this.d.day.hour >= 16.75) { this.endDay(); return; }
     if (id === 'rest') { this.coffee++; hud.note(this.mission ? 'Ahora no: hay un aviso activo' : 'Un café junto a la estufa'); if (!this.mission) this.callT = Math.min(this.callT, 2.5); }
   }
   map() {
@@ -426,7 +431,7 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
     const a: Action[] = [...this.stepActs], m = this.mode, p = this.pos;
     if (m === 'walk') {
       for (const s of SPOTS) if (this.dist(s.x, s.z) < s.r + 0.6) {
-        const label = s.id === 'locker' ? (this.bag ? (this.mission ? '' : 'Guardar el equipo') : 'Coger mochila y radio') : s.id === 'stock' ? (this.kit ? '' : this.mission?.evac === 'cuerda' ? 'Coger las cuerdas' : 'Coger el material') : s.label;
+        const label = s.id === 'locker' ? (this.bag ? (this.mission ? '' : 'Guardar el equipo') : 'Coger mochila y radio') : s.id === 'stock' ? (this.kit ? '' : this.mission?.evac === 'cuerda' ? 'Coger las cuerdas' : 'Coger el material') : s.id === 'rest' && this.d.day.hour >= 16.75 && !this.mission && !this.script ? 'Terminar la jornada' : s.label;
         if (label) a.push({ ...s, label, run: () => this.useSpot(s.id) });
       }
       const talk = (q: Person, lines: string[]) => a.push({ x: q.pos.x, z: q.pos.z, r: 1.7, label: 'Hablar', prio: -1, run: () => this.say('Patrullero', lines[Math.floor(this.day / 7) % lines.length]) });
@@ -471,7 +476,7 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
   // ---------------------------------------------------------------- simulación
   advance(dt: number, auto?: Controls | null) {
     const { input, phys, hud, sound, tracks } = this.d;
-    this.dt = dt; this.day += dt;
+    this.dt = dt; this.day += dt; this.d.day.hour = (this.d.day.hour + (dt * PACE) / 3600) % 24;
     if (this.travel) {
       const t = this.travel; t.t += dt;
       if (!t.done && t.t > 0.7) { t.done = true; t.mid(); }
@@ -484,7 +489,7 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
       let landed = 0, crashed = 0;
       for (let i = 0; i < n; i++) { phys.step(dt / n, c); landed = Math.max(landed, phys.landed); crashed = Math.max(crashed, phys.crashed); }
       phys.landed = landed; phys.crashed = crashed;
-      if (crashed) { this.falls++; if (this.free) this.free.falls++; hud.note(`Al suelo. ${input.device === 'pad' ? '○' : input.device === 'keys' ? 'C' : 'Botón Levantarse'} para levantarte`, 3); input.pad.rumble(0.9, 0.7, 320); this.hurt(34); }
+      if (crashed) { this.falls++; this.drops++; if (this.free) this.free.falls++; hud.note(`Al suelo. ${input.device === 'pad' ? '○' : input.device === 'keys' ? 'C' : 'Botón Levantarse'} para levantarte`, 3); input.pad.rumble(0.9, 0.7, 320); this.hurt(34); }
       if (landed > 1.5) input.pad.rumble(landed / 12, landed / 9, 90 + landed * 12);
       if (landed > 4) this.hurt((landed - 3) * 4);
       if (this.sled.loaded && this.sled.by) { if (phys.speed > 12.5) this.hurt((phys.speed - 12.5) * 1.6 * dt); if (phys.impact > 0.5) this.hurt(14 * dt); }
@@ -509,8 +514,9 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
     if (this.script) { if (!this.travel) this.script.next(); }
     else if (!this.free && !this.mission && this.bag && !hud.open && !this.travel) {
       if (!this.ringing && (this.callT -= dt) < 0) { this.ringing = true; this.answered = false; hud.ring(true); this.goal('Contesta a la radio'); this.ringT = 0; }
-      if (this.ringing && this.answered) { this.ringing = false; hud.ring(false); const m = MISSIONS.find((q) => !this.done[q.id]); if (m) this.begin(m); else { this.offers(); this.callT = 60; } }
+      if (this.ringing && this.answered) { this.ringing = false; hud.ring(false); this.begin(MISSIONS.find((q) => !this.done[q.id]) ?? MISSIONS[(this.jobs + this.shifts * 3) % MISSIONS.length]); }
     }
+    if (!this.free) this.workday();
     if (this.ringing && (this.ringT -= dt) <= 0) { this.ringT = 2.4; sound.tone('ring'); }
     if (this.mission && this.script) this.time += dt;
     if (this.free) {
@@ -522,6 +528,34 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
     const mv = this.crew[0]; mv.look = 0;
   }
   /** falso solo en pruebas */ crowd = true;
+  // ---- jornada
+  private jobs = 0; private shifts = 0; private told = 0; private swept = false; private drops = 0;
+  private newDay() { this.jobs = this.drops = 0; this.told = 0; this.swept = false; }
+  /** Horario: apertura a las 9:00, cierre al público a las 16:45, barrido y vuelta a la base. */
+  private workday() {
+    const h = this.d.day.hour; this.skiers.open = h >= 9 && h < 16.75;
+    const at = (n: number, t: number, ...l: string[]) => { if (this.told === n && h >= t) { this.told = n + 1; if (this.bag && h < t + 0.6) this.say('Central', ...l); return true; } return false; };
+    at(0, 8.75, 'Buenos días, patrulla. Pista azul pisada y abierta. Variante del bosque abierta, con hielo en las palas.', 'La telecabina abre al público a las nueve.');
+    at(1, 9, 'Son las nueve. Telecabina abierta al público.');
+    at(2, 13, 'Parte de mediodía: viento flojo en cotas altas, sin cambios en las pistas.');
+    at(3, 16.5, 'En quince minutos cerramos la telecabina al público.');
+    if (this.told === 4 && h >= 16.75 && !this.mission && !this.script && this.bag && !this.d.hud.open && !this.travel) { this.told = 5; this.ringing = false; this.d.hud.ring(false); this.script = this.sweep(); }
+  }
+  /** Último barrido: bajar la pista entera comprobando que no queda nadie. */
+  private *sweep(): Script {
+    this.say('Central', 'Telecabina cerrada al público. Haz el último barrido: baja la azul entera y confirma cada tramo.'); const names = ['tramo alto', 'tramo medio', 'pala del bosque', 'tramo bajo'];
+    for (const [i, z] of [-150, -450, -760, -1060].entries()) {
+      const x = pisteAt(z)[0]; this.goal(`Último barrido: ${names[i]}`, { x, z, label: 'Barrido' });
+      while (this.dist(x, z) > 26) yield;
+      this.d.sound.tone('ok'); this.d.hud.note(`${names[i].charAt(0).toUpperCase()}${names[i].slice(1)} despejado`);
+    }
+    this.swept = true; this.say('Central', 'Recibido, pista despejada. La telecabina sigue en marcha para el personal: vuelve a la base.');
+    this.goal('Vuelve a la base y termina la jornada', { ...this.spot('rest'), label: 'Base' }); this.script = null;
+  }
+  private endDay() {
+    this.d.input.release(); const n = this.jobs;
+    this.d.hud.sheet('Fin de la jornada', `${this.d.day.clock}. ${this.swept ? 'Pista barrida y cerrada.' : 'El último barrido lo ha hecho otra patrulla.'}`, [{ label: 'Empezar el día siguiente', run: () => this.go(() => { this.shifts++; this.newDay(); this.d.day.hour = 8.7; this.park(); this.walk.place(HOME.x, HOME.z, HOME.h); this.set('walk'); this.d.chase.snapWalk(this.walk); this.d.tracks.clear(); this.bag = false; this.d.model.setBag(false); this.callT = 25; this.goal('Entra en la base y equípate en tu taquilla'); }) }, { label: 'Seguir de guardia', run: () => {} }], { stats: [['Avisos resueltos', String(n)], ['Caídas', String(this.drops)], ['Turno', String(this.shifts + 1)]] });
+  }
   private hurt(n: number) { if (this.calm !== null && this.sled.loaded && this.sled.by) this.calm = Math.max(0, this.calm - n); }
   private beacon(dt: number) {
     const m = this.mission!, d = this.dist(m.x, m.z); this.sig = clamp(1 - (d - 10) / 190, 0.02, 1);
@@ -601,13 +635,12 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
     return { state: h.state, touch: h.phase === 'contacto', rpm: h.rpm, engine: h.engine, load: h.load, dist: d, away: v };
   }
   private weather(dt: number) {
-    const s = this.storm; G.uStorm.value = s; G.uHaze.value = 1 + s * 5; const k = 1 - 0.82 * s;
-    G.uSunCol.value.setRGB(3.15 * k, 2.72 * k, 2.16 * k * (1 + 0.25 * s)); G.uSkyCol.value.setRGB(lerp(0.36, 0.86, s), lerp(0.54, 0.98, s), lerp(0.92, 1.16, s));
+    const s = this.storm; G.uStorm.value = s; G.uHaze.value = 1 + s * 5; this.d.day.apply(s);
     G.uWind.value.x += dt * s * 9; G.uWind.value.y += dt * s * 1.6; G.uWind.value.z += dt * s * 4;
   }
   private interface(cam: THREE.PerspectiveCamera) {
     const { hud } = this.d, t = this.target;
-    hud.clock(this.free ? mmss(this.free.t) : this.mission ? mmss(this.time) : (() => { const m = 8 * 60 + 5 + Math.floor(this.day / 12); return `${Math.floor(m / 60) % 24}:${String(m % 60).padStart(2, '0')}`; })());
+    hud.clock(this.free ? mmss(this.free.t) : this.mission ? mmss(this.time) : this.d.day.clock);
     if (this.mode !== 'walk') hud.speed(this.speed);
     hud.patient(this.sled.loaded ? this.calm : null, this.calm !== null && this.calm <= 0);
     hud.swap(this.free || this.travel || this.mode === 'fly' || this.mode === 'ride' ? null : this.mode === 'walk' ? (this.inside ? null : 'Esquís') : this.speed < 2.4 ? (this.mode === 'ski' ? 'A pie' : 'Bajar') : null);

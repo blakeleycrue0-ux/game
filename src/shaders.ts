@@ -27,6 +27,12 @@ export const G = {
   /** ventisca 0..1 y desplazamiento acumulado del viento */
   uStorm: { value: 0 },
   uWind: { value: new THREE.Vector3() },
+  /** luz del día sobre las constantes de cielo, noche 0..1, arrebol y vigencia de la sombra lejana horneada */
+  uDayK: { value: new THREE.Vector3(1, 1, 1) }, uNight: { value: 0 }, uGlow: { value: 0 }, uFarSh: { value: 1 },
+  /** luces de la estación (xyz, intensidad), cuántas hay, ajuste de exposición y linterna frontal */
+  uLamps: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLampN: { value: 0 }, uLampK: { value: 1 }, uHead: { value: new THREE.Vector4() }, uHeadD: { value: new THREE.Vector3(0, 0, -1) },
+  /** sombra de contacto de los suelos interiores */
+  uAo: { value: null as THREE.Texture | null }, uAoR: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, uAoN: { value: 0 },
   /** interior de la base (caja en mundo) y encendido de sus lámparas */
   uInMin: { value: new THREE.Vector3(1e6, 1e6, 1e6) },
   uInMax: { value: new THREE.Vector3(-1e6, -1e6, -1e6) },
@@ -39,7 +45,10 @@ uniform float uTime;
 uniform vec3 uSunDir, uSunCol, uSkyCol, uBounce, uFogCol, uFocus;
 uniform float uHaze, uExpo, uStorm;
 uniform vec3 uWind;
-uniform vec3 uInMin, uInMax;
+uniform vec3 uInMin, uInMax, uDayK, uHeadD;
+uniform float uNight, uGlow, uFarSh, uLampK;
+uniform int uLampN;
+uniform vec4 uLamps[8], uHead;
 uniform sampler2D uNoise;
 uniform highp sampler2DShadow uShTree;
 uniform highp sampler2DShadow uShSkier;
@@ -62,7 +71,7 @@ vec3 applyFog(vec3 c, vec3 wp){
   vec3 fc = uFogCol + uSunCol * (0.10 * pow(s, 5.0) + 0.05 * s);
   // ventisca: velo gris que se lo come todo a unas decenas de metros
   od = od * vec3(0.72, 0.92, 1.25).y; vec3 T = exp(-od * vec3(0.783, 1.0, 1.359) - uStorm * uStorm * dist * 0.0135);
-  fc = mix(fc, vec3(0.62, 0.69, 0.80) * (0.9 + 0.1 * v.y), uStorm);
+  fc = mix(fc, vec3(0.62, 0.69, 0.80) * uDayK * (0.9 + 0.1 * v.y), uStorm);
   return c * T + fc * (1.0 - T);
 }
 /** Revelado: hombro suave para que la nieve no se queme y un punto de contraste en sombras. */
@@ -84,10 +93,18 @@ float indoors(vec3 p){
 vec3 lampLight(vec3 p, vec3 N){
   vec2 g = abs(fract((p.xz - uInMin.xz) / vec2(4.4, 3.6)) - 0.5) * vec2(4.4, 3.6);
   p = clamp(p, uInMin, uInMax); float h = max(uInMax.y - p.y, 0.15), r2 = dot(g, g);
-  float d = (0.42 + 0.58 * max(N.y, 0.0)) * (3.6 / (3.0 + r2 * 0.55 + h * 0.35));
+  float d = (0.42 + 0.58 * max(N.y, 0.0)) * (3.9 / (2.4 + r2 * 0.85 + h * 0.35));
   // claridad de día que entra por la fachada y las ventanas del fondo
   float day = 0.5 * exp(-(uInMax.x - p.x) * 0.22) * (0.45 + 0.55 * max(N.x, 0.0)) + 0.32 * exp(-(p.z - uInMin.z) * 0.45) * (0.4 + 0.6 * max(-N.z, 0.0)) + 0.3 * exp(-(p.x - uInMin.x) * 0.45) * (0.4 + 0.6 * max(-N.x, 0.0));
-  return vec3(2.05, 1.78, 1.42) * d * 0.80 + vec3(0.62, 0.58, 0.54) * (0.78 + 0.22 * N.y) + vec3(0.95, 1.12, 1.40) * day * 1.5;
+  return uLampK * (vec3(2.05, 1.78, 1.42) * d * 0.80 + vec3(0.47, 0.44, 0.41) * (0.78 + 0.22 * N.y)) + vec3(0.95, 1.12, 1.40) * uDayK * day * 1.5;
+}
+/** Luces cálidas de la estación y frontal del patrullero. */
+vec3 lamps(vec3 p, vec3 N){
+  vec3 o = vec3(0.0);
+  for (int i = 0; i < 8; i++) { if (i >= uLampN) break; vec3 d = uLamps[i].xyz - p; float r2 = dot(d, d); o += uLamps[i].w * (0.30 + 0.70 * max(dot(N, d) / sqrt(r2 + 1e-3), 0.0)) / (1.0 + r2 * 0.16) * smoothstep(34.0, 10.0, sqrt(r2)); }
+  o *= vec3(1.0, 0.77, 0.51);
+  if (uHead.w > 0.0) { vec3 d = p - uHead.xyz; float r = length(d), a = dot(d / max(r, 1e-3), uHeadD); o += vec3(0.86, 0.94, 1.0) * uHead.w * smoothstep(0.80, 0.975, a) * (0.35 + 0.65 * max(dot(N, -d / max(r, 1e-3)), 0.0)) / (1.0 + r * r * 0.012) * smoothstep(0.3, 1.2, r); }
+  return o;
 }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 `;
@@ -149,7 +166,7 @@ vec3 snowLight(vec3 N, vec3 V, vec3 wp, float shadow, float ao, float dist){
   vec3 wrap = clamp((nl + vec3(0.06, 0.09, 0.16)) / (1.0 + vec3(0.06, 0.09, 0.16)), 0.0, 1.0);
   vec3 sun = uSunCol * mix(vec3(dif), wrap, 0.7) * shadow;
   vec3 amb = uSkyCol * (0.42 + 0.36 * N.y) + uBounce * 0.12;
-  vec3 c = vec3(0.86, 0.885, 0.925) * (sun + amb * ao);
+  vec3 c = vec3(0.86, 0.885, 0.925) * (sun + amb * ao + (uNight > 0.05 ? lamps(wp, N) : vec3(0.0)));
   vec3 H = normalize(uSunDir + V);
   float nh = max(dot(N, H), 0.0);
   float fr = pow(1.0 - max(dot(N, V), 0.0), 4.0);

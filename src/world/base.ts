@@ -1,7 +1,8 @@
 /** Base de rescate (exterior e interior transitable), garaje, helipuerto y puesto médico del valle. */
 import * as THREE from 'three';
 import { Builder, M, structMaterial, type Aabb, type P3 } from './build';
-import { AID, BASE } from './layout';
+import { AID, BASE, LIFT_BOT, LIFT_TOP } from './layout';
+import { bakeFloors } from './floorao';
 import { buildLift } from './lift';
 import { SIGN } from './signs';
 import { furnish } from './furnish';
@@ -96,7 +97,19 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   // tabiques
   wall(b, g, 'z', -55.12, 0.12, R.z0, R.z1, fl, H, [{ a: 35.6, b: 37.2, y0: fl, y1: 2.3, door: true }, { a: 42.8, b: 44.4, y0: fl, y1: 2.3, door: true }], inn, 2);
   wall(b, g, 'x', 39.94, 0.12, R.x0, -55.12, fl, H, [], inn, 2);
-  b.quad([R.x0, fl, R.z1], [R.x1 + T, fl, R.z1], [R.x1 + T, fl, R.z0], [R.x0, fl, R.z0], M.floor, C.floor);
+  const floor = (x0: number, z0: number, x1: number, z1: number, m: number, c: number) => b.quad([x0, fl, z1], [x1, fl, z1], [x1, fl, z0], [x0, fl, z0], m, c);
+  floor(-55.12, R.z0, R.x1 + T, R.z1, M.floor, 0x6e6a64); floor(R.x0, R.z0, -55.12, 40, M.floor, 0x93a19a); floor(R.x0, 40, -55.12, R.z1, M.planks, 0x86623f); b.box(-55.15, fl, 35.6, -54.97, fl + 0.012, 37.2, M.metal, 0x8d9299); b.box(-55.15, fl, 42.8, -54.97, fl + 0.012, 44.4, M.metal, 0x8d9299);
+  // rodapié en todas las estancias, interrumpido en las puertas
+  const skirt = (x0: number, z0: number, x1: number, z1: number) => b.box(x0, fl, z0, x1, fl + 0.11, z1, M.paint, 0x3a3029);
+  for (const [z0, z1] of [[R.z0, 35.6], [37.2, 39.94], [40.06, 42.8], [44.4, R.z1]]) { skirt(-55.145, z0, -55.12, z1); skirt(-55.0, z0, -54.975, z1); }
+  for (const [x0, x1] of [[R.x0, -55.12], [-55, R.x1]]) { skirt(x0, R.z0, x1, R.z0 + 0.025); skirt(x0, R.z1 - 0.025, x1, R.z1); } skirt(R.x0, 39.915, -55.12, 39.94); skirt(R.x0, 40.06, -55.12, 40.085);
+  skirt(R.x0, R.z0, R.x0 + 0.025, R.z1); for (const [z0, z1] of [[R.z0, DOOR.z - DOOR.w / 2 - 0.08], [DOOR.z + DOOR.w / 2 + 0.08, R.z1]]) skirt(R.x1 - 0.025, z0, R.x1, z1);
+  // instalaciones: conducto de ventilación con rejillas, bandeja de cables, tubo eléctrico, detectores y tubería de calefacción
+  const dz = R.z1 - 0.62; b.tube([-54.9, H - 0.42, dz], [R.x1 - 0.1, H - 0.42, dz], 0.19, M.metal, 0x9aa0a5, 20); for (let x = -54; x < R.x1; x += 1.5) b.tube([x, H - 0.42, dz], [x + 0.05, H - 0.42, dz], 0.205, M.metal, 0x858b90, 20); for (const x of [-52.6, -48.8]) { b.box(x - 0.24, H - 0.63, dz - 0.10, x + 0.24, H - 0.58, dz + 0.10, M.metal, 0x6c7278); for (let i = -4; i <= 4; i++) b.box(x + i * 0.05 - 0.008, H - 0.637, dz - 0.085, x + i * 0.05 + 0.008, H - 0.628, dz + 0.085, M.paint, C.black); }
+  b.box(-54.99, 2.98, R.z0, -54.86, 3.0, R.z1 - 0.9, M.metal, 0x8d9299); b.box(-54.875, 2.98, R.z0, -54.86, 3.05, R.z1 - 0.9, M.metal, 0x8d9299); for (const [o, c] of [[0, 0x15171a], [0.03, 0x2c4a6c], [0.055, 0x15171a]]) b.tube([-54.96 + o, 3.018, R.z0 + 0.1], [-54.96 + o, 3.018, R.z1 - 1], 0.012, M.rubber, c, 6);
+  for (const z of [38.75, 40.1, 41.25]) b.pipe([[-54.985, 3.0, z], [-54.985, 0.95, z], [-54.985, 0.75, z + 0.04]], 0.011, M.metal, 0x8d9299, 6);
+  for (const [x, z] of [[-50.4, 37.7], [-59.8, 37.2], [-59.8, 43.2]]) { b.tube([x, H - 0.05, z], [x, H, z], 0.065, M.paint, 0xe2dfd7, 18, 0.075); b.tube([x + 0.03, H - 0.055, z], [x + 0.03, H - 0.05, z], 0.006, M.light, 0xff3a20, 6); }
+  for (const h of [0.20, 0.28]) b.tube([R.x1 - 0.05, h, 34.1], [R.x1 - 0.05, h, 38.6], 0.013, M.metal, 0xb08a60, 8);
   b.quad([R.x0, H, R.z0], [R.x1, H, R.z0], [R.x1, H, R.z1], [R.x0, H, R.z1], M.planks, 0xb99468);
   for (let x = R.x0 + 1.5; x < R.x1; x += 3) b.box(x - 0.09, H - 0.2, R.z0, x + 0.09, H, R.z1, M.planks, C.dark, false, 't');
   for (let x = R.x0 + 2.2; x < R.x1; x += 4.4) for (let z = R.z0 + 1.8; z < R.z1; z += 3.6) { b.box(x - 0.6, H - 0.27, z - 0.09, x + 0.6, H - 0.22, z + 0.09, M.light, 0xffe2b8); }
@@ -191,7 +204,8 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   b.tube([h.x + 10.6, 0, h.z - 6.5], [h.x + 10.6, 5.2, h.z - 6.5], 0.05, M.metal, C.steel, 8); for (let k = 0; k < 5; k++) b.tube([h.x + 10.6 + k * 0.32, 5.1 - k * 0.05, h.z - 6.5], [h.x + 10.92 + k * 0.32, 5.05 - k * 0.05, h.z - 6.5], 0.20 - k * 0.022, M.fabric, k % 2 ? 0xe8e4da : 0xc24a17, 10, 0.18 - k * 0.022, false);
 
   // ---------------------------------------------------------------- explanada
-  const lamp = (x: number, z: number) => { b.tube([x, 0, z], [x, 4.3, z], 0.06, M.metal, 0x2a2d31, 8, 0.045); b.tube([x, 4.25, z], [x + 0.7, 4.45, z], 0.035, M.metal, 0x2a2d31, 6); b.rbox(x + 0.45, 4.40, z - 0.13, x + 1.0, 4.50, z + 0.13, 0.03, M.paint, 0x2a2d31); b.box(x + 0.52, 4.385, z - 0.09, x + 0.94, 4.40, z + 0.09, M.light, 0xffdca6); b.drift(x + 0.44, z - 0.14, x + 1.01, z + 0.14, () => 4.49, 0.08, 2, 2); b.solid.push({ x0: x - 0.1, x1: x + 0.1, z0: z - 0.1, z1: z + 0.1, y0: 0, y1: 4.3 }); };
+  const posts: { x: number; y: number; z: number; p: number; day: number }[] = [];
+  const lamp = (x: number, z: number) => { posts.push({ x: x + 0.7, y: BASE.y + 4.3, z, p: 7, day: 0 }); b.tube([x, 0, z], [x, 4.3, z], 0.06, M.metal, 0x2a2d31, 8, 0.045); b.tube([x, 4.25, z], [x + 0.7, 4.45, z], 0.035, M.metal, 0x2a2d31, 6); b.rbox(x + 0.45, 4.40, z - 0.13, x + 1.0, 4.50, z + 0.13, 0.03, M.paint, 0x2a2d31); b.box(x + 0.52, 4.385, z - 0.09, x + 0.94, 4.40, z + 0.09, M.light, 0xffdca6); b.drift(x + 0.44, z - 0.14, x + 1.01, z + 0.14, () => 4.49, 0.08, 2, 2); b.solid.push({ x0: x - 0.1, x1: x + 0.1, z0: z - 0.1, z1: z + 0.1, y0: 0, y1: 4.3 }); };
   lamp(-36.5, 32.4); lamp(-36.5, 47.6); lamp(-53, 31.2);
   const flag = (x: number, z: number, a: number, c: number) => { b.tube([x, 0, z], [x, 7.6, z], 0.05, M.metal, 0xb9bcc0, 8, 0.03); b.tube([x, 7.6, z], [x, 7.68, z], 0.06, M.metal, 0xc9a24a, 8); for (let k = 0; k < 8; k++) { const f = (i: number) => Math.sin(i * 1.05) * 0.10 * (i / 8), X = (i: number) => x + 0.05 + i * 0.23, col = k === 3 || k === 4 ? C.white : k < 4 ? a : c; const p: [P3, P3, P3, P3] = [[X(k), 6.25 - k * 0.018, z + f(k)], [X(k + 1), 6.25 - (k + 1) * 0.018, z + f(k + 1)], [X(k + 1), 7.45 - (k + 1) * 0.018, z + f(k + 1)], [X(k), 7.45 - k * 0.018, z + f(k)]]; b.quad(...p, M.fabric, col); b.quad(p[1], p[0], p[3], p[2], M.fabric, col); } };
   flag(-39, 34.6, C.red, C.red); flag(-39, 45.4, C.red, C.red);
@@ -229,10 +243,14 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   const aid = add(v, mat, A.y); add(vg, glass, A.y, 60);
   const lift = buildLift(f, mat, glass, group);
 
+  bakeFloors([{ x0: R.x0, z0: R.z0, w: 18.4, d: 24, y: fl }, ...[LIFT_TOP, LIFT_BOT].map((q) => ({ x0: q.x - 8, z0: q.z - 9.4, w: 16, d: 18.8, y: q.y + 0.13 }))], [house.geometry, lift.casters[0].geometry, lift.casters[1].geometry]);
+
   const lifted = (s: Aabb[], y: number) => s.map((q) => ({ ...q, y0: q.y0 + y - (q.y0 === 0 ? 1 : 0), y1: q.y1 + y }));
   const solids = [...lifted(b.solid, BASE.y), ...lifted(v.solid, A.y), ...lift.solids];
   return {
     group, mat, solids, house, aid, lift,
+    /** farolas, apliques de la entrada, garaje, helipuerto y marquesina del puesto médico */
+    lamps: [...posts, { x: DOOR.x + 1.6, y: BASE.y + 3.6, z: 40, p: 8, day: 0 }, { x: GAR.x1 + 1.2, y: BASE.y + 3.0, z: (GAR.z0 + GAR.z1) / 2, p: 6, day: 0 }, { x: PAD_H.x, y: BASE.y + 3.4, z: PAD_H.z, p: 6, day: 0 }, { x: X0 - 2, y: A.y + 2.6, z: A.z, p: 7, day: 0 }],
     /** solo lo que da sombra */
     casters: [house, aid, ...lift.casters],
     update(dt: number, px: number, pz: number) {

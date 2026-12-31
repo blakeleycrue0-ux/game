@@ -53,9 +53,9 @@ const VERT = PARTS + /* glsl */ `
 const ENV = /* glsl */ `
   varying vec3 vW, vN, vL; varying vec2 vU; varying float vT, vR;
   vec3 envi(vec3 R, float r){
-    vec3 sky = mix(vec3(0.66, 0.78, 0.95), uSkyCol * vec3(0.52, 0.60, 0.74), smoothstep(0.0, 0.75, R.y));
+    vec3 sky = mix(vec3(0.66, 0.78, 0.95) * uDayK, uSkyCol * vec3(0.52, 0.60, 0.74), smoothstep(0.0, 0.75, R.y));
     float hz = 0.05 + (texture2D(uNoise, vec2(atan(R.x, R.z) * 0.33, 0.7)).r - 0.5) * 0.3, w = 0.03 + r * 0.75;
-    vec3 gr = mix(uBounce * 1.35, vec3(0.44, 0.50, 0.62), 0.5);
+    vec3 gr = mix(uBounce * 1.35, vec3(0.44, 0.50, 0.62) * uDayK, 0.5);
     return mix(gr, sky, smoothstep(hz - w, hz + w, R.y));
   }`;
 
@@ -129,7 +129,7 @@ export async function loadSmurd(d: Detail): Promise<Craft> {
         // el sol: difuso más lóbulo GGX
         float q = nh * nh * (a2 - 1.0) + 1.0, D = a2 / (3.1416 * q * q), k = (ro + 1.0) * (ro + 1.0) * 0.125, vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)), hv = pow(1.0 - max(dot(H, V), 0.0), 5.0);
         vec3 c = uSunCol * nl * sh * (dif + (F0 + (1.0 - F0) * hv) * min(D * vis, 12.0));
-        vec3 amb = mix(uBounce * 0.98, uSkyCol * 0.80, N.y * 0.5 + 0.5);
+        vec3 amb = mix(uBounce * 0.98, uSkyCol * 0.80, N.y * 0.5 + 0.5) + lamps(vW, N);
         vec3 Fe = F0 + (max(vec3(1.0 - ro), F0) - F0) * pow(1.0 - nv, 5.0);
         c += (dif * amb + envi(R, ro) * Fe * (1.0 - 0.35 * ro)) * ao;
         #ifdef COAT

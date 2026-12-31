@@ -1,6 +1,8 @@
+import { Day } from './world/day';
+import { HALL_LAMPS } from './world/lift';
 import * as THREE from 'three';
 import './ui/style.css';
-import { G } from './shaders';
+import { G, SUN_DIR } from './shaders';
 import { AREA, pisteAt } from './world/layout';
 import { HeightField, Terrain } from './world/terrain';
 import { makeNoiseTexture, makeSnowDetail } from './world/textures';
@@ -79,7 +81,7 @@ async function boot() {
   // helicóptero: si el modelo no se puede leer, el juego sigue con el anterior
   let craft: Craft; try { if (params.get('heli') === 'antiguo') throw null; craft = await loadSmurd(tier.heli); } catch (e) { if (e) console.error('Helicóptero:', e); craft = oldCraft(base.mat); }
   scene.add(base.group);
-  const world = new World(field, base.solids, logs);
+  const world = new World(field, base.solids, logs), day = new Day([...HALL_LAMPS, ...base.lamps]);
   world.cabins = base.lift.caps;
   const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
   const spray = new Spray(tier.spray, world);
@@ -112,7 +114,7 @@ async function boot() {
     recover: () => { if (playing()) game.recover(); },
     center: () => { if (playing()) game.center(); },
   });
-  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, people: tier.people });
+  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, people: tier.people, day });
   document.body.classList.toggle('has-touch', touch);
   $('bRadio').onclick = () => { if (playing()) game.radio(); };
   $('bMap').onclick = () => { if (playing()) game.map(); };
@@ -202,6 +204,7 @@ async function boot() {
   };
   const advance = (dt: number) => { input.poll(); game.advance(dt, state === 'done' ? { steer: 0, brake: 1, tuck: 0, jump: false } : auto ? pilot() : null); };
 
+  let sunStep = 0, sunSkip = 0; const sunBaked = SUN_DIR.clone();
   let heliHome = true, post: Post | null = null;
   const heliCaster = craft.caster; heliCaster.position.copy(game.heli.pos); heliCaster.rotation.set(0, -game.heli.heading, 0); shadows.addStatic(heliCaster);
   const focus = new THREE.Vector3();
@@ -228,7 +231,9 @@ async function boot() {
     under.update(cam.position, p, game.speed, dt);
     base.update(dt, p.x, p.z);
     const home = game.heli.atBase; heliCaster.visible = home;
-    shadows.updateTrees(ahead, home !== heliHome); heliHome = home;
+    const moved = day.step !== sunStep; if (moved) { sunStep = day.step; if (++sunSkip >= 9 || sunBaked.distanceTo(SUN_DIR) > 0.12) { sunSkip = 0; sunBaked.copy(SUN_DIR); forest.relight(); } }
+    day.light(cam.position, { x: p.x, y: p.y + 1.7, z: p.z, yaw: game.heading, on: state === 'run' && game.mode !== 'fly' && !game.indoors });
+    shadows.updateTrees(ahead, home !== heliHome || moved); heliHome = home;
     shadows.updateNear(game.casters(), focus);
     game.heli.fx.render(renderer);
     if (tier.post && !params.has('nopost')) (post ??= new Post(renderer)).render(scene, cam); else renderer.render(scene, cam);
@@ -287,7 +292,7 @@ async function boot() {
   // ganchos de prueba (scripts/)
   if (params.has('dev')) Object.assign(window, {
     game: {
-      THREE, renderer, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads,
+      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads,
       get state() { return state; },
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },

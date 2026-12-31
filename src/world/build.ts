@@ -146,13 +146,16 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragment: SHADOWS + SNOW + /* glsl */ `
-      varying vec3 vW, vN, vL, vLN, vC; varying vec2 vU; flat varying int vM; uniform sampler2D uSign;
+      varying vec3 vW, vN, vL, vLN, vC; varying vec2 vU; flat varying int vM; uniform sampler2D uSign, uAo; uniform vec4 uAoR[3]; uniform int uAoN;
+      float floorAo(vec3 p){ for (int i = 0; i < 3; i++) { if (i >= uAoN) break; vec2 q = (p.xz - uAoR[i].xy) * uAoR[i].zw; if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) return texture2D(uAo, vec2(q.x, (clamp(q.y, 0.003, 0.997) + float(i)) / float(uAoN))).r; } return 1.0; }
+      // reflejo borroso de las luminarias del techo en suelos y superficies pulidas
+      float bars(vec3 p, vec3 R, float rough){ if (R.y < 0.08) return 0.0; float t = (uInMax.y - 0.30 - p.y) / R.y; vec2 q = p.xz + R.xz * t - uInMin.xz - vec2(2.22, 1.82); q -= vec2(4.4, 3.6) * floor(q / vec2(4.4, 3.6) + 0.5); float w = 0.05 + rough * t; vec2 a = smoothstep(vec2(0.6, 0.09) + w, vec2(0.6, 0.09) - w * 0.6, abs(q)); return a.x * a.y * min(1.0, 0.16 / w + 0.12); }
       float groove(float d, float w){ float a = fwidth(d); return (1.0 - smoothstep(w, w + a + 0.002, abs(d))) * clamp(w / max(a, 1e-4), 0.0, 1.0); }
       vec3 envi(vec3 R, float ins, vec3 p){
         vec3 sky = mix(vec3(0.64, 0.76, 0.94), vec3(0.14, 0.29, 0.66), smoothstep(0.0, 0.7, R.y));
         float rg = 0.10 + (texture2D(uNoise, vec2(atan(R.x, R.z) * 0.33, 0.7)).r - 0.5) * 0.4;
         vec3 e = mix(vec3(0.56, 0.61, 0.72) * mix(1.0, 0.45, smoothstep(-0.02, rg, R.y)), sky, smoothstep(rg - 0.03, rg + 0.03, R.y));
-        return mix(e, vec3(0.42, 0.37, 0.31) * (0.5 + 0.5 * R.y) + 0.10, ins);
+        return mix(e * uDayK, (vec3(0.42, 0.37, 0.31) * (0.5 + 0.5 * R.y) + 0.10) * uLampK, ins);
       }
       void main(){
         vec3 N = normalize(vN), V = normalize(cameraPosition - vW), L = vL, ln = abs(normalize(vLN));
@@ -185,9 +188,10 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
         else if (vM == 8) { vec4 t = texture2D(uSign, vU); alb = pow(t.rgb, vec3(2.2)); gl = 0.12; }
         else if (vM == 9) {
           vec2 t = fract(q / 0.60) - 0.5; float j = max(groove(abs(t.x) - 0.5, 0.008), groove(abs(t.y) - 0.5, 0.008));
-          alb *= (0.90 + 0.16 * n1) * (1.0 - 0.35 * j); gl = 0.22; spec = 0.04;
+          float id9 = texture2D(uNoise, floor(q / 0.60) * 0.137 + 0.31).r; vec3 mt = texture2D(uNoise, q * 1.9 + id9 * 3.0).rgb;
+          alb *= (0.74 + 0.42 * id9) * (0.86 + 0.28 * mt.g) * (1.0 - 0.45 * j); alb *= 1.0 - 0.22 * smoothstep(0.55, 0.72, n1); gl = (0.34 - 0.20 * smoothstep(0.35, 0.65, mt.r)) * (1.0 - j); spec = 0.03; N = normalize(N + vec3(id9 - 0.5, 0.0, mt.b - 0.5) * 0.018);
           // nieve derretida cerca de la puerta
-          alb *= 1.0 - 0.28 * smoothstep(0.52, 0.60, n1 * 0.7 + 0.35 * smoothstep(3.5, 0.0, uInMax.x - vW.x)) * ins;
+          alb *= 1.0 - 0.28 * smoothstep(0.52, 0.60, n1 * 0.7 + 0.35 * smoothstep(3.5, 0.0, uInMax.x - vW.x)) * ins; gl = mix(gl, 0.75, 0.8 * smoothstep(0.55, 0.61, n1 * 0.7 + 0.35 * smoothstep(3.2, 0.0, uInMax.x - vW.x)) * ins);
         } else if (vM == 10) { gl = 0.8; spec = 0.10; alb *= 0.97 + 0.05 * n1; }
         else if (vM == 11) {
           vec2 s = q / vec2(0.52, 0.27); s.x += 0.5 * mod(floor(s.y), 2.0) + 0.22 * sin(floor(s.y) * 7.1); vec2 id = floor(s), f = abs(fract(s) - 0.5);
@@ -195,7 +199,7 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
           alb *= (0.55 + 0.95 * tone) * (0.75 + 0.5 * n2); alb = mix(alb, vec3(0.13), jt * 0.65 * mix(0.4, 1.0, det));
         } else if (vM == 12) { gl = 1.0; spec = 0.075; }
         else if (vM == 13) { alb *= 0.8 + 0.4 * n2; gl = 0.12; }
-        else if (vM == 14) { alb *= 0.96 + 0.06 * n1; }
+        else if (vM == 14) { alb *= 0.93 + 0.12 * n1; if (ln.y < 0.5) { vec2 r14 = texture2D(uNoise, q * 2.6).rg; alb *= 0.965 + 0.07 * r14.r; N = normalize(N + vec3(r14.x - 0.5, 0.0, r14.y - 0.5) * 0.10 * det); alb *= 1.0 - 0.10 * smoothstep(1.5, 1.0, L.y) * smoothstep(0.42, 0.6, n1); } }
         else if (vM == 15) { // librea por píxel, en coordenadas del fuselaje
           float y = L.y, z = L.z, ax = abs(L.x), px = fwidth(y) + fwidth(z) * 0.5;
           #define ED(d) smoothstep(-px, px, (d))
@@ -232,19 +236,21 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
           float dirt = smoothstep(0.60, 0.36, y) * smoothstep(0.38, 0.66, n1 * 0.6 + n2 * 0.5); alb = mix(alb, vec3(0.55, 0.57, 0.60), dirt * 0.7); gl *= 1.0 - 0.8 * dirt;
           alb *= 0.90 + 0.16 * n2;
         }
-        if (vM == 6) { gl_FragColor = vec4(grade(applyFog(vC * 5.5, vW)), 1.0); return; }
+        if (vM == 6) { gl_FragColor = vec4(grade(applyFog(vC * 5.5 * uLampK, vW)), 1.0); return; }
 
         float occ = 1.0;
         if (ins > 0.75) { // rincones de la estancia
           vec3 a = min(vW - uInMin, uInMax - vW); a = mix(a, vec3(9.0), step(0.6, abs(N)));
           occ = (0.55 + 0.45 * smoothstep(0.0, 0.8, a.x)) * (0.55 + 0.45 * smoothstep(0.0, 0.8, a.z)) * (0.62 + 0.38 * smoothstep(0.0, 0.6, a.y));
         }
+        if (vLN.y > 0.9 && (vM == 9 || vM == 2 || vM == 3 || vM == 13)) { float fa = floorAo(vW); occ *= fa; if (ins > 0.5 && vM == 2) gl = 0.16; }
         float nl = max(dot(N, uSunDir), 0.0);
-        vec3 amb = mix(mix(uBounce * 0.98, uSkyCol * 0.80, N.y * 0.5 + 0.5), lampLight(vW, N), ins) * occ;
+        vec3 amb = mix(mix(uBounce * 0.98, uSkyCol * 0.80, N.y * 0.5 + 0.5), lampLight(vW, N), ins) * occ + (uLampN > 0 || uHead.w > 0.0 ? lamps(vW, N) * (1.0 - ins) : vec3(0.0));
         vec3 c = alb * (uSunCol * nl * sh + amb);
         vec3 H = normalize(V + uSunDir), R = reflect(-V, N); float fr = pow(1.0 - max(dot(N, V), 0.0), 5.0);
         c += uSunCol * sh * nl * gl * pow(max(dot(N, H), 0.0), mix(12.0, 260.0, gl)) * mix(0.6, 5.0, gl);
         c += envi(R, ins, vW) * mix(vec3(1.0), alb * 2.0, vM == 4 ? 0.7 : 0.0) * (spec + gl * 0.75 * fr) * occ;
+        if (ins > 0.5 && gl > 0.1) c += vec3(2.6, 2.2, 1.7) * uLampK * bars(vW, R, mix(0.42, 0.05, gl) + 0.10 * n1) * (0.11 + 0.8 * fr) * (0.5 + gl) * occ;
         gl_FragColor = vec4(grade(applyFog(c, vW)), 1.0);
         #endif
       }`,
