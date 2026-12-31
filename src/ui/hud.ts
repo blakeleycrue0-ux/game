@@ -55,6 +55,7 @@ export class Hud {
   swap(label: string | null) { const b = $('bSwap'); b.hidden = !label; if (label) put(b, label); }
   marker(x: number, y: number, text: string | null, edge = 0) {
     const m = $('mark'); m.hidden = text === null; if (text === null) return;
+    const r = $('radio'); if (r.classList.contains('on')) { const b = r.getBoundingClientRect(); m.hidden = x > b.left - 40 && x < b.right + 30 && y > b.top - 12 && y < b.bottom + 34; } // la flecha no tapa la radio
     m.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; put($('markT'), text); m.dataset.edge = edge ? '1' : ''; $('markI').style.transform = `rotate(${edge.toFixed(2)}rad)`;
   }
   fade(v: boolean) { $('fade').classList.toggle('on', v); }

@@ -1,6 +1,6 @@
 # Mountain Rescue
 
-Simulador de rescate en montaña en 3D para navegador (iPhone, Mac, Chromebook). Eres patrullero en una estación de los Alpes: te equipas en la base, contestas a la radio y resuelves siete rescates a pie, esquiando, en moto de nieve y con helicóptero. También hay bajada libre.
+Simulador de rescate en montaña en 3D para navegador (iPhone, Mac, Chromebook). Eres patrullero en una estación de los Alpes: te equipas en la base, contestas a la radio y resuelves rescates a pie, esquiando, en moto de nieve, con helicóptero y con ambulancia. Al terminar uno sigues donde estés, y el siguiente aviso llega por radio. También hay bajada libre.
 
 Las situaciones médicas son una simulación simplificada, no una guía de primeros auxilios.
 
@@ -36,7 +36,10 @@ npm run dev
 | Poner o quitar esquís, bajar de la moto | □ | F | Botón redondo |
 | Moto: gas, freno | R2, L2 | ↑, ↓ | Gas, Freno |
 | Correr | Stick a fondo | Mayús | Palanca a fondo |
+| Esprintar | R2, a pie | Mayús | Palanca a fondo |
+| Agacharse | L2, a pie | X | — |
 | Radio, plano | L1, Create | R, M | Iconos de arriba |
+| Responder por radio | Cruceta y ✕ | 1 a 6 | Tocar la respuesta |
 | Pausa | Options | P | Icono |
 
 En los menús: cruceta para moverse, ✕ para aceptar y ○ para volver.

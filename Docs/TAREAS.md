@@ -201,6 +201,31 @@ Punto de restauración anterior: etiqueta `v0.5-helicoptero` y `jugar/anteriores
 | Fotogramas en iPhone y Mac | Pendiente | Necesita los aparatos (`?fps`) |
 | Grabaciones reales (helicóptero, viento, pisadas, telecabina) | Pendiente | BigSoundBank pide que las IA no descarguen sus audios, Freesound veta la búsqueda automática y Wikimedia Commons rechaza las peticiones (429). Hace falta que alguien baje los archivos a mano |
 
+## Operación realismo y rescate · 31 de diciembre de 2026
+
+Punto de restauración anterior: etiqueta `v0.7-antes-rescate` y `jugar/anteriores/mountain-rescue-v0.6.html`. Evidencias: [`Docs/Capturas`](Capturas/README.md).
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Nieve que levanta el rotor, balizas y focos | Probado | Falta que lo mire el usuario en su pantalla |
+| Radio con respuestas, estado del paciente, apoyo y transporte | Probado | Solo texto y sonidos. No hay voces |
+| Hueco para voces grabadas | Hecho | `Docs/RADIO.md`. Sin probar con una grabación real |
+| Misión de ambulancia, de la llamada a seguir jugando | Probado | El robot la completa entera |
+| Entrega en el puesto médico y al helicóptero con camilla | Probado | Sustituye al fundido anterior |
+| Avisos en cualquier punto, sin volver a la base | Probado | El rescate termina donde estés |
+| Ritmo del día configurable | Probado | En el menú de pausa |
+| Marcha atrás de la moto | Probado | No funcionaba. Corregida |
+| Ponerse y quitarse los esquís con gesto | Probado | Los esquís van a la espalda |
+| Esprintar, agacharse, huellas y derrape | Hecho | Animaciones por código, sin captura de movimiento |
+| Snowboarders y material de los visitantes | Probado | 3 de cada 8 llevan tabla |
+| Taquilla, esquieros, bancos y cabinas amuebladas | Hecho | |
+| Fachada según fotografías de Sierra Nevada | Pendiente | Las fotografías siguen sin llegar |
+| Bosque: alturas, árboles jóvenes, nieve y luz en las copas | Hecho | |
+| Interior de la base e iluminación general | Falta pulido | Sin cambios en esta entrega |
+| Grabaciones reales de sonido | Pendiente | Las páginas permitidas no admiten descarga automática |
+| Fotogramas en iPhone, Mac y Chromebook | Pendiente | Necesita los aparatos (`?fps`) |
+| DualSense real | Pendiente | Solo probado con un mando simulado |
+
 ## Errores detectados
 
 | Error | Estado |
@@ -218,6 +243,10 @@ Punto de restauración anterior: etiqueta `v0.5-helicoptero` y `jugar/anteriores
 | La entrega con la moto exigía acercarse demasiado | Corregido |
 | Los niveles de detalle del helicóptero salían vacíos y desaparecía en vuelo | Corregido |
 | En laderas de unos 37° algún choque con un árbol frenaba sin caída | Corregido |
+| La moto no daba marcha atrás y se quedaba contra los árboles | Corregido |
+| La carretera se hundía en los cruces | Corregido |
+| Añadir la carretera cambiaba de sitio y color el bosque entero | Corregido |
+| El detalle de las cabinas se dibujaba en toda la línea | Corregido |
 | Primer fotograma con un pico de 8 ms de lógica | Abierto, sin efecto visible |
 
 ## Siguiente paso recomendado

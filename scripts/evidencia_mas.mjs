@@ -1,5 +1,5 @@
 // Escenas de la ambulancia, la radio, la gente y el mundo abierto. Todas ocurren dentro de la partida compilada.
-export default ({ ev, shot, film, arg }) => {
+export default ({ ev, shot, film, arg, page }) => {
   const van = `const V=g.van, P=(f,r,h)=>{const s=Math.sin(V.heading),c=-Math.cos(V.heading);return [V.pos.x+s*f-c*r,h,V.pos.z+c*f+s*r]};`;
   // patrulla en el valle con el paciente en la camilla, esperando a la ambulancia
   const setup = (h = 11) => `E.shift(${h}); g.crowd=${arg('crowd', '0') === '1'}; g.kit=3; const m={...(await E.missions()).find(q=>q.id==='ambulancia')}; g.bag=true; g.begin(m); g.script=null; g.calm=88; g.goal('Baja con suavidad hasta la ambulancia'); g.d.hud.hush(); g.vanWant=true; g.patient.place(m.x,m.z,0,'lie'); g.sled.load(true); g.sled.place(12.6,-1286.6,1.9); g.walk.place(8.6,-1291.5,0.9); g.d.chase.snapWalk(g.walk); window.g=g;`;
@@ -13,7 +13,7 @@ export default ({ ev, shot, film, arg }) => {
       await ev(`E.until(()=>g.amb.state==='coge'&&g.amb.t>1.6,60)`); await shot('entrega_05_colocados'); await ev(`E.until(()=>g.amb.state==='pasa'&&g.amb.t>1.3,60)`); await shot('entrega_06_pasan_paciente'); await ev(`E.until(()=>g.amb.state==='vuelve',60); E.sim(2.2)`); await shot('entrega_07_llevan');
       await ev(`E.until(()=>g.amb.state==='vuelve'&&g.amb.s<1.6,60)`); await shot('entrega_08_suben'); await ev(`E.until(()=>g.amb.state==='cierra'&&g.amb.t>1.5,60)`); await shot('entrega_09_cierran'); await ev(`E.until(()=>g.van.state==='sale'&&g.van.s>16,60)`); await shot('entrega_10_se_va');
     },
-    v_entrega: async () => { await ev(setup() + `g.van.call(); E.cam([8.6,2.0,-1280.0],[16,0.95,-1288],52); E.until(()=>g.van.left<30,120); const u=g.amb.update.bind(g.amb); let asked=false; g.amb.update=(d)=>{u(d); if(g.amb.state==='espera'&&!asked){asked=true;${serve}}};`); await film(+arg('sec', 46), '({})', 'entrega_ambulancia'); },
+    v_entrega: async () => { await ev(setup() + `g.van.call(); E.cam([8.6,2.0,-1280.0],[16,0.95,-1288],52); E.until(()=>g.van.left<30,120); const u=g.amb.update.bind(g.amb); let asked=false; g.amb.update=(d)=>{u(d); if(g.amb.state==='espera'&&!asked){asked=true;${serve}}};`); await film(+arg('sec', 46), '({})'); },
     radio: async () => {
       await ev(`E.shift(10.5); g.crowd=false; g.kit=3; g.walk.place(-24,30,0.4); g.d.chase.snapWalk(g.walk); g.ringing=true; g.d.hud.ring(true); g.goal('Contesta a la radio'); E.sim(0.5)`); await shot('radio_1_llamada');
       await ev(`g.answered=true; g.callT=-1; g.choose=()=>MIS; `.replace('MIS', `(E.ms.find(q=>q.id==='ambulancia'))`) + `E.sim(1)`); await shot('radio_2_aviso_con_respuestas'); await ev(`g.d.hud.pick(0); E.sim(0.8)`); await shot('radio_3_respondes'); await ev(`g.d.hud.hush(); g.calm=88; g.radio(); E.sim(0.6)`); await shot('radio_4_opciones');
@@ -28,7 +28,7 @@ export default ({ ev, shot, film, arg }) => {
     gente: async () => {
       await ev(`E.shift(11); const q=game.base.lift; g.walk.place(-38,-1262,0.6); E.sim(40)`);
       await ev(`const L=g.skiers.list; const s=L.filter(q=>q.state==='cola'||q.state==='andar'); window.S=s[0]; if(S){E.cam([S.pos.x-4.5,1.9,S.pos.z-3.4],[S.pos.x,1.0,S.pos.z],52)}`); await shot('cola_con_material');
-      await ev(`E.free(); g.walk.place(44,28,0.6); const L=g.skiers.list; E.until(()=>L.some(q=>q.state==='prepara'&&q.t<3.4&&q.t>2),90); const s=L.find(q=>q.state==='prepara'); E.cam([s.pos.x-3,1.6,s.pos.z-3],[s.pos.x,0.6,s.pos.z],48)`); await shot('preparan_material');
+      await ev(`E.free(); g.walk.place(44,28,0.6); const L=g.skiers.list; E.until(()=>L.some(q=>q.state==='prepara'&&q.t<3.4&&q.t>2),90); const s=L.find(q=>q.state==='prepara'); window.S=s; for (const k of ['walk','update']) game.chase[k]=()=>{const c=game.cam,p=S.pos; c.fov=44; c.near=0.12; c.updateProjectionMatrix(); const f=[Math.sin(S.heading),-Math.cos(S.heading)], x=p.x+f[0]*3+f[1]*1.6,z=p.z+f[1]*3-f[0]*1.6; c.position.set(x,E.gy(x,z)+1.5,z); c.lookAt(p.x,E.gy(p.x,p.z)+0.6,p.z); c.updateMatrixWorld();}; E.sim(0.1)`); await shot('preparan_material');
     },
     carga_heli: async () => {
       await ev(`E.shift(11); g.crowd=false; g.bag=true; g.kit=3; const m=E.ms.find(q=>q.id==='helicoptero'); g.begin(m); g.script=null; g.calm=88; g.d.hud.hush(); g.goal('Lleva la camilla junto al helicóptero'); const h=g.heli; E.heli(44,-975); E.until(()=>h.landed,80); const D=g.doorway(8.2), M=(r,f)=>{const s=Math.sin(h.heading),c=-Math.cos(h.heading);return [h.pos.x-c*r+s*f,h.pos.z+s*r+c*f]};
@@ -56,6 +56,26 @@ export default ({ ev, shot, film, arg }) => {
       const B = '-66,-1292', P = [['llegada', 11, 'E.cam([-46,2.0,-1276],[-64,2.2,-1290],58)'], ['taquilla', 11, 'E.cam([-51.6,1.7,-1294],[-56.5,1.5,-1297.6],58)'], ['esquiero', 11, 'E.cam([-54.6,1.7,-1286.4],[-58.2,0.9,-1292.4],58)'], ['anden', 14, 'E.cam([-60.2,1.75,-1286],[-67,1.7,-1295],64)'], ['cabina_dentro', 11, 'const L=game.base.lift; const q=L.cabs.findIndex(k=>k.at<0)'], ['noche', 18.6, 'E.cam([-46,2.0,-1276],[-64,2.2,-1290],58)'], ['alta', 10, 'E.cam([44,2.0,30],[62,2.2,43],58)']];
       const only = arg('solo', ''); for (const [n, h, f] of P) if (n !== 'cabina_dentro' && (!only || only.split(',').includes(n))) { await ev(`E.shift(${h}); g.bag=true; g.crowd=true; g.walk.place(${n === 'alta' ? '46,38' : '-52,-1281'},0.8); E.sim(30); ${f}; E.sim(0.2)`); await shot(n); }
     },
-    cabina: async () => { await ev(`E.shift(11); g.bag=true; const L=game.base.lift; g.walk.place(66,38,0); E.sim(4); let q=-1; const v=()=>{for(let i=0;i<L.cabs.length;i++){const c=L.cabs[i]; if(c&&c.x!==undefined) return i;} return 0}; window.__k=Object.keys(L).join(' ')+' | '+JSON.stringify(L.cabs[0])`); console.log(await p.evaluate(() => window.__k)); },
+    cabina_dentro: async () => { await ev(`E.shift(11); g.crowd=true; g.bag=true; g.walk.place(-61.4,-1296.2,0); g.d.chase.snapWalk(g.walk,0.4); E.until(()=>/Subir a la cab/.test(g.cur?.label??''),90); E.sim(0.1,{act:true}); E.sim(18); game.present(0.01); E.sim(0.1)`); await shot('en_marcha'); await ev(`game.chase.yaw+=1.0; E.sim(12); game.present(0.01); E.sim(0.1)`); await shot('en_la_linea'); },
+    salto: async () => {
+      const near = `const p=game.phys,q=p.pos; E.cam([q.x+5.2,1.5,q.z-3.2],()=>[game.phys.pos.x,game.phys.pos.y+0.9,game.phys.pos.z],46)`;
+      await ev(`E.shift(10.5); game.free(); game.phys.reset(34,-430); game.phys.vel.set(0,-3,-13); game.chase.snap(game.phys); game.hud.note('',0.01); E.sim(0.35,{tuck:1}); ${near}; E.sim(0.05,{tuck:1,jump:true})`); await shot('1_flexiona');
+      await ev(`E.sim(0.18,{jump:false}); ${near}; E.sim(0.03)`); await shot('2_en_el_aire'); await ev(`E.until(()=>game.phys.air===false||game.phys.grounded||game.phys.agl<0.02,0.4); ${near}; E.sim(0.03)`); await shot('3_aterriza'); await ev(`E.sim(0.35); ${near}; E.sim(0.03)`); await shot('4_recoge'); await ev(`E.sim(0.5); ${near}; E.sim(0.03)`); await shot('5_sigue');
+    },
+    caida: async () => {
+      const near = `const p=game.phys,q=p.pos; E.cam([q.x+4.6,1.7,q.z-3.2],()=>[game.phys.pos.x,game.phys.pos.y+0.6,game.phys.pos.z],46)`;
+      await ev(`E.shift(10.5); game.free(); game.phys.reset(34,-430); game.phys.vel.set(0,-3,-12); game.chase.snap(game.phys); game.hud.note('',0.01); E.sim(0.3); game.phys.crash()`); for (const [n, t] of [['1_cae', 0.25], ['2_rueda', 0.5], ['3_se_detiene', 1.6]]) { await ev(`E.sim(${t}); ${near}; E.sim(0.03)`); await shot(n); }
+      await ev(`g.recover(); E.sim(0.5); ${near}; E.sim(0.03)`); await shot('4_se_levanta'); await ev(`E.sim(1.4,{tuck:1}); ${near}; E.sim(0.03)`); await shot('5_vuelve_a_esquiar');
+    },
+    horas: async () => { for (const [n, h] of [['1_amanecer', 7.9], ['2_manana', 10.5], ['3_tarde', 15.5], ['4_anochecer', 17.6], ['5_noche', 21]]) { await ev(`E.shift(${h}); g.bag=true; g.crowd=true; g.walk.place(-26,30,-1.0); E.cam([-19.5,1.9,21],[-46,3,40],56); E.sim(20); g.d.hud.hush?.(); E.sim(0.2)`); await shot(n); } },
+    ritmo: async () => { await ev(`E.shift(10.5); E.sim(0.5)`); await page.evaluate(() => document.querySelector('#stop').click()); await page.waitForTimeout(300); await shot('menu'); },
+    lejos: async () => {
+      await ev(`E.shift(10.5); const L=g.skiers.list, s=L.find(q=>q.state==='esqui'); window.S=s; s.near=false; s.pos.set(s.line(-300),0,-300); s.mishap=0; s.heading=0; s.speed=8; g.walk.place(s.pos.x+12,-306,0.4); E.sim(1)`);
+      for (const [n, t] of [['1_cerca', 0.2], ['2_se_aleja', 2.2], ['3_lejos', 2.8]]) { await ev(`E.sim(${t}); const c=[g.walk.pos.x-5,2.0,g.walk.pos.z+6]; E.cam(c,()=>[S.pos.x,S.pos.y+0.9,S.pos.z],46); E.sim(0.05)`); await shot(n); }
+    },
+    continua: async () => {
+      await ev(`E.shift(11); g.crowd=true; g.bag=true; g.kit=3; const m=E.ms.find(q=>q.id==='ambulancia'); g.begin(m); g.script=null; g.calm=92; g.patient.place(24,-1284,0,'lie'); g.patient.on=false; g.walk.place(24,-1283,-1.2); g.d.chase.snapWalk(g.walk); g.d.hud.hush(); g.finish(m); E.sim(1.2)`); await shot('1_termina_en_el_valle');
+      await ev(`E.sim(12,{y:0.8}); g.callT=0.1; E.until(()=>g.ringing,20); E.sim(0.3)`); await shot('2_nuevo_aviso_alli_mismo'); await ev(`E.sim(0.1,{radio:true}); g.answered=true; E.until(()=>g.d.hud.asking,15); E.sim(0.4)`); await page.waitForTimeout(500); await shot('3_central_pregunta'); await ev(`g.d.hud.pick(0); E.sim(4)`); await shot('4_mision_aceptada');
+    },
   };
 };

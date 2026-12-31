@@ -137,7 +137,8 @@ async function boot() {
   // si se empezó con el mando, algunos navegadores callan el sonido hasta el primer clic o tecla
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (state === 'run') sound.start(); });
   const begin = () => { game.startShift(); enter(); };
-  const free = () => { game.startFree(); enter(); hud.note(input.device === 'pad' ? 'Aprieta R2 para arrancar' : touch ? 'Mantén Bola para arrancar' : 'Mantén ↑ para arrancar', 3); };
+  let starting = false; // el aviso de arranque se va en cuanto empieza a deslizar
+  const free = () => { starting = true; game.startFree(); enter(); hud.note(input.device === 'pad' ? 'Aprieta R2 para arrancar' : touch ? 'Mantén Bola para arrancar' : 'Mantén ↑ para arrancar', 3); };
   const flight = () => { game.startFlight(); enter(); };
   const pads = new PadScreen(input.pad, touch);
   const pause = () => {
@@ -229,6 +230,7 @@ async function boot() {
       const fv = tall ? 58 : 46; if (cam.fov !== fv) { cam.fov = fv; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
     }
+    if (starting && game.speed > 2.5) { starting = false; hud.note('', 0.01); }
     const p = game.pos;
     focus.set(p.x, p.y, p.z);
     G.uFocus.value.set(p.x, p.y + 0.9, p.z);
