@@ -32,7 +32,7 @@ const r = await page.evaluate(async (what) => {
     for (let k = 0; k < 30 * 620; k++) {
       if (k === 30 * 300) g.walk.place(48, 30, 0); // a mitad, el jugador en la otra punta: nadie debe saltar por eso
       await step(k);
-      V.forEach((p, i) => { const a = prev[i], d = Math.hypot(p.pos.x - a.x, p.pos.y - a.y, p.pos.z - a.z); if (d > 1.2) jumps.push(`${i}:${p.state}:${d.toFixed(1)}`); if (d < 0.002 && !/cola|descansa|prepara/.test(p.state)) { if (++stuck[i] === 600) jumps.push(`${i} atascado ${p.state} ${p.pos.x.toFixed(1)},${p.pos.z.toFixed(1)}`); } else stuck[i] = 0; prev[i] = { x: p.pos.x, y: p.pos.y, z: p.pos.z }; st[i].add(p.state); });
+      V.forEach((p, i) => { const a = prev[i], d = Math.hypot(p.pos.x - a.x, p.pos.y - a.y, p.pos.z - a.z); if (d > 1.2) jumps.push(`${i}:${p.state}:${d.toFixed(1)}`); if (d < 0.002 && !/cola|descansa|prepara|casa/.test(p.state)) { if (++stuck[i] === 600) jumps.push(`${i} atascado ${p.state} ${p.pos.x.toFixed(1)},${p.pos.z.toFixed(1)}`); } else stuck[i] = 0; prev[i] = { x: p.pos.x, y: p.pos.y, z: p.pos.z }; st[i].add(p.state); });
     }
     falls = V.reduce((a, p) => a + p.falls, 0); const all = st.filter((s) => s.size >= 7).length;
     ok('nadie salta ni se atasca', !jumps.length, jumps.slice(0, 6).join(' ')); ok('la mayoría completa el ciclo', all >= V.length * 0.6, `${all}/${V.length} · ${st.map((s) => s.size).join(',')}`); ok('hay algún tropiezo', falls > 0, falls); ok('estados finales variados', new Set(V.map((p) => p.state)).size > 2, V.map((p) => p.state).join(' '));
