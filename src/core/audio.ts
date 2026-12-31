@@ -119,6 +119,11 @@ export class Sound {
     g.gain.setValueAtTime(k, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.02); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random() * 2, 0.03);
   }
   /** Pisada en nieve o en suelo. */
+  /** Puerta corredera del helicóptero: roce del carril y golpe del cierre. Síntesis, como el resto de efectos. */
+  door(shut: boolean) {
+    const c = this.c; if (!c || !this.master) return; const t = c.currentTime, burst = (at: number, len: number, type: BiquadFilterType, f: number, q: number, v: number, f1 = f) => { const n = Math.ceil(c.sampleRate * len), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = c.createBufferSource(), w = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; w.type = type; w.Q.value = q; w.frequency.setValueAtTime(f, t + at); w.frequency.linearRampToValueAtTime(f1, t + at + len); g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(v, t + at + Math.min(0.02, len * 0.2)); g.gain.exponentialRampToValueAtTime(0.0008, t + at + len); s.connect(w).connect(g).connect(this.master!); s.start(t + at); };
+    if (!shut) { burst(0, 0.05, 'bandpass', 1500, 2, 0.16); burst(0.05, 0.95, 'bandpass', 420, 0.9, 0.09, 700); } else { burst(0, 0.16, 'lowpass', 260, 0.8, 0.5); burst(0.01, 0.06, 'bandpass', 1900, 2, 0.10); }
+  }
   step(run: boolean, inside: boolean) {
     const c = this.c; if (!c) return;
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;

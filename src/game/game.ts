@@ -7,7 +7,7 @@ import type { ChaseCamera } from '../player/camera';
 import type { Figure } from '../player/figure';
 import { Moto } from '../player/moto';
 import type { Controls, SkierPhysics } from '../player/physics';
-import type { Act, Rig } from '../player/rig';
+import type { Act, Rig, Walker } from '../player/rig';
 import type { Spray, Tracks } from '../player/snowfx';
 import { Walk } from '../player/walker';
 import { G } from '../shaders';
@@ -22,6 +22,7 @@ import { snowmobileGeometry } from '../world/vehicles';
 import type { Craft } from '../world/smurd';
 import { VAN, type Van } from '../world/van';
 import { Heli, HELI_TEXT } from './heli';
+import { Boarding } from './boarding';
 import { Ambulance } from './ambulance';
 import { Handover, type Bay } from './handover';
 import { caseAt, KIT, LEVEL, MISSIONS, roamZ, type Kit, type Mission } from './missions';
@@ -57,7 +58,7 @@ const CHAT: [string, string, string][] = [
 export class Game {
   /** segundos de juego por segundo real; se cambia en el menú */ pace = 24;
   mode: Mode = 'walk';
-  readonly walk: Walk; readonly moto: Moto; readonly sled: Sled; readonly heli: Heli; readonly skiers: Visitors;
+  readonly walk: Walk; readonly moto: Moto; readonly sled: Sled; readonly heli: Heli; readonly boarding: Boarding; readonly skiers: Visitors;
   readonly motoRoot = new THREE.Group();
   /** gente fija de la base y del valle */
   private crew: Person[] = []; private patient: Person; private friend: Person; private folk: Person[];
@@ -85,6 +86,7 @@ export class Game {
     const near = (x: number, z: number) => d.phys.near(x, z), { world: w, scene, base } = d;
     this.walk = new Walk(w, near); this.moto = new Moto(w, near); this.sled = new Sled(w, base.mat); this.heli = new Heli(w, d.craft, d.spray.size);
     { const g = skisGeometry(0xd9d7d1); this.kitSkis = new THREE.Mesh(g, base.mat); this.packed = new THREE.Mesh(g, base.mat); this.kitSkis.visible = this.packed.visible = false; scene.add(this.kitSkis); this.packed.scale.set(1.05, 1, 0.92); this.packed.position.set(0, 0.04, 0.245); this.packed.rotation.set(Math.PI / 2, 0, 0); d.model.bones.chest.add(this.packed); }
+    this.boarding = new Boarding(scene, w, this.heli, this.walk, d.model.bones.chest, this.packed, (k) => { if (k === 'paso') d.sound.step(false, true); else d.sound.door(k === 'cierre'); });
     const sm = snowmobileGeometry(); this.motoRoot.add(new THREE.Mesh(sm, base.mat));
     this.skiers = new Visitors(scene, w, d.phys, base.lift, d.people, base.mat);
     const P = (o = CREW) => new Person(scene, w, o);
@@ -122,7 +124,7 @@ export class Game {
   get indoors() { return this.inside || inHall(this.pos.x, this.pos.z) >= 0; }
   private set(m: Mode) {
     if (m !== 'ride') { this.trip = null; this.skiers.taken = -1; this.d.base.lift.rate = 1; this.hurry = false; }
-    this.prep = null; this.mode = m; this.d.hud.mode(m); this.d.rig.poles = m === 'ski'; this.held = 0; this.busy = null; this.armed = false;
+    if (m !== 'fly') this.boarding?.abort(); this.prep = null; this.mode = m; this.d.hud.mode(m); this.d.rig.poles = m === 'ski'; this.held = 0; this.busy = null; this.armed = false;
     if (m !== 'ski') { this.d.tracks.cut('sled'); this.d.rig.tow = null; this.d.phys.tow = 0; }
   }
   startShift() {
@@ -149,6 +151,7 @@ export class Game {
   /** Ponerse o quitarse los esquís lleva un momento: se agacha y los coloca en la nieve. */
   private prep: { t: number; on: boolean } | null = null; private kitSkis: THREE.Mesh; private packed: THREE.Mesh;
   swap() {
+    if (this.mode === 'fly' && !this.d.hud.open) this.boarding.toggle(this.d.chase.cam);
     if (this.prep || this.travel || this.d.hud.open || this.busy || this.mode === 'fly' || this.mode === 'ride') return;
     if (this.mode === 'walk') { if (this.inside) this.d.hud.note('Los esquís se ponen fuera'); else this.prep = { t: 0, on: true }; }
     else if (this.mode === 'ski') { if (this.d.phys.speed > 2.4) this.d.hud.note('Frena antes de quitártelos'); else if (this.d.phys.mode === 'ski') { this.skisOff(); this.prep = { t: 0, on: false }; } }
@@ -158,8 +161,9 @@ export class Game {
   private doorway(out = 1.75, e = 1) { const h = this.heli, s = Math.sin(h.heading), c = -Math.cos(h.heading); return { x: h.pos.x - c * out * e + s * 0.75, z: h.pos.z + s * out * e + c * 0.75 }; }
   /** Lado del helicóptero en el que está el jugador: 1 derecho, -1 izquierdo. */
   private hside() { const h = this.heli; return (this.pos.x - h.pos.x) * Math.cos(h.heading) + (this.pos.z - h.pos.z) * Math.sin(h.heading) >= 0 ? 1 : -1; }
-  private board() { this.set('fly'); this.heli.doors.fill(0); this.d.chase.snapHeli(this.heli); }
-  private alight() { const q = this.doorway(); this.walk.place(q.x, q.z, this.heli.heading + Math.PI / 2); this.d.chase.snapWalk(this.walk, this.heli.heading + 0.35); this.set('walk'); }
+  /** Embarque a pie: nadie desaparece; ver boarding.ts. */
+  private board() { const e = this.hside(), w = this.walk; if (this.mode !== 'walk') return; this.set('fly'); this.heli.doors.fill(0); this.boarding.begin(e, this.bag, this.d.chase.cam); w.vel.set(0, 0, 0); }
+  private alight() { this.boarding.leave(this.d.chase.cam); }
   /** Directo al helipuerto con el equipo puesto y el aviso de vuelo en marcha. */
   startFlight() {
     this.startShift(); this.bag = true; this.begin(MISSIONS.find((m) => m.evac === 'vuelo')!); this.kit = 3;
@@ -592,10 +596,10 @@ export class Game {
       let e = 0, ok = false; const label = first ? 'Sube al helicóptero' : 'Sube otra vez al helicóptero';
       while (!ok) {
         const k = this.hside(); if (k !== e) { e = k; h.doors[1] = h.doors[3] = 0; const near = this.doorway(1.75, e); this.goal(label, { ...near, label: 'Helicóptero' }); this.stepActs = [{ ...near, r: 1.9, label: 'Subir al helicóptero', prio: 8, run: () => { ok = true; this.board(); } }]; }
-        const q = this.doorway(1.75, e); if (this.dist(q.x, q.z) < 7) h.doors[e > 0 ? 1 : 3] = 1; yield;
+        const q = this.doorway(1.75, e); void q; yield;
       }
       this.stepActs = [];
-      let t = 0; while (t < 1.4) { t += this.dt; yield; }
+      this.goal('Subes a bordo', null); while (!this.boarding.ready) yield;
     };
     const ride = function* (this: Game, at: { x: number; z: number; label: string }, done: () => boolean): Script {
       let last = ''; while (!done()) { const s = HELI_TEXT[h.state]; if (s !== last) { last = s; this.goal(s, at); } yield; }
@@ -604,7 +608,7 @@ export class Game {
     yield* get.call(this, true);
     this.say('Piloto', 'Puertas cerradas. Arrancamos.'); h.send(lx, lz); st('EN CAMINO');
     yield* ride.call(this, { x: m.x, z: m.z, label: 'Accidentado' }, () => h.landed);
-    this.say('Piloto', 'Posados. Os espero con el rotor en marcha: salid agachados.'); h.doors[1] = 1;
+    this.say('Piloto', 'Posados. Os espero con el rotor en marcha: salid agachados.');
     this.goal('Baja del helicóptero', null);
     yield* this.act({ x: h.pos.x, z: h.pos.z, r: 9, modes: ['fly'], label: 'Bajar del helicóptero', prio: 8, run: () => this.alight() });
     this.goal('Llega hasta el accidentado', { x: m.x, z: m.z }); this.calm = 80;
@@ -624,7 +628,7 @@ export class Game {
     if (drop < 1) { this.say('Piloto', 'Volvemos a la base.'); h.back(); yield* ride.call(this, { x: h.pos.x, z: h.pos.z, label: 'Base' }, () => h.phase === 'despegue'); yield* ride.call(this, { ...HOME, label: 'Base' }, () => h.onGround); this.say('Equipo médico', 'Lo tenemos. Buen vuelo.'); this.goal('Baja del helicóptero', null); }
     else {
       const q = drop === 1 ? this.findFlat(pisteAt(-330)[0], -330) : { x: -48, z: -1236 }; this.say('Piloto', 'Hecho. Te dejo y sigo hacia el hospital.'); h.send(q.x, q.z);
-      yield* ride.call(this, { ...q, label: 'Destino' }, () => h.phase === 'despegue'); yield* ride.call(this, { ...q, label: 'Destino' }, () => h.landed); h.doors[1] = 1; this.goal('Baja del helicóptero', null);
+      yield* ride.call(this, { ...q, label: 'Destino' }, () => h.phase === 'despegue'); yield* ride.call(this, { ...q, label: 'Destino' }, () => h.landed); this.goal('Baja del helicóptero', null);
       yield* this.act({ x: h.pos.x, z: h.pos.z, r: 9, modes: ['fly'], label: 'Bajar del helicóptero', prio: 8, run: () => this.alight() });
       this.goal('Aléjate del helicóptero', null); while (this.dist(h.pos.x, h.pos.z) < 11) yield; h.doors[1] = 0; h.hospital();
     }
@@ -785,6 +789,7 @@ export class Game {
   private after(dt: number) {
     const { phys, hud, sound, tracks } = this.d;
     this.d.base.lift.update(dt); if (this.trip) this.rideStep(dt);
+    if (this.mode === 'fly' && this.boarding.step(dt)) { /* cámara a lo largo del costado: detrás del personaje está el fuselaje */ const y = this.heli.heading - 0.35 * this.boarding.e, c = this.d.chase, cam = c.cam; this.set('walk'); this.boarding.hop(cam, 1.6); c.snapWalk(this.walk, y); }
     this.skiers.on = this.storm < 0.3 && this.crowd; this.skiers.update(dt, this.pos, this.d.chase.cam, this.free || this.mode === 'ski' || this.mode === 'drive' ? [this.pos, ...this.lying()] : this.lying(), tracks);
     this.radioT = Math.max(0, this.radioT - dt);
     this.heli.advance(dt); this.crews(dt); if ((this.tidyT -= dt) < 0) { this.tidyT = 0.5; this.stage(); this.tidy(); }
@@ -891,7 +896,8 @@ export class Game {
       const m = this.moto; if (m.speed > 0.4) { const s = Math.sin(m.heading), c = -Math.cos(m.heading); tracks.trail('moto', m.pos.x - s * 0.5, m.pos.z - c * 0.5, s, c, 0.27, 0.8); for (const e of [-1, 1]) tracks.trail('skid' + e, m.pos.x + s * 0.9 - c * 0.53 * e, m.pos.z + c * 0.9 + s * 0.53 * e, s, c, 0.10, 0.5, 0.5);
         if (Math.random() < dt * m.speed * 4 * (0.4 + m.gas)) { const x = m.pos.x - s * 1.3, z = m.pos.z - c * 1.3; spray.puff(x + (Math.random() - 0.5) * 0.4, this.d.world.height(x, z) + 0.1, z, -s * 2 + m.vel.x * 0.4, 1 + Math.random() * 1.8 * (1.4 - m.groom), -c * 2 + m.vel.z * 0.4, 0.14 + Math.random() * 0.2, 0.7, 0.4); } }
     } else if (this.mode === 'walk' || this.mode === 'ride') rig.walk(dt, this.walk);
-    model.root.visible = this.mode !== 'fly' && this.trip?.phase !== 'viaje';
+    this.heli.settle(dt); if (this.mode === 'fly') this.aboard(dt);
+    model.root.visible = this.trip?.phase !== 'viaje';
     spray.update(dt, this.mode === 'ski' ? phys : this.still, rig);
     const me = this.pos;
     if (camera) {
@@ -899,20 +905,36 @@ export class Game {
       if (this.mode === 'walk') chase.walk(dt, this.walk, this.inside, this.busy === 'work' || this.busy === 'kneel' ? 1 : this.walk.low * 0.55);
       else if (this.mode === 'ride' && this.trip!.phase === 'viaje') { const c = this.d.base.lift.cabs[this.trip!.cab], q = this.walk.pos; chase.cabin(dt, q.x, q.y + 1.38, q.z, c.yaw); }
       else if (this.mode === 'ride') chase.walk(dt, this.walk, true, 0);
-      else if (this.mode === 'fly') chase.heli(dt, this.heli);
+      else if (this.mode === 'fly') this.lens(dt);
       else { chase.extra = damp(chase.extra, this.mode === 'drive' ? 1.5 : this.sled.by === 'ski' ? 1.5 : 0, 2, dt); chase.update(dt, this.mode === 'ski' ? phys : this.moto); }
     }
+    if (camera) this.boarding.blend(cam, dt); model.bones.head.scale.setScalar(this.boarding.firstPerson ? 0.001 : 1); this.boarding.people(dt, cam);
     for (const p of this.crew) p.update(dt, cam, me); for (const p of this.folk) p.update(dt, cam, me);
     for (const t of this.teams) for (const p of t.who) p.update(dt, cam, me); this.d.base.guests = this.guests;
     this.van.update(dt, cam, spray);
     this.skiers.draw(dt, cam, tracks);
     this.heli.update(dt, spray, cam); this.glow(cam);
-    this.motoRoot.visible = true; { const k = this.kitSkis, w = this.walk, on = !!this.prep && this.mode === 'walk'; k.visible = on; this.packed.visible = this.mode === 'walk' && this.bag && !on && !this.indoors; if (on) { const s = Math.sin(w.heading), c = -Math.cos(w.heading), x = w.pos.x + s * 0.42, z = w.pos.z + c * 0.42, W = this.d.world; k.position.set(x, W.height(x, z) + 0.02, z); k.rotation.set(Math.atan((W.height(x + s * 0.7, z + c * 0.7) - W.height(x - s * 0.7, z - c * 0.7)) / 1.4), -w.heading, 0, 'YXZ'); } }
+    this.motoRoot.visible = true; { const k = this.kitSkis, w = this.walk, on = !!this.prep && this.mode === 'walk'; k.visible = on; this.packed.visible = (this.mode === 'walk' || this.mode === 'fly') && this.bag && !on && !this.indoors; if (on) { const s = Math.sin(w.heading), c = -Math.cos(w.heading), x = w.pos.x + s * 0.42, z = w.pos.z + c * 0.42, W = this.d.world; k.position.set(x, W.height(x, z) + 0.02, z); k.rotation.set(Math.atan((W.height(x + s * 0.7, z + c * 0.7) - W.height(x - s * 0.7, z - c * 0.7)) / 1.4), -w.heading, 0, 'YXZ'); } }
     sound.update({ mode: this.mode === 'fly' || this.mode === 'ride' ? 'walk' : this.mode, speed: this.mode === 'fly' ? this.speed * 0.4 : this.speed, groom: this.mode === 'ski' ? phys.groom : 1, steer: phys.steer, skid: phys.skid, landed: phys.landed, crashed: phys.crashed, inside: this.inside, gas: this.moto.gas, engine: this.mode === 'drive' ? 1 : 0,
       heli: this.heliHeard(cam.position, dt), storm: this.storm, van: { dist: this.van.pos.distanceTo(cam.position), speed: this.van.speed, on: this.van.here }, sled: this.heardSled(cam.position), siren: this.heardSiren(cam), motion: phys.mode === 'ski' });
     phys.landed = phys.crashed = 0;
     this.interface(cam);
   }
+  private aw: Walker = { pos: new THREE.Vector3(), heading: 0, speed: 0, act: 'climb' };
+  /** El cuerpo del jugador mientras sube, viaja y baja. */
+  private aboard(dt: number) {
+    const m = this.boarding.pose(), { rig, chase } = this.d; if (!m) { rig.walk(dt, this.walk); return; }
+    const w = this.aw, o = this.boarding.firstPerson ? clamp(wrapAngle(chase.heading - this.heli.heading), -1.1, 1.1) * 0.35 : 0; w.pos = m.pos; w.heading = m.heading; w.tilt = m.tilt; w.body = m.body; w.look = m.look + o; rig.walk(dt, w);
+  }
+  /** Cámara de vuelo: el costado mientras se sube o se baja, los ojos una vez sentado, o la vista exterior si se elige. */
+  private lens(dt: number) {
+    const { chase } = this.d, b = this.boarding, h = this.heli; if (!b.inside) { b.watch(chase.cam, dt); this.seated = false; return; }
+    if (!this.seated) { this.seated = true; b.hop(chase.cam, 1.5); chase.snapCabin(h.heading); chase.snapHeli(h); chase.face(h.heading); }
+    if (b.outside) { chase.heli(dt, h); this.out = true; return; }
+    if (this.out) { this.out = false; chase.face(h.heading); }
+    const q = b.eye(this.v); chase.cabin(dt, q.x, q.y, q.z, h.heading, h.root.quaternion);
+  }
+  private seated = false; private out = false;
   private still = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, speed: 0, mode: 'air', landed: 0, crashed: 0, brush: 0 } as any;
   private hd = 0; private heliHeard(eye: THREE.Vector3, dt: number) {
     const h = this.heli, d = h.pos.distanceTo(eye), v = clamp((d - this.hd) / Math.max(dt, 1e-3), -60, 60); this.hd = d;
@@ -935,9 +957,9 @@ export class Game {
   private interface(cam: THREE.PerspectiveCamera) {
     const { hud } = this.d, t = this.target;
     hud.clock(this.free ? mmss(this.free.t) : this.mission ? mmss(this.time) : this.d.day.clock);
-    if (this.mode !== 'walk') hud.speed(this.speed);
+    if (this.mode !== 'walk') hud.speed(this.speed); if (this.mode === 'fly') hud.mode(this.heli.onGround ? 'walk' : 'fly');
     hud.patient(this.sled.loaded ? this.calm : null, this.calm !== null && this.calm <= 0);
-    hud.swap(this.free || this.travel || this.mode === 'fly' || this.mode === 'ride' ? null : this.mode === 'walk' ? (this.inside ? null : 'Esquís') : this.speed < 2.4 ? (this.mode === 'ski' ? 'A pie' : 'Bajar') : null);
+    hud.swap(this.mode === 'fly' && this.boarding.inside ? (this.boarding.outside ? 'Vista interior' : 'Vista exterior') : this.free || this.travel || this.mode === 'fly' || this.mode === 'ride' ? null : this.mode === 'walk' ? (this.inside ? null : 'Esquís') : this.speed < 2.4 ? (this.mode === 'ski' ? 'A pie' : 'Bajar') : null);
     if (!t) { hud.dist(this.free && this.best ? `Mejor ${mmss(this.best)}` : ''); hud.marker(0, 0, null); return; }
     const d = this.dist(t.x, t.z);
     hud.dist(this.sig ? `Señal ${this.sig > 0.8 ? 'muy fuerte' : this.sig > 0.55 ? 'fuerte' : this.sig > 0.28 ? 'media' : 'débil'}` : d < 6 ? '' : `${Math.round(d / 5) * 5} m`);

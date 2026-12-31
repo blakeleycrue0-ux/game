@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp, wrapAngle } from '../core/math';
 import { Figure, RESCUE, type Outfit } from '../player/figure';
 import { Rig, type Act } from '../player/rig';
+import type { Body } from '../player/climb';
 import type { World } from '../world/ground';
 
 const wear = (jacket: number, second: number, pants: number, helmet: number, stripe = 0xd8d5cc, ski = 0x20242a): Outfit => ({ ...RESCUE, jacket, second, pants, helmet, stripe, ski, rescue: false, bag: false });
@@ -22,7 +23,7 @@ export function show(fig: Figure, cam: THREE.Camera, far = 170) {
 
 export class Person {
   readonly fig: Figure; readonly rig: Rig;
-  pos = new THREE.Vector3(); heading = 0; speed = 0; act: Act = 'stand'; look = 0; tilt: THREE.Quaternion | null = null; /** agarres en mundo */ hands: [THREE.Vector3, THREE.Vector3] | null = null; /** agachado 0..1 */ low = 0;
+  pos = new THREE.Vector3(); heading = 0; speed = 0; act: Act = 'stand'; look = 0; tilt: THREE.Quaternion | null = null; /** agarres en mundo */ hands: [THREE.Vector3, THREE.Vector3] | null = null; /** agachado 0..1 */ low = 0; /** apoyos en un vehículo */ body: Body | null = null;
   on = true;
   private posed = false;
   constructor(scene: THREE.Object3D, private w: World, outfit: Outfit) { this.fig = new Figure(outfit); this.rig = new Rig(this.fig, w); this.rig.poles = false; scene.add(this.fig.root); this.fig.root.visible = false; }
@@ -51,7 +52,7 @@ export class Person {
     let look = this.look;
     if (eye && this.act !== 'lie') { const a = wrapAngle(Math.atan2(eye.x - this.pos.x, -(eye.z - this.pos.z)) - this.heading), r = Math.hypot(eye.x - this.pos.x, eye.z - this.pos.z); look = r < 7 && Math.abs(a) < 1.9 ? clamp(a, -1.0, 1.0) : 0; }
     this.look += (look - this.look) * Math.min(1, dt * 4);
-    this.rig.walk(this.posed ? dt : 1, { pos: this.pos, heading: this.heading, speed: this.speed, act: this.act, look: this.look, tilt: this.tilt, hands: this.hands, low: this.low });
+    this.rig.walk(this.posed ? dt : 1, { pos: this.pos, heading: this.heading, speed: this.speed, act: this.act, look: this.look, tilt: this.tilt, hands: this.hands, low: this.low, body: this.body });
     this.posed = true;
   }
 }

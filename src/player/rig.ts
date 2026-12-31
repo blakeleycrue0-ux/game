@@ -8,6 +8,7 @@ import { noise2 } from '../core/noise';
 import { REST, type BoneName, type Figure } from './figure';
 import { ANKLE, GRIP } from './joints';
 import type { SkierPhysics } from './physics';
+import type { Body } from './climb';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = () => new THREE.Quaternion();
@@ -72,8 +73,8 @@ export class Pose {
   turn(q: THREE.Quaternion) { for (const v of this.vs()) v.applyQuaternion(q); for (const c of this.qs()) c.premultiply(q); return this; }
 }
 
-export type Act = 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point' | 'ride';
-export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null; /** agachado 0..1 */ low?: number }
+export type Act = 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point' | 'ride' | 'climb';
+export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null; /** agachado 0..1 */ low?: number; /** cuerpo dirigido por apoyos (`climb`) */ body?: Body | null }
 
 export class Rig {
   private lean = new Spring(0, 2.1, 0.78);
@@ -234,6 +235,13 @@ export class Rig {
         const s = i ? 1 : -1;
         p.foot[i].set(s * 0.27, 0.27, -0.22); p.fq[i].identity(); p.knee[i].set(s * 0.22, 0.5, -1);
         p.hand[i].set(s * 0.33, 1.02, -0.47); p.elbow[i].set(s, -0.6, 0.4); p.grip[i].set(-s, 0.1, 0.1).normalize();
+      }
+    } else if (act === 'climb' && w.body) {
+      // subir a un vehículo o ir sentado: mandan los apoyos; el torso se reparte la inclinación y la cabeza sigue mirando al frente
+      const b = w.body, n = b.lean; p.P.copy(b.p); e(0, n * 0.62, 0, p.q[0]); e(look * 0.10, n * 0.92, 0, p.q[1]); e(look * 0.22, n * 1.08 + br, 0, p.q[2]); e(look, n * 0.42 + 0.03, 0, p.q[3]);
+      for (const i of [0, 1]) {
+        const s = i ? 1 : -1; p.foot[i].copy(b.foot[i]); p.fq[i].setFromAxisAngle(XAX, b.toe[i]); p.knee[i].set(s * 0.16, 0.35, -1); p.hand[i].copy(b.hand[i]); if (n < 0.2) p.hand[i].y += br;
+        p.elbow[i].set(s * 0.8, -0.8, 0.5); p.grip[i].set(-s * 0.75, 0.25, -0.55).normalize();
       }
     } else if (act === 'ride') {
       // sobre la tabla: de lado a la marcha, rodillas flexionadas y brazos abiertos; `low` recoge más el cuerpo

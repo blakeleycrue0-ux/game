@@ -152,7 +152,10 @@ export class Heli {
     for (let i = 0; i < n; i++) { this.engines(q); if (!this.onGround) this.fly(q); else { this.clock += q; const [a, b] = this.plane(); this.nose = damp(this.nose, a, 4, q); this.bank = damp(this.bank, b, 4, q); this.craft.tiltX = damp(this.craft.tiltX, 0, 2, q); this.craft.tiltZ = damp(this.craft.tiltZ, 0, 2, q); } }
     this.solid(); if (this.away > 0 && this.landed && (this.away -= dt) <= 0) this.back();
   }
-  update(dt: number, spray: Spray, cam: THREE.Camera) { this.sync(dt); this.eye.setFromMatrixPosition(cam.matrixWorld); this.craft.sync(dt, this.eye); this.fx.update(dt, this, spray, this.eye); }
+  /** Coloca el aparato antes de dibujar a quien va dentro: así nadie va un fotograma por detrás. */
+  settle(dt: number) { this.sync(dt); this.settled = true; this.craft.root.updateMatrixWorld(); }
+  private settled = false;
+  update(dt: number, spray: Spray, cam: THREE.Camera) { if (!this.settled) this.sync(dt); this.settled = false; this.eye.setFromMatrixPosition(cam.matrixWorld); this.craft.sync(dt, this.eye); this.fx.update(dt, this, spray, this.eye); }
   /** Fuselaje y cola como cápsulas: a pie, con esquís o en moto no se atraviesan. */
   private solid() {
     const s = Math.sin(this.heading), c = -Math.cos(this.heading), p = this.pos, C = this.w.capsules; C.length = 0;
