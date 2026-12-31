@@ -5,8 +5,8 @@ const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const url = 'file://' + resolve('jugar/mountain-rescue.html');
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ok = (c, m) => { console.log(c ? 'OK  ' : 'MAL ', m); if (!c) process.exitCode = 1; };
-const open = async (o) => {
-  const c = await b.newContext(o), p = await c.newPage();
+const open = async (o, init) => {
+  const c = await b.newContext(o), p = await c.newPage(); if (init) await p.addInitScript(...init);
   p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && p.errs.push(m.text()));
   await p.goto(url + '?q=baja&fixed&dev'); await p.waitForSelector('#go:not([disabled])', { timeout: 90000 });
   return p;
@@ -17,7 +17,7 @@ const gs = (p, sec) => p.evaluate((n) => { window._t = game.G.uTime.value + n; }
 const put = (p, x, z, h) => p.evaluate(([x, z, h]) => { game.g.walk.place(x, z, h); game.chase.snapWalk(game.g.walk); }, [x, z, h]);
 const desk = async () => {
   const p = await open({ viewport: { width: 320, height: 200 } }); let a, c;
-  await p.click('#go'); a = await st(p); ok(a.s === 'run' && a.mode === 'walk', 'el turno empieza a pie, en la base');
+  await p.click('#alt', { force: true }); a = await st(p); ok(a.s === 'run' && a.mode === 'walk', 'el turno empieza a pie, en la base');
   await p.keyboard.down('KeyW'); await gs(p, 1.5); await p.keyboard.up('KeyW'); c = await st(p); ok(c.x < a.x - 1.2, 'W anda hacia la puerta');
 
   const spot = await p.evaluate(() => { const h = game.g; const s = h.spot('locker'); h.walk.place(s.x, s.z, 0); return s.label; });
@@ -38,7 +38,7 @@ const ski = async () => {
 };
 const free = async () => {
   const p = await open({ viewport: { width: 200, height: 130 } }); let a;
-  await p.click('#alt', { force: true }); ok((await st(p)).mode === 'ski', 'bajada libre empieza esquiando');
+  await p.click('#go', { force: true }); ok((await st(p)).mode === 'ski', 'bajada libre empieza esquiando');
   await p.evaluate(() => { const t = game.forest.trees.find((t) => Math.abs(t.x) < 200 && t.z < -400 && t.z > -500 && t.s > 0.8 && t.kind < 5); game.phys.reset(t.x, t.z + 3, 0); game.phys.vel.set(0, -2, -12); });
   await gs(p, 0.6); a = await st(p); ok(/fall|getup/.test(a.m), 'chocar con un árbol tira al suelo');
   await p.evaluate(() => { game.manual(true); game.sim(5, {}); game.manual(false); }); ok((await st(p)).m === 'ski', 'se levanta y sigue');
@@ -48,7 +48,7 @@ const free = async () => {
 };
 const phone = async () => {
   const p = await open({ ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1 });
-  await p.tap('#go'); await p.waitForTimeout(200); let a = await st(p); ok(a.s === 'run', 'táctil: empieza');
+  await p.tap('#alt'); await p.waitForTimeout(200); let a = await st(p); ok(a.s === 'run', 'táctil: empieza');
   const c = await p.context().newCDPSession(p), ev = (type, touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints }), s = { x: 90, y: 560, id: 2 };
   await ev('touchStart', [s]); await ev('touchMove', [{ ...s, y: 500 }]); await gs(p, 1.4); await ev('touchEnd', []);
   let q = await st(p); ok(q.x < a.x - 1, 'táctil: palanca hacia delante anda');
@@ -63,6 +63,48 @@ const phone = async () => {
   const over = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth); ok(!over, 'táctil: nada se sale de la pantalla');
   ok(!p.errs.length, 'sin errores (iPhone) ' + p.errs.join('|')); await p.close();
 };
+// DualSense SIMULADO: comprueba nuestro código, no el mando físico
+const FAKE = (raw) => {
+  const g = { id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })) };
+  if (raw) Object.assign(g, { id: '054c-0ce6-DualSense Wireless Controller', mapping: '', axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1.2857], buttons: Array.from({ length: 14 }, () => ({ pressed: false, value: 0 })) });
+  window.fake = { g, on: false, set(i, v) { g.buttons[i] = { pressed: v > 0.1, value: v }; } };
+  navigator.getGamepads = () => [window.fake.on ? g : null, null, null, null];
+};
+const pad = async (raw = false) => {
+  const p = await open({ viewport: { width: 640, height: 400 } }, [FAKE, raw]); let a, c; const T = raw ? 'sin remapear: ' : 'mando: ';
+  const I = raw ? { x: 1, o: 2, sq: 0, tri: 3, opt: 9, r3: 11, up: null } : { x: 0, o: 1, sq: 2, tri: 3, opt: 9, r3: 11 };
+  const set = (i, v) => p.evaluate(([i, v]) => fake.set(i, v), [i, v]), ax = (i, v) => p.evaluate(([i, v]) => { fake.g.axes[i] = v; }, [i, v]);
+  const gs = (p, sec) => p.evaluate((s) => game.step(s), sec), tick = (n = 3) => gs(p, n / 60);
+  await p.evaluate(() => game.manual(true));
+  const press = async (i) => { await set(i, 1); await tick(); await set(i, 0); await tick(); };
+  const L2 = (v) => (raw ? ax(3, v * 2 - 1) : set(6, v)), R2 = (v) => (raw ? ax(4, v * 2 - 1) : set(7, v)), RX = 2;
+  const txt = () => p.textContent('#padBtn');
+  ok(/sin detectar/.test(await txt()), T + 'antes de la primera pulsación lo explica'); await p.evaluate(() => { fake.on = true; }); await tick(); ok(/DualSense conectado/.test(await txt()), T + 'lo detecta');
+  if (!raw) {
+    await p.click('#padBtn'); await ax(0, 0.7); await set(4, 1); await tick(5); await p.waitForTimeout(400); await p.screenshot({ path: 'shots/mando.png' });
+    ok(await p.evaluate(() => document.querySelector('#padB .on')?.textContent === 'L1'), T + 'la pantalla de prueba marca lo pulsado'); await ax(0, 0); await set(4, 0); await tick(); await press(I.o); ok(!(await p.evaluate(() => game.pads.open)), T + '○ cierra la pantalla');
+    await p.evaluate(() => document.activeElement.blur());
+  }
+  await press(I.x); a = await st(p); ok(a.s === 'run' && a.mode === 'ski', T + '✕ en el menú empieza a esquiar'); ok(a.m === 'ski', T + 'la ✕ del menú no salta');
+  if (raw) { await gs(p, 0.8); ok((await st(p)).v < 0.3, T + 'gatillos sin tocar no reman'); await L2(0); }
+  await R2(1); await gs(p, 3); a = await st(p); ok(a.v > 2, T + `R2 arranca (${a.v.toFixed(1)} m/s)`); await R2(0);
+  await ax(0, 0.06); await gs(p, 0.4); ok(await p.evaluate(() => game.input.steer) === 0, T + 'la zona muerta ignora la deriva');
+  a = await st(p); await ax(0, 0.8); await gs(p, 1.2); c = await st(p); ok(c.h > a.h + 0.05, T + 'stick izquierdo gira a la derecha'); await ax(0, 0);
+  await p.evaluate(() => { game.phys.reset(0, -300, 0); game.phys.vel.set(0, -2, -12); }); a = await st(p); await L2(1); await gs(p, 2); c = await st(p); ok(c.v < a.v * 0.65, T + `L2 frena (${a.v.toFixed(0)} → ${c.v.toFixed(1)} m/s)`); await L2(0);
+  await p.evaluate(() => { game.phys.reset(0, -300, 0); game.phys.vel.set(0, -1, -8); window.air = 0; const o = game.phys.step.bind(game.phys); game.phys.step = (d, c) => { o(d, c); if (game.phys.mode === 'air') window.air += d; }; }); await set(I.x, 1); await gs(p, 0.4); await set(I.x, 0); await gs(p, 0.8); ok(await p.evaluate(() => air) > 0.15, T + '✕ salta');
+  const off = () => p.evaluate(() => game.chase.off); await ax(RX, 1); await gs(p, 0.4); const o1 = await off(); ok(o1 > 0.2, T + 'stick derecho mueve la cámara'); await ax(RX, 0); await press(I.r3); await gs(p, 0.5); ok(Math.abs(await off()) < o1 * 0.2, T + 'R3 la recentra');
+  await p.evaluate(() => { game.phys.reset(0, -300, 0); game.phys.vel.set(0, -1, -5); game.phys.crash(); }); for (let i = 0; i < 60 && !(await p.evaluate(() => game.phys.speed < 4.5 && game.phys.modeT > 0.5)); i++) await gs(p, 0.05); await set(I.o, 1); await tick(); a = await st(p); await set(I.o, 0); ok(a.m !== 'fall', T + '○ levanta tras caer');
+  await gs(p, 1.6); ok((await st(p)).m === 'ski', T + 'y se puede seguir');
+  await set(I.o, 1); await gs(p, 1.3); await set(I.o, 0); ok(Math.abs((await st(p)).z - 25) < 3, T + '○ mantenido reinicia la bajada');
+  await press(I.opt); ok((await st(p)).s === 'pause', T + 'Options pausa'); await press(I.opt); ok((await st(p)).s === 'run', T + 'Options reanuda');
+  if (!raw) {
+    await press(I.opt); await press(13); await press(I.x); await tick(); a = await st(p); ok(a.mode === 'walk', T + 'la cruceta y ✕ eligen en la pausa');
+    await p.evaluate(() => { const s = game.g.spot('locker'); game.g.walk.place(s.x, s.z, 0); }); await gs(p, 0.3); ok(await p.textContent('#act kbd') === '△', T + 'se enseña △ en la acción'); await press(I.tri); ok((await st(p)).bag, T + '△ interactúa');
+  }
+  await p.evaluate(() => { fake.on = false; }); await tick(); ok((await st(p)).s === 'pause', T + 'al desconectarse, pausa');
+  ok(!p.errs.length, T + 'sin errores ' + p.errs.join('|')); await p.close();
+};
+const padraw = () => pad(true);
 const only = process.argv[2];
-await Promise.all(Object.entries({ desk, ski, phone, free }).filter(([n]) => !only || n === only).map(([, f]) => f().catch((e) => ok(false, `${f.name}: ${e.message.slice(0, 300)}`))));
+await Promise.all(Object.entries({ pad: () => pad(), padraw, desk, ski, phone, free }).filter(([n]) => !only || n === only).map(([, f]) => f().catch((e) => ok(false, `${f.name}: ${e.message.slice(0, 300)}`))));
 await b.close();

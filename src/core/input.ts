@@ -1,8 +1,9 @@
 import type { Controls } from '../player/physics';
 import { clamp } from './math';
+import { Pad } from './pad';
 
 export interface Buttons { brake: HTMLElement; tuck: HTMLElement; jump: HTMLElement; gas: HTMLElement; act: HTMLElement }
-export interface Hooks { pause(): void; mute(): void; map(): void; radio(): void; swap(): void; restart(): void }
+export interface Hooks { pause(): void; mute(): void; map(): void; radio(): void; swap(): void; restart(): void; recover(): void; center(): void }
 
 /** Teclado, ratón y táctil. Pulgar izquierdo: palanca. Resto de la pantalla: cámara. Botones según el contexto. */
 export class Input implements Controls {
@@ -12,6 +13,9 @@ export class Input implements Controls {
   touch = matchMedia('(pointer: coarse)').matches;
   /** arrastre de cámara acumulado desde la última lectura */
   dx = 0; dy = 0;
+  readonly pad = new Pad();
+  /** último dispositivo usado: decide qué botón se enseña */
+  device: 'keys' | 'touch' | 'pad' = this.touch ? 'touch' : 'keys';
   private keys = new Set<string>();
   private btn = { brake: false, tuck: false, jump: false, gas: false, act: false };
   /** pulsado desde la última lectura: un toque más corto que un fotograma también cuenta */
@@ -25,6 +29,7 @@ export class Input implements Controls {
       const k = e.code, el = document.activeElement;
       if (/^Arrow|Space/.test(k) && !((k === 'Space') && el instanceof HTMLButtonElement)) e.preventDefault();
       if (e.repeat) return;
+      this.device = 'keys';
       this.keys.add(k); if (k === 'KeyE' || k === 'Enter') this.tap = true;
       if (k === 'KeyP' || k === 'Escape') on.pause();
       else if (k === 'KeyN') on.mute();
@@ -32,8 +37,11 @@ export class Input implements Controls {
       else if (k === 'KeyR') on.radio();
       else if (k === 'KeyF') on.swap();
       else if (k === 'KeyT') on.restart();
+      else if (k === 'KeyC') on.recover();
+      else if (k === 'KeyV') on.center();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') this.device = 'touch'; }, true);
     addEventListener('blur', () => this.release());
     const R = 58;
     const startLook = (el: HTMLElement, e: PointerEvent) => { if (this.look) return; this.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); };
@@ -77,6 +85,7 @@ export class Input implements Controls {
     addEventListener('contextmenu', (e) => e.preventDefault());
   }
   release() {
+    this.pad.eat();
     this.tap = false;
     this.keys.clear(); this.stick = this.look = null; this.ax = this.ay = 0;
     for (const k of Object.keys(this.btn) as (keyof Buttons)[]) this.btn[k] = false;
@@ -86,14 +95,16 @@ export class Input implements Controls {
   poll() {
     const k = this.keys, has = (...c: string[]) => c.some((x) => k.has(x));
     const d = (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0), u = (has('ArrowUp', 'KeyW') ? 1 : 0) - (has('ArrowDown', 'KeyS') ? 1 : 0);
-    this.steer = d || Math.sign(this.ax) * Math.pow(Math.abs(this.ax), 1.25);
-    this.brake = has('ArrowDown', 'KeyS') || this.btn.brake ? 1 : 0;
-    this.tuck = has('ArrowUp', 'KeyW') || this.btn.tuck ? 1 : 0;
-    this.gas = has('ArrowUp', 'KeyW') || this.btn.gas ? 1 : 0;
-    this.jump = has('Space') || this.btn.jump;
-    this.act = has('KeyE', 'Enter') || this.btn.act || this.tap; this.tap = false;
-    this.run = has('ShiftLeft', 'ShiftRight') || Math.hypot(this.ax, this.ay) > 0.93;
+    const p = this.pad;
+    if (p.active) this.device = 'pad';
+    this.steer = d || p.steer || Math.sign(this.ax) * Math.pow(Math.abs(this.ax), 1.25);
+    this.brake = has('ArrowDown', 'KeyS') || this.btn.brake ? 1 : p.l2;
+    this.tuck = has('ArrowUp', 'KeyW') || this.btn.tuck ? 1 : p.r2;
+    this.gas = has('ArrowUp', 'KeyW') || this.btn.gas ? 1 : p.r2;
+    this.jump = has('Space') || this.btn.jump || p.held('cross');
+    this.act = has('KeyE', 'Enter') || this.btn.act || this.tap || p.held('triangle'); this.tap = false;
+    this.run = has('ShiftLeft', 'ShiftRight') || Math.hypot(this.ax, this.ay) > 0.93 || Math.hypot(p.x, p.y) > 0.93;
     const n = Math.max(1, Math.hypot(d, u));
-    this.x = d || u ? d / n : this.ax; this.y = d || u ? u / n : this.ay;
+    this.x = d || u ? d / n : this.ax || p.x; this.y = d || u ? u / n : this.ay || p.y;
   }
 }

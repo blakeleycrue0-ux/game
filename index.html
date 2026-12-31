@@ -44,16 +44,27 @@
 </section></div>
 <div id="fade"></div>
 
+
 <main id="menu">
   <section>
     <h1 id="mt">Mountain Rescue</h1>
-    <p id="ms">Turno de patrulla en una estación de los Alpes.</p>
+    <p id="ms">Esquí y rescate en los Alpes.</p>
     <button id="go" disabled><span id="goT">Preparando la nieve</span><i id="bar"></i></button>
-    <button id="alt" class="plain" hidden>Bajada libre</button>
+    <button id="alt" class="plain" hidden>Turno de rescate</button>
+    <button id="again" class="plain" hidden>Reiniciar bajada</button>
+    <button id="padBtn" class="plain" aria-live="polite">Mando</button>
     <button id="mute" class="plain">Sonido activado</button>
   </section>
   <aside id="help"></aside>
 </main>
+<div id="pads" role="dialog" aria-labelledby="padT"><section>
+  <h2 id="padT" role="status">Mando</h2><p id="padP"></p>
+  <div class="live"><i id="padL" class="stick"></i><i id="padK" class="stick"></i><div class="trig"><span>L2</span><i id="padL2"></i><span>R2</span><i id="padR2"></i></div></div>
+  <div id="padB"></div>
+  <div id="padF"></div>
+  <dl id="padH"></dl>
+  <button id="padX" class="done">Listo</button><button id="padR" class="plain">Valores iniciales</button>
+</section></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

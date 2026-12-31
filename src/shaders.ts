@@ -6,8 +6,8 @@ export const SUN_DIR = new THREE.Vector3(0.78, 0.50, 0.26).normalize();
 export const G = {
   uTime: { value: 0 },
   uSunDir: { value: SUN_DIR },
-  uSunCol: { value: new THREE.Color(3.15, 2.72, 2.16) },
-  uSkyCol: { value: new THREE.Color(0.36, 0.54, 0.92) },
+  uSunCol: { value: new THREE.Color(3.55, 2.98, 2.26) },
+  uSkyCol: { value: new THREE.Color(0.38, 0.55, 0.92) },
   uBounce: { value: new THREE.Color(0.42, 0.48, 0.60) },
   uFogCol: { value: new THREE.Color(0.47, 0.62, 0.88) },
   uNoise: { value: null as THREE.Texture | null },
@@ -19,9 +19,11 @@ export const G = {
   uBaked: { value: null as THREE.Texture | null },
   uArea: { value: new THREE.Vector4() },
   uFocus: { value: new THREE.Vector3() },
+  /** roces recientes (x, y, z, fuerza): la vegetación se aparta y vuelve balanceándose */
+  uTouch: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -1e4, 0, 0)) },
   /** densidad de la bruma: 1 = día claro */
   uHaze: { value: 1 },
-  uExpo: { value: 0.345 },
+  uExpo: { value: 0.40 },
   /** ventisca 0..1 y desplazamiento acumulado del viento */
   uStorm: { value: 0 },
   uWind: { value: new THREE.Vector3() },
@@ -68,22 +70,43 @@ vec3 grade(vec3 x){
   x *= uExpo;
   x = (x*(1.42*x + 0.10)) / (x*(1.32*x + 0.62) + 0.10);
   float l = dot(x, vec3(0.2126,0.7152,0.0722));
-  x = mix(vec3(l), x, 1.06);
+  x = mix(vec3(l), x, 1.09);
   x = clamp(x, 0.0, 1.0);
   return mix(x*12.92, 1.055*pow(x, vec3(1.0/2.4)) - 0.055, step(0.0031308, x));
 }
 /** 1 dentro de la base. Ahí no llega el cielo: manda la luz cálida de las lámparas. */
 float indoors(vec3 p){
   vec3 a = smoothstep(uInMin - 0.1, uInMin + 0.1, p), b = 1.0 - smoothstep(uInMax - 0.1, uInMax + 0.1, p);
-  return a.x * a.y * a.z * b.x * b.y * b.z;
+  // garaje: portón abierto a +X, la luz de tubos gana hacia el fondo
+  float g = 0.72 * smoothstep(uInMax.x - 0.4, uInMax.x - 4.0, p.x) * step(uInMax.x - 15.1, p.x) * step(uInMax.z + 0.2, p.z) * step(p.z, uInMax.z + 9.6) * step(p.y, uInMax.y + 0.75) * step(uInMin.y, p.y);
+  return max(a.x * a.y * a.z * b.x * b.y * b.z, g);
 }
 vec3 lampLight(vec3 p, vec3 N){
   vec2 g = abs(fract((p.xz - uInMin.xz) / vec2(4.4, 3.6)) - 0.5) * vec2(4.4, 3.6);
-  float h = max(uInMax.y - p.y, 0.15), r2 = dot(g, g);
+  p = clamp(p, uInMin, uInMax); float h = max(uInMax.y - p.y, 0.15), r2 = dot(g, g);
   float d = (0.42 + 0.58 * max(N.y, 0.0)) * (3.6 / (3.0 + r2 * 0.55 + h * 0.35));
-  return vec3(1.95, 1.62, 1.22) * d * 0.62 + vec3(0.50, 0.45, 0.40) * (0.75 + 0.25 * N.y);
+  // claridad de día que entra por la fachada y las ventanas del fondo
+  float day = 0.5 * exp(-(uInMax.x - p.x) * 0.22) * (0.45 + 0.55 * max(N.x, 0.0)) + 0.32 * exp(-(p.z - uInMin.z) * 0.45) * (0.4 + 0.6 * max(-N.z, 0.0)) + 0.3 * exp(-(p.x - uInMin.x) * 0.45) * (0.4 + 0.6 * max(-N.x, 0.0));
+  return vec3(2.05, 1.78, 1.42) * d * 0.80 + vec3(0.62, 0.58, 0.54) * (0.78 + 0.22 * N.y) + vec3(0.95, 1.12, 1.40) * day * 1.5;
 }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+`;
+
+/** Vegetación que se aparta: el primer roce es quien pasa ahora; los demás, su estela que se apaga. */
+export const TOUCH = /* glsl */ `
+uniform vec4 uTouch[6];
+vec3 touchBend(vec3 wp, float flex, float reach, float time){
+  vec3 o = vec3(0.0);
+  for (int i = 0; i < 6; i++) {
+    if (uTouch[i].w < 0.01) continue;
+    vec3 d = wp - uTouch[i].xyz; float r = length(d.xz), k = uTouch[i].w * (1.0 - smoothstep(0.15, reach, r)) * (1.0 - smoothstep(1.0, 2.0, abs(d.y)));
+    if (k < 0.002) continue;
+    vec2 n = d.xz / max(r, 0.08);
+    float sw = i == 0 ? 1.0 : cos(time * 10.0 + float(i) * 1.7 + r * 3.0) * 0.55;
+    o.xz += n * k * sw; o.y -= k * abs(sw) * 0.45;
+  }
+  return o * flex;
+}
 `;
 
 /** Muestreo de sombras: mapa cercano (árboles reales) fundido con sombra horneada de todo el mapa. */

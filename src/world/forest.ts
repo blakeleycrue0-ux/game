@@ -4,11 +4,11 @@ import { AREA, FINISH_Z, liftX, pisteAt, trailAt, trailExists } from './layout';
 import type { HeightField } from './terrain';
 import { fbm2, noise2 } from '../core/noise';
 import { clamp01, lerp, rng, smoothstep } from '../core/math';
-import { G, SHADOWS, shader, SUN_DIR } from '../shaders';
+import { G, SHADOWS, shader, SNOW, SUN_DIR, TOUCH } from '../shaders';
 import type { TreeProto } from './treeModels';
 
 const CELL = 32;
-const VIEWS = 8, TW = 160, TH = 384;
+const VIEWS = 8, TW = 160, TH = 336;
 
 export interface Tree { x: number; y: number; z: number; s: number; rot: number; snow: number; hue: number; dens: number; kind: number }
 
@@ -53,14 +53,20 @@ export function* plantForest(f: HeightField, out: { trees: Tree[]; density: Uint
       else if (zone > 0.25 && e < 0.62) kind = e < 0.31 ? 3 : 4;
       else if (zone < -0.42 && e < 0.5) kind = e < 0.32 ? 5 : 6;
       else kind = e < 0.36 ? 0 : e < 0.6 ? 1 : e < 0.76 ? 2 : e < 0.9 ? 3 : 4;
-      const s = (kind === 7 ? lerp(0.5, 1.45, g * g + 0.1) : lerp(0.55, 1.22, Math.pow(g, 0.8))) * lerp(0.62, 1, alt) * lerp(0.86, 1.06, clamp01(edge / 40));
+      // variedad: arbustos bajos, alerces pelados, troncos secos y tocones, sin alterar el reparto
+      const h = (a * 97.31 + b * 31.77) % 1;
+      if (kind === 7) { if (h < 0.46) kind = 11; }
+      else if (h < 0.030) kind = 9;
+      else if (h < 0.058) kind = 10;
+      else if (h < (alt < 0.8 ? 0.20 : Math.abs(zone) < 0.14 ? 0.26 : 0.09)) kind = 8;
+      const s = (kind === 11 ? lerp(0.55, 1.35, g) : kind === 10 ? lerp(0.7, 1.35, g) : kind === 7 ? lerp(0.5, 1.45, g * g + 0.1) : lerp(0.55, 1.22, Math.pow(g, 0.8))) * lerp(0.62, 1, alt) * lerp(0.86, 1.06, clamp01(edge / 40));
       const y = f.height(px, pz) - 0.05;
       trees.push({
         x: px, y, z: pz, s, rot: r() * 6.283, snow: clamp01(lerp(0.96, 0.70, alt) + noise2(px * 0.02, pz * 0.02 + 9) * 0.3 + (g - 0.5) * 0.4),
         hue: r(), dens: 0, kind,
       });
       const i = Math.round(px - AREA.x0), j = Math.round(pz - AREA.z0);
-      raw[j * f.nx + i] += kind === 7 ? 0.2 : s;
+      raw[j * f.nx + i] += kind === 7 || kind > 9 ? 0.2 : kind > 7 ? s * 0.35 : s;
     }
     if (row++ % 24 === 0) yield (AREA.z0 - z) / -AREA.d;
   }
@@ -104,7 +110,7 @@ export function plantOuter(heightOf: (x: number, z: number) => number, trees: Tr
     const e = r();
     trees.push({
       x, z, y: heightOf(x, z) - 0.8, s: lerp(0.7, 1.25, r()), rot: r() * 6.283, snow: 0.6 + r() * 0.4, hue: r(), dens: 0.6,
-      kind: e < 0.35 ? 0 : e < 0.6 ? 1 : e < 0.75 ? 2 : e < 0.93 ? 3 : 4,
+      kind: e < 0.33 ? 0 : e < 0.56 ? 1 : e < 0.70 ? 2 : e < 0.86 ? 3 : e < 0.92 ? 4 : e < 0.98 ? 8 : 9,
     });
   }
 }
@@ -135,7 +141,7 @@ vec2 treeLean(float rot){ float a = rot * 5.7; return vec2(cos(a), sin(a)) * 0.0
 `;
 const treeWide = (rot: number) => 0.80 + 0.46 * ((rot * 7.13) % 1);
 
-const INST_VERT = VARY + /* glsl */ `
+const INST_VERT = VARY + TOUCH + /* glsl */ `
 attribute vec4 iP, iR; attribute vec2 aD;
 varying vec3 vW, vN, vLocal; varying vec2 vUv, vD; varying vec4 vI; varying float vDist, vH;
 uniform float uTime; uniform float uProtoH;
@@ -152,6 +158,7 @@ void main(){
   vLocal = p;
   vec3 wp = R * p * s + iP.xyz;
   wp.xz += treeLean(iR.x) * max(p.y, 0.0) * s;
+  wp += touchBend(wp, aD.y < 1.5 ? 0.62 * smoothstep(0.10, 0.9, length(p.xz)) : 0.0, 1.9, uTime);
   vW = wp; vN = R * normal; vUv = uv; vD = aD; vI = iR;
   vDist = distance(cameraPosition, iP.xyz);
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
@@ -165,8 +172,8 @@ float clearView(vec3 wp){
   float t = dot(a, d);
   float r = length(a - d * t);
   // también justo alrededor del esquiador, por si roza una copa
-  float cone = (t > 0.0 && t < L + 1.2) ? smoothstep(2.1, 0.8, r) : 0.0;
-  return max(cone * 0.93, smoothstep(2.6, 1.0, length(a)));
+  float cone = (t > 0.0 && t < L + 1.2) ? smoothstep(2.3, 1.1, r) : 0.0;
+  return max(cone, smoothstep(5.0, 3.2, length(a)));
 }`;
 
 export class Forest {
@@ -261,14 +268,14 @@ export class Forest {
       side: THREE.DoubleSide, alphaToCoverage: true,
       uniforms: { uA: { value: this.atlas.color }, uB: { value: this.atlas.aux }, uProtoH: { value: proto.height }, uRange: { value: this.lodRange[lod] } },
       vertex: INST_VERT,
-      fragment: SHADOWS + FOLIAGE + CLEAR + /* glsl */ `
+      fragment: SHADOWS + SNOW + FOLIAGE + CLEAR + /* glsl */ `
         uniform sampler2D uA, uB; uniform vec4 uRange;
         varying vec3 vW, vN, vLocal; varying vec2 vUv, vD; varying vec4 vI; varying float vDist, vH;
         void main(){
           float n = ign(gl_FragCoord.xy);
           if (vDist > uRange.z && n < (vDist - uRange.z) / (uRange.w - uRange.z)) discard;
           if (vDist < uRange.y && n > (vDist - uRange.x) / (uRange.y - uRange.x)) discard;
-          if (clearView(vW) > n) discard;
+          float gone = clearView(vW); if (gone > 0.97) discard;
           vec3 V = normalize(cameraPosition - vW), N = normalize(vN);
           float alpha = 1.0, snow = 0.0, ao = vD.x, leaf = 1.0;
           // bosque cerrado: menos luz abajo
@@ -283,7 +290,11 @@ export class Forest {
             if (alpha < 0.05) discard;
             float top = vD.y > 0.5 ? 0.62 : (gl_FrontFacing ? 1.0 : 0.0);
             float patchy = texture2D(uNoise, vLocal.xz * 0.11 + vI.x).r;
-            snow = smoothstep(0.26, 0.54, b.b * top * (0.55 + 0.75 * vI.y) + (patchy - 0.5) * 0.6 * top);
+            float sm = b.b;
+            #ifdef PINE
+            sm = texture2D(uB, vUv, 3.0).b; // en los penachos la nieve va en parches, no en puntos
+            #endif
+            snow = smoothstep(0.26, 0.54, sm * top * (0.55 + 0.75 * vI.y) + (patchy - 0.5) * 0.6 * top);
             vec3 T = normalize(cross(vec3(0.0, 1.0, 0.001), N)), B = cross(N, T);
             vec2 nm = (b.rg - 0.5) * 1.5 * (1.0 - snow * 0.6);
             N = normalize(N + T * nm.x + B * nm.y + vec3(0.0, snow * 0.35, 0.0));
@@ -302,18 +313,24 @@ export class Forest {
             // liquen y nieve pegada por el viento en la cara norte
             alb = mix(alb, vec3(0.16, 0.18, 0.12), smoothstep(0.62, 0.78, a) * 0.45);
             snow = smoothstep(0.55, 0.75, a * 0.6 + f * 0.25 + dot(N, normalize(vec3(0.6, 0.0, 0.8))) * 0.32) * vI.y * 0.9;
-            snow = max(snow, smoothstep(0.9, 0.0, vLocal.y + (a - 0.5) * 0.9) * 0.8);
+            #ifdef LOW
+            snow = smoothstep(0.22, 0.05, vLocal.y + (a - 0.5) * 0.3) * 0.8;
+            #else
+            snow = max(snow * 0.8, smoothstep(0.55, 0.1, vLocal.y + (a - 0.5) * 0.9) * 0.75);
+            #endif
             alb = mix(alb, vec3(0.86, 0.90, 0.95), snow);
             vec2 e = vec2(0.012, 0.0);
             float fx = texture2D(uNoise, (q + e) * vec2(0.7, 0.5) + a * 0.14).g - f;
             N = normalize(N - cross(vec3(0.0,1.0,0.0), N) * fx * 2.6 * (1.0 - snow));
             leaf = 0.0;
           } else { alb = vec3(0.92, 0.945, 0.975); snow = 1.0; leaf = 0.0; deep = 1.0; }
+          if (gone > 0.0) { // se abre por manojos de ramas, con borde limpio
+            float m = 0.5 + (texture2D(uNoise, vLocal.xz * 0.23 + vLocal.y * vec2(0.19, 0.11)).r - 0.5) * 1.5; alpha = min(alpha, clamp((m - gone * 1.35 + 0.18) / max(fwidth(m) * 1.5, 0.02), 0.0, 1.0)); if (alpha < 0.05) discard; }
           float sh = treeShadow(vW + N * 0.12 + uSunDir * 0.35, 0.003);
-          vec3 c = treeLight(alb, N, V, ao * deep, snow, sh, leaf);
+          vec3 c = vD.y > 2.5 ? snowLight(N, V, vW, sh, 0.95 * (1.0 - 0.30 * vI.w), distance(cameraPosition, vW)) : treeLight(alb, N, V, ao * deep, snow, sh, leaf);
           gl_FragColor = vec4(grade(applyFog(c, vW)), alpha);
         }`,
-      defines: proto.name === 'pino' ? { PINE: 1 } : {},
+      defines: /pino|mata/.test(proto.name) ? { PINE: 1 } : proto.name === 'tocon' ? { LOW: 1 } : {},
     });
   }
 
@@ -333,7 +350,7 @@ export class Forest {
 
   private buildLods() {
     const depth = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: { uA: { value: this.atlas.color }, uProtoH: { value: 15 }, uTime: { value: 0 } },
+      side: THREE.DoubleSide, uniforms: { uA: { value: this.atlas.color }, uProtoH: { value: 15 }, uTime: { value: 0 }, uTouch: G.uTouch },
       vertexShader: INST_VERT,
       fragmentShader: `uniform sampler2D uA; varying vec2 vUv, vD; void main(){ if (vD.y > 2.5 || (vD.y < 1.5 && texture2D(uA, vUv).a < 0.36)) discard; gl_FragColor = vec4(1.0); }`,
     });

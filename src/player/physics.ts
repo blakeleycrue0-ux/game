@@ -38,6 +38,11 @@ export class SkierPhysics {
   /** lado de la frenada: hacia dónde se cruzan los esquís */
   stopSide = 1;
   landed = 0; crashed = 0;
+  /** peso aparente en g: sube en compresiones y curvas, baja al coronar */
+  load = 1;
+  /** canto metido −1..1: va por detrás del mando, y es lo que de verdad agarra */
+  edge = 0;
+  private vy0 = 0;
   /** carga remolcada 0..1: frena peor y gira más despacio */
   tow = 0;
   /** colisión con construcciones: devuelve la velocidad del golpe */
@@ -65,7 +70,7 @@ export class SkierPhysics {
     this.vel.set(0, 0, 0);
     this.heading = heading;
     this.mode = 'ski';
-    this.modeT = this.steer = this.brake = this.tuck = this.yawRate = this.latAcc = this.slip = this.skid = 0;
+    this.modeT = this.steer = this.brake = this.tuck = this.yawRate = this.latAcc = this.slip = this.skid = this.edge = this.vy0 = 0; this.load = 1;
     this.airT = this.impact = this.crouch = this.push = this.jumpHeld = 0;
     this.g.normal(x, z, this.normal);
   }
@@ -76,14 +81,19 @@ export class SkierPhysics {
     this.impact = damp(this.impact, 0, 5, dt);
     const active = this.mode === 'ski' || this.mode === 'air';
     const st = active ? c.steer : 0;
-    // el cuerpo tarda en meter el canto: entra progresivo, suelta algo más rápido
-    this.steer = damp(this.steer, st, Math.abs(st) > Math.abs(this.steer) ? 5.2 : 7.5, dt);
-    this.brake = damp(this.brake, active ? c.brake : 0, c.brake > this.brake ? 6 : 8, dt);
-    this.tuck = damp(this.tuck, active && !c.brake ? c.tuck : 0, 4, dt);
+    // el cuerpo tiene masa: cuanto más rápido, más cuesta cargar el canto; soltarlo es algo más ágil
+    const quick = 1 - smoothstep(5, 24, this.vel.len());
+    this.steer = damp(this.steer, st, Math.abs(st) > Math.abs(this.steer) && st * this.steer >= 0 ? lerp(3.9, 5.6, quick) : lerp(5.4, 7.6, quick), dt);
+    this.edge = damp(this.edge, this.steer, lerp(4.6, 7.5, quick), dt);
+    this.brake = damp(this.brake, active ? c.brake : 0, c.brake > this.brake ? lerp(4.2, 6, quick) : 7, dt);
+    this.tuck = damp(this.tuck, active ? c.tuck * (1 - c.brake) : 0, 4, dt);
     this.groom = damp(this.groom, this.g.groomAt(this.pos.x, this.pos.z), 10, dt);
     this.ice = damp(this.ice, this.g.iceAt?.(this.pos.x, this.pos.z) ?? 0, 8, dt);
     if (this.mode === 'air') this.air(dt, c);
     else this.ground(dt, c);
+    // lo que notan las piernas: aceleración vertical más la de la curva
+    const ay = clamp((this.vel.y - this.vy0) / dt, -12, 28); this.vy0 = this.vel.y;
+    this.load = damp(this.load, this.mode === 'air' ? 0 : clamp(Math.hypot(1 + ay / G, this.latAcc / G), 0.1, 2.6), 9, dt);
     this.collide();
   }
 
@@ -123,7 +133,7 @@ export class SkierPhysics {
       const slip = v > 1 ? wrapAngle(this.heading - course) : 0;
       const align = -slip * lerp(0.4, 3.4, clamp01(1 - as * 1.1)) * smoothstep(1, 5, v);
       const seek = as < 0.08 && v > 1.5 ? wrapAngle(downhill - this.heading) * tilt * 0.32 : 0;
-      this.yawRate = damp(this.yawRate, w + align + seek, 11, dt);
+      this.yawRate = damp(this.yawRate, w + align + seek, lerp(11, 6.5, smoothstep(3, 20, v)), dt);
       this.heading = wrapAngle(this.heading + this.yawRate * dt);
       ux = Math.sin(this.heading); uz = -Math.cos(this.heading);
     }
@@ -137,7 +147,8 @@ export class SkierPhysics {
     const before = Math.hypot(vf, vs);
     if (!fall) {
       // ---- agarre lateral del canto (limitado): define carving frente a derrape
-      const hold = lerp(15.5, 10.0, powder) * (1 - 0.42 * this.ice) * (1 - 0.35 * this.brake) * (1 + 0.1 * Math.abs(this.steer));
+      const hold = lerp(15.5, 10.0, powder) * (1 - 0.42 * this.ice) * (1 - 0.35 * this.brake) 
+        * (0.80 + 0.32 * Math.abs(this.edge)) * clamp(0.45 + 0.55 * this.load, 0.45, 1.25); // primero derrapa, luego muerde; sin peso no agarra
       const dv = Math.min(Math.abs(vs), hold * dt + Math.abs(vs) * 2.2 * dt);
       const vs2 = vs - Math.sign(vs) * dv;
       // un giro limpio conserva casi toda la velocidad; uno derrapado la gasta en nieve
@@ -154,9 +165,9 @@ export class SkierPhysics {
     if (fall) dec = lerp(5.4, 6.4, powder);
     else {
       dec += lerp(0.36, 0.85, powder) + powder * 0.035 * v;
-      dec += this.brake * lerp(6.8, 6.0, powder) * (1 - 0.38 * this.ice) * lerp(0.62, 1, smoothstep(3, 14, v)) * (1 - 0.22 * this.tow);
+      dec += this.brake * lerp(7.1, 6.3, powder) * (1 - 0.38 * this.ice) * lerp(0.62, 1, smoothstep(3, 14, v)) * (1 - 0.22 * this.tow);
       dec += Math.abs(Math.sin(this.slip)) * lerp(3.4, 3.8, powder);
-      dec += Math.abs(this.steer) * 0.35;
+      dec += Math.abs(this.steer) * 0.30 + Math.max(0, this.load - 1) * lerp(0.45, 0.9, powder); // la nieve se hunde bajo la carga
     }
     const drag = lerp(0.0049, 0.0027, this.tuck) * v * v;
     let sp = Math.hypot(vf, vs);
@@ -169,7 +180,7 @@ export class SkierPhysics {
       const down = -f.y; // >0 si apunta cuesta abajo
       if (down < 0.17) {
         this.push = 1 - smoothstep(4.6, 6.2, v);
-        vf += 2.7 * this.push * dt;
+        vf += 2.7 * this.push * smoothstep(0.3, 1, c.tuck) * dt;
       }
     }
     // cruzado a la pendiente y parado: el canto aguanta
@@ -242,10 +253,10 @@ export class SkierPhysics {
     this.airT += dt;
     this.skid = damp(this.skid, 0, 10, dt);
     this.latAcc = damp(this.latAcc, 0, 4, dt);
-    vel.y -= G * dt;
+    vel.y -= G * 1.10 * dt; // un punto más de gravedad: a esta escala el vuelo real parece lento
     const v = vel.len();
     vel.scale(1 - 0.0036 * v * dt);
-    this.yawRate = damp(this.yawRate, this.steer * 1.5, 4, dt);
+    this.yawRate = damp(this.yawRate, this.steer * 0.95, 1.6, dt); // en el aire se gira con lo que se traía
     this.heading = wrapAngle(this.heading + this.yawRate * dt);
     pos.add(vel, dt);
     this.g.normal(pos.x, pos.z, this.n);
@@ -260,7 +271,13 @@ export class SkierPhysics {
     const off = Math.abs(wrapAngle(this.heading - this.course));
     this.mode = 'ski'; this.modeT = 0;
     if (-vn > 11.5 || (off > 1.15 && vel.len() > 7 && this.airT > 0.35)) this.crash();
-    else vel.scale(1 - 0.025 * Math.max(0, -vn - 2));
+    else { vel.scale(1 - 0.028 * Math.max(0, -vn - 2)); this.load = 1 + Math.min(1.8, -vn * 0.28); this.edge *= 0.3; this.steer *= 0.5; } // las piernas se llevan el golpe antes de volver a mandar
+  }
+
+  /** Levantarse sin esperar. Hace falta haber dejado de rodar deprisa. */
+  recover() {
+    if (this.mode !== 'fall' || this.modeT < 0.45 || this.speed > 5) return false;
+    this.modeT = 99; return true;
   }
 
   crash() {

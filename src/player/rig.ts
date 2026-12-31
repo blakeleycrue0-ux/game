@@ -3,7 +3,7 @@
  * No hay clips que cortar: cada modo describe una Pose y los cambios de modo se funden.
  */
 import * as THREE from 'three';
-import { clamp, clamp01, lerp, smoothstep, Spring } from '../core/math';
+import { clamp, clamp01, lerp, smoothstep, Spring, wrapAngle } from '../core/math';
 import { noise2 } from '../core/noise';
 import { REST, type BoneName, type Figure } from './figure';
 import { ANKLE, GRIP } from './joints';
@@ -73,7 +73,7 @@ export class Pose {
 }
 
 export type Act = 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point';
-export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null }
+export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null }
 
 export class Rig {
   private lean = new Spring(0, 2.1, 0.78);
@@ -108,7 +108,18 @@ export class Rig {
   private mode = '';
   private blend = 1;
   private phase = 0;
-  private gait = new Spring(0, 1.6, 1);
+  private gait = new Spring(0, 2.6, 1);
+  private acc = new Spring(0, 1.7, 0.8);
+  private bank = new Spring(0, 1.8, 0.85);
+  private sag = new Spring(0, 2.0, 0.55);
+  private v0 = 0;
+  private h0 = 0;
+  /** apoyo de cada pie en el mundo: mientras pisa, no se mueve */
+  private grd = [0, 1].map(() => ({ at: V(), yaw: 0, off: V(), dy: 0, step: 0, down: false }));
+  /** cada persona se balancea a su aire */
+  private seed = Math.random() * 100;
+  private along = new Spring(0, 1.6, 0.8);
+  private rideV = 0;
   /** agarres en mundo (camilla): sustituyen a los bastones */
   tow: [THREE.Vector3, THREE.Vector3] | null = null;
   poles = true;
@@ -157,7 +168,11 @@ export class Rig {
   /** A pie, de rodillas, tumbado… Todo en ejes locales y luego se gira al rumbo. */
   walk(dt: number, w: Walker) {
     this.t += dt;
-    const t = this.t, p = this.pose, v = this.gait.step(w.speed, dt), move = smoothstep(0.12, 0.9, v), run = smoothstep(2.1, 3.4, v);
+    const t = this.t + this.seed, p = this.pose, v = this.gait.step(w.speed, dt), move = smoothstep(0.10, 0.75, v), run = smoothstep(2.1, 3.4, v);
+    const inv = 1 / Math.max(dt, 1e-3), yr = clamp(wrapAngle(w.heading - this.h0) * inv, -7, 7); this.h0 = w.heading;
+    // el cuerpo acusa los cambios: se echa adelante al arrancar, atrás al parar y hacia dentro al girar
+    const ac = this.acc.step(clamp((w.speed - this.v0) * inv, -7, 6), dt), bank = this.bank.step(clamp(yr * w.speed * 0.055, -0.22, 0.22), dt); this.v0 = w.speed;
+    const sag = this.sag.step(Math.min(Math.abs(ac) * 0.008, 0.04), dt);
     this.enter(w.act, dt, w.act === 'lie' ? 0.8 : 0.38);
     const e = (y: number, pit: number, r: number, o: THREE.Quaternion) => o.setFromAxisAngle(UP, -y).multiply(_q0.setFromAxisAngle(XAX, -pit)).multiply(_q1.setFromAxisAngle(FWD, r));
     const br = Math.sin(t * 1.6) * 0.012, look = w.look ?? 0;
@@ -166,23 +181,26 @@ export class Rig {
     this.phase = (this.phase + (dt / T) * (v > 0.05 ? 1 : 0)) % 1;
     const ph = this.phase * Math.PI * 2;
     // ---- base: de pie o andando
-    p.P.set(Math.cos(ph) * 0.022 * move * (1 - run) + Math.sin(t * 0.5) * 0.008 * (1 - move), 0.975 - 0.018 * move - 0.05 * run + (Math.cos(ph * 2 + 0.7) * lerp(0.016, 0.042, run)) * move + br * 0.2, 0.03 - 0.03 * run);
-    const lean = 0.05 * move + 0.17 * run, tw = Math.sin(ph) * lerp(0.10, 0.17, run) * move;
-    e(tw, lean * 0.6, Math.cos(ph) * 0.03 * move, p.q[0]);
-    e(-tw * 0.1, lean, 0, p.q[1]);
-    e(-tw * 0.8, lean * 1.1 + br, 0, p.q[2]);
-    e(look, 0.03 + lean * 0.2 + Math.sin(t * 0.37) * 0.03 * (1 - move), 0, p.q[3]);
+    // en reposo el peso descansa en una pierna y cambia cada pocos segundos
+    const still = 1 - move, hang = smoothstep(-0.18, 0.18, noise2(t * 0.09, 4)) * 2 - 1, slow = noise2(t * 0.23, 11);
+    p.P.set(Math.cos(ph) * 0.030 * move * (1 - run) + (hang * 0.042 + slow * 0.010) * still, 0.972 - 0.022 * move - 0.05 * run - sag - 0.012 * still + (Math.cos(ph * 2 + 0.7) * lerp(0.020, 0.044, run)) * move + br * 0.2, 0.03 - 0.03 * run - ac * 0.006);
+    const lean = 0.055 * move + 0.17 * run + clamp(ac * 0.030, -0.12, 0.13), tw = Math.sin(ph) * lerp(0.13, 0.19, run) * move, rl = Math.cos(ph) * lerp(0.050, 0.035, run) * move;
+    e(tw + hang * 0.07 * still, lean * 0.6 + 0.02 * still, rl + hang * 0.055 * still + bank * 0.7, p.q[0]);
+    e(-tw * 0.1, lean + 0.03 * still, -rl * 0.3 - hang * 0.02 * still + bank * 0.8, p.q[1]);
+    e(-tw * 0.85 - hang * 0.05 * still, lean * 1.1 + 0.055 * still + br, -rl * 0.55 - hang * 0.035 * still + bank * 0.6, p.q[2]);
+    e(look + clamp(yr * 0.10, -0.45, 0.45) + noise2(t * 0.16, 21) * 0.55 * still, 0.03 + lean * 0.1 + noise2(t * 0.21, 27) * 0.12 * still, bank * 0.15 + hang * 0.02 * still, p.q[3]);
     for (const i of [0, 1]) {
       const s = i ? 1 : -1, u = (this.phase + (i ? 0.5 : 0)) % 1;
       let f: number, y = 0, pit: number;
       if (u < duty) { const k = u / duty; f = S * (0.5 - k); pit = 0.26 * (1 - smoothstep(0, 0.16, k)) - 0.52 * smoothstep(0.72, 1, k); }
       else { const k = (u - duty) / (1 - duty); f = S * (-0.5 + smoothstep(0, 1, k) * 0.7 + k * 0.3); y = Math.sin(Math.PI * k) * lerp(0.085, 0.20, run); pit = lerp(-0.52, 0.26, smoothstep(0.05, 0.85, k)) - 0.5 * run * Math.sin(Math.PI * Math.min(1, k * 1.6)); }
       pit *= move;
-      p.foot[i].set(s * lerp(0.125, 0.085, move), y * move + (pit < 0 ? Math.sin(-pit) * 0.17 : Math.sin(pit) * 0.10), -f * move - (1 - move) * (i ? 0.03 : -0.03));
-      p.fq[i].setFromAxisAngle(UP, -s * lerp(0.16, 0.05, move)).multiply(_q0.setFromAxisAngle(XAX, pit));
-      p.knee[i].set(s * lerp(0.22, 0.05, move), 0, -1);
+      p.foot[i].set(s * lerp(0.128, 0.085, move), y * move + (pit < 0 ? Math.sin(-pit) * 0.17 : Math.sin(pit) * 0.10), -f * move - (1 - move) * (i ? 0.055 : -0.045));
+      p.fq[i].setFromAxisAngle(UP, -s * lerp(i ? 0.30 : 0.16, 0.07, move)).multiply(_q0.setFromAxisAngle(XAX, pit));
+      p.knee[i].set(s * lerp(0.26, 0.06, move), 0, -1);
+      const arm = noise2(t * 0.19 + i * 40, 33) * still;
       const sw = -Math.sin(ph + (i ? Math.PI : 0)) * -1 * move, bend = run;
-      p.hand[i].set(s * lerp(0.36, 0.30, move), lerp(0.945, 0.985, move) + 0.17 * bend + Math.abs(sw) * lerp(0.03, 0.10, run), -0.05 - sw * lerp(0.20, 0.26, run) * s * s - 0.10 * bend);
+      p.hand[i].set(s * lerp(0.345 + arm * 0.02, 0.30 - sw * 0.03, move) + p.P.x * 0.6, lerp(0.930 + arm * 0.012, 0.965, move) + 0.19 * bend + (sw > 0 ? sw * lerp(0.075, 0.15, run) : -sw * lerp(0.02, 0.07, run)), -0.075 - arm * 0.045 - sw * lerp(sw > 0 ? 0.25 : 0.17, 0.28, run) - 0.10 * bend - lean * 0.35);
       p.elbow[i].set(s * 0.55, -0.35, 1);
       p.grip[i].set(-s * 0.25, 0.25 + 0.6 * bend, -1).normalize();
       p.pole[i].set(0, 1, 0);
@@ -229,6 +247,26 @@ export class Rig {
     p.turn(_q1.setFromAxisAngle(UP, -w.heading));
     if (w.tilt) p.turn(w.tilt);
     if (w.hands) for (const i of [0, 1]) p.hand[i].copy(w.hands[i]).sub(this.origin);
+    // ---- apoyo fijo: el pie que pisa se queda clavado; el que vuela corrige hasta su sitio
+    const free = !w.tilt && (act === 'stand' || act === 'radio' || act === 'wave' || act === 'point');
+    for (const i of [0, 1]) {
+      const g = this.grd[i], o = this.grd[1 - i], F = p.foot[i], X = this.origin.x + F.x, Z = this.origin.z + F.z;
+      if (!free) { g.off.set(0, 0, 0); g.dy = 0; g.at.set(X, 0, Z); g.yaw = w.heading; g.down = false; g.step = 0; continue; }
+      const u = (this.phase + (i ? 0.5 : 0)) % 1, walking = v > 0.22, stance = walking ? u < duty : g.step <= 0;
+      if (stance) {
+        if (!g.down) { g.at.set(X + g.off.x, 0, Z + g.off.z); g.yaw = w.heading + g.dy; g.down = true; }
+        g.off.set(g.at.x - X, 0, g.at.z - Z); g.dy = wrapAngle(g.yaw - w.heading);
+        const L = Math.hypot(g.off.x, g.off.z), far = walking ? 0.30 : 0.10;
+        if (L > 0.9) { g.off.set(0, 0, 0); g.dy = 0; g.down = false; }
+        else if (!walking && (L > far || Math.abs(g.dy) > 0.34) && o.step <= 0) { g.step = 1; g.down = false; }
+        else if (walking && L > far) { g.off.multiplyScalar(far / L); g.at.set(X + g.off.x, 0, Z + g.off.z); }
+      } else {
+        g.down = false;
+        const k = Math.exp(-dt * (walking ? 13 : 11)); g.off.multiplyScalar(k); g.dy *= k;
+        if (g.step > 0) { g.step = walking ? 0 : g.step - dt / 0.30; F.y += Math.sin(Math.PI * clamp01(g.step)) * 0.055; }
+      }
+      F.x += g.off.x; F.z += g.off.z; const a = clamp(g.dy, -0.7, 0.7); if (Math.abs(a) > 0.002) { _q0.setFromAxisAngle(UP, -a); p.fq[i].premultiply(_q0); p.knee[i].applyQuaternion(_q1.setFromAxisAngle(UP, -a * 0.6)); }
+    }
     // los pies pisan el terreno real
     if (act !== 'lie' && act !== 'sit' && !w.tilt) for (const i of [0, 1]) p.foot[i].y += clamp(this.field.height(w.pos.x + p.foot[i].x, w.pos.z + p.foot[i].z) - w.pos.y, -0.35, 0.35);
     this.m.root.position.copy(this.origin);
@@ -250,7 +288,7 @@ export class Rig {
 
     // ---------- objetivos
     const lat = clamp(p.latAcc / 9.81, -1.35, 1.35);
-    const lean = this.lean.step(ski ? Math.atan(lat) * 0.86 * smoothstep(1.5, 7, v) : p.steer * 0.12, dt);
+    const lean = this.lean.step(ski ? (Math.atan(lat) * 0.80 + p.edge * 0.10) * smoothstep(1.5, 7, v) : p.steer * 0.10, dt);
     const fast = smoothstep(5, 9, v);
     const hockey = p.brake * fast, snow = p.brake * (1 - fast);
     const skiYaw = this.skiYaw.step(ski ? p.stopSide * hockey * 1.12 : 0, dt);
@@ -266,13 +304,16 @@ export class Rig {
     // vibración del terreno: las piernas trabajan aunque el torso vaya quieto
     const chatter = noise2(p.pos.x * 0.8 + p.pos.z * 0.9, 3) * 0.022 * smoothstep(4, 16, v) * (ski ? 1 : 0) * (1.35 - p.groom * 0.8);
     const unweight = Math.abs(p.steer) < 0.35 && Math.abs(lean) > 0.18 ? 0.05 : 0; // extensión entre giro y giro
-    const hipT = 0.80 + 0.075 * idle - 0.17 * tuck - 0.10 * Math.abs(lean) - 0.21 * p.crouch - 0.26 * p.impact * (inAir ? 0 : 1)
+    // aceleración a lo largo: al frenar el cuerpo se carga adelante, al acelerar se queda un punto atrás
+    const al = this.along.step(ski ? clamp((v - this.rideV) / Math.max(dt, 1e-3), -7, 5) : 0, dt); this.rideV = v;
+    const ld = clamp(p.load - 1, -0.6, 1.4) * (ski ? 1 : 0);
+    const hipT = -0.085 * ld * smoothstep(2, 7, v) + 0.80 + 0.075 * idle - 0.17 * tuck - 0.10 * Math.abs(lean) - 0.21 * p.crouch - 0.26 * p.impact * (inAir ? 0 : 1)
       - 0.08 * hockey - 0.06 * wedge + unweight - 0.04 * smoothstep(8, 20, v) - 0.12 * air * smoothstep(0.15, 0.5, p.airT) + 0.035 * Math.sin(this.stroke) * push;
     const hip = this.hip.step(hipT, dt) + chatter + Math.sin(t * 1.7) * 0.006 * idle;
-    const pitch = this.pitch.step(0.44 - 0.27 * idle + 0.72 * tuck + 0.26 * p.crouch + 0.34 * p.impact + 0.08 * Math.abs(lean) + 0.1 * air
+    const pitch = this.pitch.step(0.44 - 0.27 * idle + 0.72 * tuck + 0.26 * p.crouch + 0.34 * p.impact + 0.08 * Math.abs(lean) + 0.1 * air + 0.075 * ld * smoothstep(2, 7, v) - clamp(al * 0.018, -0.09, 0.05)
       + push * (0.18 + 0.24 * Math.sin(this.stroke)), dt);
     // el torso mira valle abajo; las piernas giran por debajo
-    const twist = this.twist.step(clamp(-p.yawRate * 0.26, -0.45, 0.45) * (1 - tuck), dt);
+    const twist = this.twist.step(clamp(-p.yawRate * 0.34, -0.55, 0.55) * (1 - tuck), dt);
     const look = this.look.step(clamp(p.yawRate * 0.42, -0.6, 0.6) + (idle > 0.5 ? noise2(t * 0.22, 8) * 0.7 * idle : 0), dt);
 
     // ---------- marco de referencia
@@ -296,7 +337,7 @@ export class Rig {
     const q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
     for (const i of [0, 1]) {
       const s = i ? 1 : -1;
-      const lead = 0.15 * Math.sin(lean) * s + 0.02 * s * idle;
+      const lead = 0.19 * Math.sin(lean) * s + 0.02 * s * idle;
       const yaw = skiYaw - s * wedge * 0.25 + (inAir ? s * 0.02 : 0);
       const f = F.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(R, Math.sin(yaw));
       const off = rel(lead - Math.sin(skiYaw) * s * stance * 0.6, s * stance * Math.cos(skiYaw), 0);
@@ -342,13 +383,13 @@ export class Rig {
       return a.multiply(q2.setFromAxisAngle(FWD, roll)).multiply(new THREE.Quaternion().setFromAxisAngle(UP, -yaw)).multiply(new THREE.Quaternion().setFromAxisAngle(_x.set(1, 0, 0), -pit));
     };
     const fr = this.fallSide * 1.32 * fall;
-    const qP = basis(torsoYaw * 0.35 + skiYaw * 0.55, pitch * 0.62, lean * 0.62 + fr);
-    const qS = basis(torsoYaw * 0.7 + skiYaw * 0.22, pitch * 0.92, lean * 0.40 + fr);
+    const qP = basis(torsoYaw * 0.35 + skiYaw * 0.55, pitch * 0.62, lean * 0.66 + fr);
+    const qS = basis(torsoYaw * 0.7 + skiYaw * 0.22, pitch * 0.92, lean * 0.30 + fr);
     const breathe = Math.sin(t * 1.7) * 0.012 * (0.4 + idle);
-    const qC = basis(torsoYaw + push * 0, pitch * 1.18 + breathe + 0.35 * fall, lean * 0.24 + fr);
+    const qC = basis(torsoYaw + push * 0, pitch * 1.18 + breathe + 0.35 * fall, lean * 0.04 + fr);
     pose.P.copy(P); pose.q[0].copy(qP); pose.q[1].copy(qS); pose.q[2].copy(qC);
     // la cabeza se mantiene nivelada y se adelanta a la curva
-    pose.q[3].copy(basis(look, lerp(0.10, 0.02, idle) + 0.12 * tuck + 0.3 * fall, lean * 0.12 + fr * 0.8));
+    pose.q[3].copy(basis(look, lerp(0.10, 0.02, idle) + 0.12 * tuck + 0.3 * fall, lean * 0.05 + fr * 0.8));
     for (const i of [0, 1]) {
       const s = i ? 1 : -1;
       pose.knee[i].set(0, 0, -1).applyQuaternion(pose.fq[i]).addScaledVector(R, Math.sin(lean) * 0.5 - s * wedge * 0.3 + s * 0.08);

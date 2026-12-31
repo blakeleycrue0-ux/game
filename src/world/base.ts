@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Builder, M, structMaterial, type Aabb, type P3 } from './build';
 import { AID, BASE, LIFT_BOT, LIFT_TOP, liftX } from './layout';
 import { SIGN } from './signs';
+import { furnish } from './furnish';
 import { G } from '../shaders';
 import type { HeightField } from './terrain';
 
@@ -130,7 +131,7 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   for (let i = 0; i < 6; i++) {
     const x = -54.75 + i * 0.56, z = R.z1; b.box(x, fl + 0.06, z - 0.52, x + 0.54, fl + 2.0, z, M.paint, i === 3 ? C.red : 0x5a626b); b.box(x + 0.012, fl + 0.08, z - 0.535, x + 0.528, fl + 1.98, z - 0.52, M.paint, i === 3 ? 0xb01d12 : 0x68717b, false, 's');
     for (let k = 0; k < 4; k++) b.box(x + 0.16, fl + 1.70 + k * 0.045, z - 0.54, x + 0.38, fl + 1.715 + k * 0.045, z - 0.533, M.paint, C.black); b.box(x + 0.44, fl + 1.0, z - 0.56, x + 0.465, fl + 1.16, z - 0.535, M.metal, C.steel);
-    b.quad([x + 0.35, fl + 1.44, z - 0.537], [x + 0.19, fl + 1.44, z - 0.537], [x + 0.19, fl + 1.60, z - 0.537], [x + 0.35, fl + 1.60, z - 0.537], M.sign, 0xffffff, [SIGN.num[0] + i * 53 / 1024, SIGN.num[1], SIGN.num[0] + (i + 1) * 53 / 1024, SIGN.num[3]]);
+    b.quad([x + 0.35, fl + 1.44, z - 0.537], [x + 0.19, fl + 1.44, z - 0.537], [x + 0.19, fl + 1.60, z - 0.537], [x + 0.35, fl + 1.60, z - 0.537], M.sign, 0xffffff, [SIGN.num[0] + i * 53 / 2048, SIGN.num[1], SIGN.num[0] + (i + 1) * 53 / 2048, SIGN.num[3]]);
   }
   b.solid.push({ x0: -54.8, x1: -51.4, z0: R.z1 - 0.55, z1: R.z1, y0: 0, y1: 2.1 });
   // estantería de material: cajas, férulas, mantas, cuerdas, camilla de cuchara
@@ -201,10 +202,11 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   type Uv4 = [number, number, number, number];
   post(-20.5, 28.2, [SIGN.blue, SIGN.lift, SIGN.slow], -Math.PI / 2 + 0.15);
   // montones de nieve apartada en los bordes
-  for (const [x, z, w, d, t] of [[-76, 58.5, 22, 3.6, 1.2], [-30, 59.6, 12, 3, 1.0], [-77.4, 33, 3.0, 22, 1.1], [-40, 14.2, 13, 2.8, 0.9]]) b.drift(x, z, x + w, z + d, () => -0.25, t, 10, 8, 0.14);
+  for (const [x, z, w, d, t] of [[-76, 58.5, 22, 3.6, 1.2], [-30, 59.6, 12, 3, 1.0], [-77.4, 33, 3.0, 22, 1.1], [-40, 14.2, 13, 2.8, 0.9]]) b.drift(x, z, x + w, z + d, (q, w2) => -0.42 - 0.35 * Math.max(0, (2 * (q - x) / w - 1) ** 6 + (2 * (w2 - z) / d - 1) ** 6), t + 0.15, 14, 10, 0.16);
   // banco
   b.box(px + 0.35, 0.44, 43.1 - 0.9 + 0.0, px + 0.36, 0.45, 43.1 - 0.89, M.planks, C.pine);
 
+  furnish(b, g);
   const mat = structMaterial(sign), glass = structMaterial(sign, { glass: true }), group = new THREE.Group();
   const add = (bb: Builder, m: THREE.Material, y: number, order = 0) => { const o = new THREE.Mesh(bb.geometry(), m); o.position.y = y; o.updateMatrixWorld(); o.matrixAutoUpdate = false; o.renderOrder = order; group.add(o); return o; };
   const house = add(b, mat, BASE.y); add(g, glass, BASE.y, 60);

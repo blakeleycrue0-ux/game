@@ -8,6 +8,46 @@ Las tareas terminadas no se borran: cambian de estado.
 
 El juego es ahora **Mountain Rescue**: base transitable, patrullero nuevo y seis misiones que se completan de principio a fin. **Falta probarlo en un iPhone real**: todo se ha comprobado en un contenedor sin tarjeta gráfica, así que no hay medida de fotogramas por segundo.
 
+## Prioridad 1 · Mando de PS5
+
+**Pendiente de verificar con un DualSense físico.** "Probado" significa aquí con un mando simulado por programa.
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Detección, primera pulsación y desconexión | Probado | Mando simulado. Al desconectarse, pausa |
+| Giro, bola, freno, salto, cámara, recuperarse, interactuar, pausa y recentrar | Probado | Mando simulado, en disposición estándar y sin remapear |
+| Zonas muertas configurables y respuesta progresiva | Probado | Pruebas numéricas |
+| Menús con el mando | Probado | Mando simulado |
+| Vibración | Hecho | Sin comprobar |
+| DualSense real en Chrome y Safari del Mac | Pendiente | Lo prueba el usuario |
+
+## Realismo · Diciembre de 2026
+
+"Probado" es con capturas dentro del juego y, donde se indica, con medida o robot. El tacto en vivo lo juzga el usuario.
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Rescatista: tejido mate, casco, gafas, reposo, arranque, parada y giro con peso | Probado | Capturas |
+| Pies sin patinar | Probado | Medido: 0,3 mm por fotograma de media andando; hasta 11 mm en medias vueltas |
+| Física del esquí: canto progresivo, carga, derrape que luego muerde, frenada, aire y aterrizaje | Probado | 17 pruebas y seis misiones; falta juzgar el tacto |
+| Interior de la base: operaciones, enfermería, descanso, taquillas y garaje | Probado | Capturas y misiones |
+| Exterior: máquina pisanieves, leña, combustible, vallas, señales, antena, huellas y roderas | Probado | Capturas |
+| Nieve con relieve, zonas pisadas y montones | Probado | Capturas |
+| Bosque: alerces, troncos secos, tocones, matas, hierba, piedras y troncos caídos | Probado | Capturas y robot |
+| Plantas y ramas que se apartan al pasar | Hecho | Falta verlo en movimiento |
+| Helicóptero y moto rehechos | Probado | Capturas; la cabina del helicóptero no tiene interior visible |
+| Luz, oclusión ambiental y garaje iluminado | Probado | Capturas; la oclusión solo en calidad alta |
+| Rendimiento | Falta pulido | Calidad alta: unos 450 dibujados y 1,85 M de triángulos en pista (antes 420 y 1,38 M). Fotogramas por segundo sin medir en un equipo real |
+
+## Siguientes fases, en este orden
+
+| Tarea | Estado |
+|---|---|
+| Telesilla: estaciones redondeadas, pilonas, cable, sillas, embarque y desembarque | Pendiente, después de la prueba con el mando |
+| Panel de control, parada de emergencia y averías simuladas | Pendiente |
+| Helicóptero como primera misión guionizada | Falta pulido: ya existe la misión de evacuación; revisar modelo, sonido y animación |
+| Pulido de luz, animación, sonido, física y rendimiento | Pendiente |
+
 ## Mountain Rescue · A. Imagen
 
 | Tarea | Estado | Nota |
@@ -16,8 +56,8 @@ El juego es ahora **Mountain Rescue**: base transitable, patrullero nuevo y seis
 | Pista pisada, nieve polvo, hielo, rocas, carteles | Probado | Capturas |
 | Telecabina en marcha con estaciones y cabinas | Probado | Capturas |
 | Pista de servicio | Falta pulido | Es sencilla |
-| Fundido de árboles cercanos | Falta pulido | Punteado visible a pocos metros |
-| Interior de la base | Falta pulido | Algo oscuro y con mobiliario sencillo |
+| Fundido de árboles cercanos | Falta pulido | Ya no hay punteado junto a la cámara; queda algo en el cambio de detalle a media distancia |
+| Interior de la base | Probado | Rehecho en la fase de realismo |
 
 ## Mountain Rescue · B. Patrullero
 
@@ -134,7 +174,9 @@ Lo que sigue es la primera versión, solo de esquí. Se conserva en `jugar/anter
 
 ## Siguiente paso recomendado
 
-Jugar "Esquiador herido" en un iPhone con `?fps` y apuntar fotogramas, comodidad de la palanca y mareo de la cámara. Después, por orden:
+Probar la bajada con el DualSense y anotar giro, freno, salto y cámara. Con eso ajustado, empezar el telesilla.
+
+También queda jugar "Esquiador herido" en un iPhone con `?fps` y apuntar fotogramas, comodidad de la palanca y mareo de la cámara. Después, por orden:
 
 1. Ajustar calidad, giro y cámara con esas notas.
 2. Escuchar y equilibrar el sonido: nadie lo ha oído todavía.

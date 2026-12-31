@@ -6,9 +6,9 @@ import type { Act } from './rig';
 
 export class Walk {
   pos = new Vec(); vel = new Vec();
-  heading = 0; speed = 0; act: Act = 'stand'; look = 0;
+  heading = 0; speed = 0; yaw = 0; act: Act = 'stand'; look = 0;
   constructor(private w: World, private near: (x: number, z: number) => Obstacle[] | undefined) {}
-  place(x: number, z: number, heading: number) { this.pos.set(x, this.w.height(x, z), z); this.vel.set(0, 0, 0); this.heading = heading; this.speed = 0; this.act = 'stand'; }
+  place(x: number, z: number, heading: number) { this.pos.set(x, this.w.height(x, z), z); this.vel.set(0, 0, 0); this.heading = heading; this.speed = this.yaw = 0; this.act = 'stand'; }
 
   /** `mx,mz`: dirección deseada en mundo, módulo 0..1. */
   step(dt: number, mx: number, mz: number, run: boolean) {
@@ -21,8 +21,15 @@ export class Walk {
     const ux = m > 0.01 ? mx / m : 0, uz = m > 0.01 ? mz / m : 0;
     const g = (this.w.height(this.pos.x + ux, this.pos.z + uz) - this.w.height(this.pos.x, this.pos.z));
     top *= (1 - 0.42 * powder) * clamp(1 - Math.max(0, g) * 1.1 - Math.max(0, -g - 0.3) * 0.5, 0.3, 1);
-    if (m > 0.05 && free) this.heading = wrapAngle(this.heading + wrapAngle(Math.atan2(ux, -uz) - this.heading) * (1 - Math.exp(-9 * dt)));
-    this.vel.x = damp(this.vel.x, ux * top, 9, dt); this.vel.z = damp(this.vel.z, uz * top, 9, dt);
+    // se gira con los pies: el cuerpo encara primero y avanza hacia donde mira; corriendo la vuelta es más abierta
+    let off = 0;
+    if (m > 0.05 && free) { off = wrapAngle(Math.atan2(ux, -uz) - this.heading); this.yaw = damp(this.yaw, clamp(off * 8, -1, 1) * Math.min(Math.abs(off) * 8, lerp(6.4, 4.4, smoothstep(1.5, 3.5, this.speed))), 16, dt); }
+    else this.yaw = damp(this.yaw, 0, 14, dt);
+    this.heading = wrapAngle(this.heading + this.yaw * dt);
+    const face = m > 0.05 ? clamp(Math.cos(off), 0, 1) ** 1.5 : 0, now = this.speed, want = top * face;
+    const go = now + clamp(want - now, -(5.2 + now) * dt, (3.4 + 1.4 * m) * dt); // arrancar y pararse cuesta un paso
+    const hx = Math.sin(this.heading), hz = -Math.cos(this.heading);
+    this.vel.x = damp(this.vel.x, hx * go, 20, dt); this.vel.z = damp(this.vel.z, hz * go, 20, dt);
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
     this.w.push(this.pos, 0.30, this.vel);
     for (const o of this.near(this.pos.x, this.pos.z) ?? []) {

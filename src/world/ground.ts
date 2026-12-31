@@ -1,14 +1,27 @@
 /** Suelo que pisan todos (nieve + suelos construidos) y colisión con cajas. */
 import type { Ground } from '../player/physics';
 import type { Aabb } from './build';
+import type { Log } from './under';
 import type { HeightField } from './terrain';
 import { AID, BASE, LIFT_BOT, LIFT_TOP } from './layout';
 import { GAR, PAD_H, ROOM } from './base';
 
 export class World implements Ground {
-  constructor(readonly field: HeightField, readonly solids: Aabb[]) {}
+  private logs = new Map<number, Log[]>();
+  constructor(readonly field: HeightField, readonly solids: Aabb[], logs: Log[] = []) {
+    for (const l of logs) for (let i = Math.floor((l.x - 4) / 8); i <= Math.floor((l.x + 4) / 8); i++) for (let j = Math.floor((l.z - 4) / 8); j <= Math.floor((l.z + 4) / 8); j++) { const k = i * 65536 + j; (this.logs.get(k) ?? this.logs.set(k, []).get(k)!).push(l); }
+  }
+  /** un tronco caído no es un muro: se pisa, se salta o te hace botar */
+  private over(x: number, z: number) {
+    let o = 0;
+    for (const l of this.logs.get(Math.floor(x / 8) * 65536 + Math.floor(z / 8)) ?? []) {
+      const s = Math.sin(l.rot), c = Math.cos(l.rot), dx = x - l.x, dz = z - l.z, a = Math.abs(dx * s + dz * c) - l.len / 2, d = Math.hypot(dx * c - dz * s, Math.max(0, a)) / 0.75;
+      if (d < 1) o = Math.max(o, l.r * 1.35 * Math.cos(d * 1.5708) ** 2);
+    }
+    return o;
+  }
   height(x: number, z: number) {
-    const h = this.field.height(x, z);
+    const h = this.field.height(x, z) + this.over(x, z);
     if (x > -80 && x < -44 && z > 10 && z < 58) {
       if (x > ROOM.x0 && x < ROOM.x1 + 0.3 && z > ROOM.z0 && z < ROOM.z1) return BASE.y + 0.08;
       if (x > GAR.x0 && x < GAR.x1 + 0.3 && z > GAR.z0 && z < GAR.z1) return BASE.y + 0.05;
