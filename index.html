@@ -21,12 +21,13 @@
     <span id="dist"></span>
     <div id="patient" hidden><span id="patientT"></span><i><i id="patientB"></i></i></div>
   </div>
+  <div id="alarm" role="alert"><i></i><div><b id="alarmT"></b><p id="alarmP"></p></div></div>
   <div id="radio" role="status"><header><i id="led"></i><b id="who"></b><span id="chan"></span><i id="bars"><u></u><u></u><u></u><u></u></i></header><p id="says"></p><div id="ropts"></div></div>
   <div id="mark" hidden><i id="markI"></i><span id="markT"></span></div>
   <div class="speed"><b id="kmh">0</b><span>km/h</span></div>
   <p id="note" role="status"></p>
   <nav>
-    <button id="bRadio" aria-label="Radio"><svg viewBox="0 0 24 24"><path d="M8 9h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1ZM9 9V3M10 13h4M10 16h4"/></svg></button>
+    <button id="bRadio" aria-label="Radio"><b id="bCount" hidden></b><svg viewBox="0 0 24 24"><path d="M8 9h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1ZM9 9V3M10 13h4M10 16h4"/></svg></button>
     <button id="bMap" aria-label="Plano"><svg viewBox="0 0 24 24"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14"/></svg></button>
     <button id="stop" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button>
   </nav>
@@ -54,12 +55,13 @@
     <button id="fly" class="plain" hidden>Vuelo de rescate</button>
     <button id="again" class="plain" hidden>Reiniciar bajada</button>
     <button id="padBtn" class="plain" aria-live="polite">Mando</button>
+    <button id="optsBtn" class="plain">Radio y avisos</button>
     <button id="pace" class="plain">Ritmo del día</button>
     <button id="mute" class="plain">Sonido activado</button>
   </section>
   <footer>
     <aside id="help"></aside>
-    <p id="credit">Helicóptero: <a href="https://sketchfab.com/3d-models/elicopter-smurd-romania-d505c4eba9ef46c1b8725d1977bd0263" target="_blank" rel="noopener">Elicopter SMURD Romania</a>, de <a href="https://sketchfab.com/solid3ddd" target="_blank" rel="noopener">solid3DDD</a>. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Adaptado para el juego. Ambulancia: carrocería <a href="https://github.com/cyberbotics/webots" target="_blank" rel="noopener">Mercedes-Benz Sprinter de Webots</a>, © Cyberbotics, <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a>, modificada.</p>
+    <p id="credit">Helicóptero: <a href="https://sketchfab.com/3d-models/elicopter-smurd-romania-d505c4eba9ef46c1b8725d1977bd0263" target="_blank" rel="noopener">Elicopter SMURD Romania</a>, de <a href="https://sketchfab.com/solid3ddd" target="_blank" rel="noopener">solid3DDD</a>. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Adaptado para el juego. Ambulancia: carrocería <a href="https://github.com/cyberbotics/webots" target="_blank" rel="noopener">Mercedes-Benz Sprinter de Webots</a>, © Cyberbotics, <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a>, modificada. Voces: sintéticas, con Piper; las de Central y piloto usan el <a href="https://datashare.ed.ac.uk/handle/10283/574" target="_blank" rel="noopener">Sharvard Corpus</a>, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, modificado.</p>
   </footer>
 </main>
 <div id="pads" role="dialog" aria-labelledby="padT"><section>
@@ -69,6 +71,11 @@
   <div id="padF"></div>
   <dl id="padH"></dl>
   <button id="padX" class="done">Listo</button><button id="padR" class="plain">Valores iniciales</button>
+</section></div>
+<div id="opts" role="dialog" aria-labelledby="optsT"><section>
+  <h2 id="optsT">Radio y avisos</h2>
+  <div id="optsF"></div>
+  <button id="optsX" class="done">Listo</button><button id="optsTry" class="plain">Probar la radio</button>
 </section></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

@@ -184,7 +184,7 @@ export function furnish(b: Builder, g: Builder) {
   // cubo de sal, papelera
   put(-45.35, 0, 37.95 - 0.55, 0, () => {}); b.rbox(-45.55, 0, 45.7, -45.05, 0.62, 46.05, 0.04, M.paint, 0xb8841c);
 
-  snowcat(b, -33.5, 0, 52.4, -0.35); solid(-35.6, 50.2, -31.4, 54.6, 2.9);
+  snowcat(b, -33.5, 0, 52.4, -0.35); solid(-35.6, 50.2, -31.4, 54.6, 2.9); solid(-34.6, 48.5, -30.4, 50.2, 1.1); solid(-36.4, 54.6, -32.6, 56.6, 1.1);
   void g; void xW; void xE;
 }
 

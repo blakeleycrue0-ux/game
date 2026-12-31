@@ -8,6 +8,19 @@ Las tareas terminadas no se borran: cambian de estado.
 
 El juego es ahora **Mountain Rescue**: base transitable, patrullero nuevo y seis misiones que se completan de principio a fin. **Falta probarlo en un iPhone real**: todo se ha comprobado en un contenedor sin tarjeta gráfica, así que no hay medida de fotogramas por segundo.
 
+## v0.9 · Mountain Rescue Operations
+
+Seis fases, con su estado detallado en `Docs/ALPINE_V09_PROGRESO.md`.
+
+| Fase | Estado |
+|---|---|
+| 1. Radio con voz, alarma general e incidencias simultáneas | Probado con pruebas automáticas y capturas. Falta la revisión del usuario |
+| 2. Física, colisiones y accidentes | Pendiente |
+| 3. Población, conversaciones y equipos con funciones | Pendiente |
+| 4. Centro médico y vehículos | Pendiente |
+| 5. Telesillas y clima | Pendiente |
+| 6. Jornada y eventos | Pendiente |
+
 ## Prioridades pendientes · pedidas el 31 de diciembre de 2026
 
 Versión estable de partida: `v0.8-rescate` (copia jugable en `jugar/anteriores/mountain-rescue-v0.8.html`). Está en prueba por el usuario: ambulancia, radio, helicóptero, animaciones y mundo abierto. No se empieza ninguna de estas tareas hasta recibir sus notas y las fotografías de Sierra Nevada.

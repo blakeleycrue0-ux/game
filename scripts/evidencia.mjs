@@ -47,6 +47,7 @@ const S = {
   v_esquia: async () => { await ev(`E.shift(10.5); game.free(); game.phys.reset(34,-420); game.phys.vel.set(0,-3,-10); game.chase.snap(game.phys)`); await film(+arg('sec', 9), '({steer:t<7.4?Math.sin(t*1.9)*-0.9:0,brake:t>7.6?1:0})', 15); },
   v_anda: async () => { await ev(`E.shift(10.5); g.walk.place(-24,30,0.4); E.cam([-19,1.5,24],()=>[g.walk.pos.x,g.walk.pos.y+0.95,g.walk.pos.z],38); game.chase.heading=0`); await film(+arg('sec', 8), '({x:t<2.6?-0.1:t<4.8?0.75:t<6.2?-0.8:0,y:t<2.6?0.7:t<4.8?0.35:t<6.2?0.55:0,run:t>4.8&&t<6.2})', 15); },
   ...(await import('./evidencia_mas.mjs').catch(() => ({ default: () => ({}) }))).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg, page }),
+  ...(await import('./evidencia_v09.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg, page }),
 };
 /** espera al destello de la baliza */
 async function flash() { await ev(`let best=0,at=0; const T=game.G.uTime; for(let i=0;i<90;i++){E.sim(1/60); const t=T.value; const v=(g.heli.craft.flash?.()??Math.pow(Math.max(0,Math.sin(t*5.2)),6)); if(v>0.93) break;}`); }

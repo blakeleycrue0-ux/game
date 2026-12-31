@@ -7,6 +7,7 @@
 | Three.js | npm | MIT | Motor de dibujo |
 | Helicóptero «[Elicopter SMURD Romania](https://sketchfab.com/3d-models/elicopter-smurd-romania-d505c4eba9ef46c1b8725d1977bd0263)» | [solid3DDD](https://sketchfab.com/solid3ddd), en Sketchfab | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Helicóptero de rescate. Ver «Helicóptero» |
 | Ambulancia, basada en «Mercedes-Benz Sprinter» | [Cyberbotics, Webots](https://github.com/cyberbotics/webots) | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) | Vehículo de rescate del valle (`src/assets/ambulancia.bin`) |
+| Voces de radio (sintéticas) | [Piper](https://github.com/OHF-Voice/piper1-gpl) con cuatro voces en español de [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) | Ver «Voces» | 315 frases en `src/assets/voces/` |
 | Descodificador meshoptimizer | Arseny Kapoulkine, [zeux/meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | Descomprime el modelo del helicóptero (`src/vendor/meshopt_decoder.js`) |
 
 Atribución del relieve: Terrain Tiles de Mapzen. Producido con datos y financiación de la Unión Europea: Copernicus, EU-DEM.
@@ -25,6 +26,21 @@ Atribución: modelo Mercedes-Benz Sprinter del simulador Webots, © Cyberbotics 
 
 Cambios respecto al original: malla compactada, rotulación propia de ambulancia, puente de luces, puertas traseras móviles, interior sanitario y niveles de detalle (`tools/ambulancia.mjs`, `src/world/van.ts`).
 
+## Voces
+
+Generadas en local con Piper (`scripts/voces.py`). Piper no va dentro del juego, solo el audio que produce. **Son voces sintéticas, no grabaciones.**
+
+| Voz | Datos de origen | Licencia indicada |
+|---|---|---|
+| `es_ES-sharvard-medium` | [Sharvard Corpus](https://datashare.ed.ac.uk/handle/10283/574), de Aubanel, García Lecumberri y Cooke | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). **Exige crédito**: está en el menú del juego y no se debe quitar |
+| `es_ES-davefx-medium` | Grabaciones de davefx | CC0 |
+| `es_MX-ald-medium` | Grabaciones de ald | Unlicense |
+| `es_MX-claude-high` | Voz «claude» de la comunidad hispana de Piper | Apache 2.0 |
+
+Cambios: tono y velocidad por personaje, volumen igualado y conversión a MP3. El filtro de radio lo aplica el juego.
+
+**A tener en cuenta si el juego se comercializa:** varias voces de Piper se entrenaron partiendo de la voz inglesa «lessac», cuyos datos tienen una licencia de investigación. Para un proyecto personal no plantea problema práctico; antes de vender el juego conviene revisarlo o poner grabaciones propias.
+
 ## Contenido propio
 
-Edificios, demás vehículos, árboles, sonido, texturas y carteles se generan con código propio. No hay logotipos comerciales fuera de los rótulos del helicóptero: la insignia médica es una cruz blanca genérica sobre fondo rojo. Las fotografías de referencia no se incluyen en el juego ni en el repositorio.
+Edificios, demás vehículos, árboles, efectos de sonido (también la sirena), texturas y carteles se generan con código propio. No hay logotipos comerciales fuera de los rótulos del helicóptero: la insignia médica es una cruz blanca genérica sobre fondo rojo. Las fotografías de referencia no se incluyen en el juego ni en el repositorio.

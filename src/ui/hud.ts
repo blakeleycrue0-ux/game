@@ -1,4 +1,6 @@
 /** Capa de interfaz: todo el DOM pasa por aquí. */
+import { Air, PRIO, type Line, type Way } from '../core/air';
+import { clips } from '../core/voices';
 import { AREA, BASE, AID, LIFT_BOT } from '../world/layout';
 import { drawMap, MAPW } from '../world/signs';
 import type { HeightField } from '../world/terrain';
@@ -6,15 +8,16 @@ import type { HeightField } from '../world/terrain';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const put = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };
 export const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-/** quién habla por radio; 1 = está en la montaña, con peor señal */
-export const ON_AIR = new Map([['Central', 0], ['Ambulancia', 0], ['Piloto', 1], ['Patrulla dos', 1]]);
+/** quién habla por radio y cómo llega: `field` está en la montaña, con peor señal. Los demás hablan cara a cara. */
+export const ON_AIR = new Map<string, Way>([['Central', 'near'], ['Ambulancia', 'near'], ['Puesto médico', 'near'], ['Remontes', 'near'], ['Piloto', 'field'], ['Bravo', 'field'], ['Charlie', 'field'], ['Apoyo', 'field'], ['Megafonía', 'pa']]);
 export interface Option { label: string; sub?: string; run(): void; off?: boolean }
 
 export class Hud {
-  private noteT = 0; private lines: { who: string; text: string; own?: boolean }[] = []; private lineT = 0;
+  private noteT = 0;
   private map?: HTMLCanvasElement;
-  open = false;
-  constructor(private f: HeightField, readonly touch: boolean, private onLine: (who: string, text: string, sec: number, radio: boolean, own: boolean) => void) { $('sheetX').onclick = () => this.close(); }
+  open = false; /** voces activadas: el mensaje dura lo que se tarda en decirlo */ voices = true;
+  readonly air = new Air((l) => { const c = clips(l.who, l.text), read = 1.7 + l.text.length * 0.052; return this.voices && c.full ? c.sec + (l.way === 'pa' ? 1.5 : 0.62) : read; }, (l, sec) => this.show(l, sec), () => this.onCut());
+  constructor(private f: HeightField, readonly touch: boolean, private onLine: (l: Line, sec: number) => void, private onCut: () => void) { $('sheetX').onclick = () => this.close(); }
   mode(m: string) { if (document.body.dataset.mode !== m) document.body.dataset.mode = m; }
   goal(t: string) { put($('goal'), t); }
   dist(t: string) { put($('dist'), t); }
@@ -26,27 +29,29 @@ export class Hud {
     $('patientB').style.transform = `scaleX(${Math.max(0.02, v / 100).toFixed(3)})`; p.classList.toggle('bad', v <= 35 || warn);
   }
   note(s: string, sec = 2) { const n = $('note'); n.textContent = s; n.classList.add('on'); this.noteT = sec; }
-  /** Frase de alguien. Si llega por radio, abre canal; si está delante, solo se lee. */
-  say(who: string, text: string, own = false) { this.lines.push({ who, text, own }); if (this.lineT <= 0) this.next(); }
-  hush() { this.lines = []; this.lineT = 0; this.drop(); $('radio').classList.remove('on'); }
-  get talking() { return this.lineT > 0; }
-  private next() {
-    const l = this.lines.shift(), r = $('radio');
-    if (!l) { if (this.q) this.face(this.q.who, this.q.text, 'Espera respuesta', 'wait'); else r.classList.remove('on'); return; }
-    const air = l.own || ON_AIR.has(l.who); this.lineT = 1.7 + l.text.length * 0.052; this.face(l.own ? 'Tú' : l.who, l.text, !air ? '' : l.own ? 'Transmitiendo' : 'Recibiendo', !air ? 'none' : l.own ? 'tx' : 'rx'); this.onLine(l.who, l.text, this.lineT, air, !!l.own);
+  /** Frase de alguien. Si llega por radio, abre canal; si está delante, se oye tal cual. */
+  say(who: string, text: string, own = false, prio: number = PRIO.mision) { this.air.push({ who, text, way: own ? 'own' : ON_AIR.get(who) ?? 'face', prio }); }
+  /** Prueba de radio desde los ajustes. */
+  test() { this.air.drop((l) => l.prio === PRIO.charla); this.say('Central', 'Patrulla Alfa, aquí Central. Prueba de radio.', false, PRIO.critica); }
+  hush() { this.air.drop(() => true); this.drop(); $('radio').classList.remove('on'); }
+  get talking() { return this.air.busy || this.air.list.some((l) => l.prio >= PRIO.mision); }
+  private show(l: Line, sec: number) {
+    const own = l.way === 'own', air = l.way !== 'face' && l.way !== 'pa';
+    this.face(own ? 'Tú' : l.who, l.text, l.ask ? 'Espera respuesta' : !air ? '' : own ? 'Transmitiendo' : 'Recibiendo', l.ask ? 'wait' : !air ? 'none' : own ? 'tx' : 'rx'); $('radio').dataset.urge = l.prio >= PRIO.critica ? '1' : ''; this.onLine(l, sec);
   }
-  private face(who: string, text: string, state: string, led: string) { const r = $('radio'); put($('who'), who); put($('says'), text); put($('chan'), state); r.dataset.led = led; r.dataset.field = ON_AIR.get(who) ? '1' : ''; r.classList.add('on'); }
+  private idle() { if (this.q) { this.face(this.q.who, this.q.text, 'Espera respuesta', 'wait'); $('radio').dataset.urge = ''; } else $('radio').classList.remove('on'); }
+  private face(who: string, text: string, state: string, led: string) { const r = $('radio'); put($('who'), who); put($('says'), text); put($('chan'), state); r.dataset.led = led; r.dataset.field = ON_AIR.get(who) === 'field' ? '1' : ''; r.classList.add('on'); }
   // ---- respuestas: se eligen sin dejar de esquiar
   private q: { who: string; text: string; opts: Option[]; i: number; t: number; end?: () => void } | null = null;
   get asking() { return !!this.q; }
-  ask(who: string, text: string, opts: Option[], o: { sec?: number; end?: () => void } = {}) {
-    this.q = { who, text, opts, i: 0, t: o.sec ?? 1e9, end: o.end }; $('radio').classList.add('ask'); if (this.lineT <= 0 && !this.lines.length) this.next();
+  ask(who: string, text: string, opts: Option[], o: { sec?: number; end?: () => void; prio?: number } = {}) {
+    this.q = { who, text, opts, i: 0, t: o.sec ?? 1e9, end: o.end }; $('radio').classList.add('ask'); this.air.push({ who, text, way: ON_AIR.get(who) ?? 'face', prio: o.prio ?? PRIO.mision, ask: true });
     $('ropts').replaceChildren(...opts.map((q, i) => { const b = document.createElement('button'), k = document.createElement('kbd'), s = document.createElement('span'); k.textContent = String(i + 1); s.textContent = q.label; b.append(k, s); if (q.sub) { const e = document.createElement('small'); e.textContent = q.sub; s.append(e); } b.disabled = !!q.off; b.onclick = () => this.pick(i); return b; })); this.mark();
   }
   private mark() { [...$('ropts').children].forEach((b, i) => b.classList.toggle('sel', i === this.q?.i)); }
   move(d: number) { const q = this.q; if (!q) return; for (let k = 0; k < q.opts.length; k++) { q.i = (q.i + d + q.opts.length) % q.opts.length; if (!q.opts[q.i].off) break; } this.mark(); }
-  pick(i = this.q?.i ?? 0) { const q = this.q, o = q?.opts[i]; if (!o || o.off) return; this.drop(); this.lines = this.lines.filter((l) => l.own); this.lineT = 0; o.run(); if (this.lineT <= 0) this.next(); }
-  drop() { this.q = null; $('radio').classList.remove('ask'); $('ropts').replaceChildren(); if (this.lineT <= 0) $('radio').classList.remove('on'); }
+  pick(i = this.q?.i ?? 0) { const q = this.q, o = q?.opts[i]; if (!o || o.off) return; this.drop(); this.air.drop((l) => l.ask || (l.prio === PRIO.mision && l.way !== 'own')); o.run(); if (!this.air.busy) this.idle(); }
+  drop() { this.q = null; this.air.drop((l) => !!l.ask); $('radio').classList.remove('ask'); $('ropts').replaceChildren(); if (!this.air.busy) $('radio').classList.remove('on'); }
   ring(v: boolean) { $('bRadio').classList.toggle('ring', v); }
   act(label: string | null, hold = 0) {
     const a = $('act'); a.classList.toggle('off', !label); if (label) put($('actT'), label);
@@ -58,11 +63,15 @@ export class Hud {
     const r = $('radio'); if (r.classList.contains('on')) { const b = r.getBoundingClientRect(); m.hidden = x > b.left - 40 && x < b.right + 30 && y > b.top - 12 && y < b.bottom + 34; } // la flecha no tapa la radio
     m.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; put($('markT'), text); m.dataset.edge = edge ? '1' : ''; $('markI').style.transform = `rotate(${edge.toFixed(2)}rad)`;
   }
+  /** Aviso de emergencia general, arriba y centrado, hasta que se da por terminada. */
+  alarm(title: string | null, text = '') { const a = $('alarm'); a.classList.toggle('on', !!title); if (title) { put($('alarmT'), title); put($('alarmP'), text); } }
+  /** emergencias abiertas, junto al botón de radio */
+  count(n: number) { const e = $('bCount'); e.hidden = !n; put(e, String(n)); }
   fade(v: boolean) { $('fade').classList.toggle('on', v); }
   update(dt: number) {
     if (this.noteT > 0 && (this.noteT -= dt) <= 0) $('note').classList.remove('on');
-    if (this.lineT > 0 && (this.lineT -= dt) <= 0) this.next();
-    const q = this.q; if (q && this.lineT <= 0 && !this.lines.length && (q.t -= dt) <= 0) { this.drop(); q.end?.(); }
+    const was = this.air.busy; this.air.tick(dt); if (was && !this.air.busy) this.idle();
+    const q = this.q; if (q && !this.air.busy && (q.t -= dt) <= 0) { this.drop(); q.end?.(); }
   }
   dev(t: string | null) { const d = $('dev'); d.hidden = t === null; if (t) d.textContent = t; }
 
@@ -84,7 +93,7 @@ export class Hud {
   get closable() { return !$('sheetX').hidden; }
 
   /** Plano de la estación: cima arriba, con posición, aviso y zona de búsqueda. */
-  showMap(me: { x: number; z: number; heading: number }, target: { x: number; z: number; r?: number; label: string } | null, others: { x: number; z: number; label: string }[]) {
+  showMap(me: { x: number; z: number; heading: number }, target: { x: number; z: number; r?: number; label: string } | null, others: { x: number; z: number; label: string; hot?: boolean }[]) {
     this.sheet('Plano de la estación', '', []);
     const c = $<HTMLCanvasElement>('sheetMap'); c.hidden = false;
     const W = 520, H = 1016, tall = innerHeight > innerWidth * 1.05, m = (this.map ??= drawMap(this.f, H, W, false));
@@ -96,7 +105,7 @@ export class Hud {
     const text = (t: string, X: number, Y: number, size = 26, w = 500) => { g.font = `${w} ${size}px ${F}`; g.textBaseline = 'middle'; const tw = g.measureText(t).width; X = Math.min(Math.max(8, X), c.width - tw - 8); g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,255,255,.92)'; g.strokeText(t, X, Y); g.fillStyle = '#14181e'; g.fillText(t, X, Y); };
     const dot = (x: number, z: number, t: string, r = 7, col = '#14181e') => { const [X, Y] = px(x, z); g.beginPath(); g.arc(X, Y, r + 3, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(X, Y, r, 0, 7); g.fillStyle = col; g.fill(); if (t) text(t, X + 16, Y); };
     dot(BASE.x, BASE.z, 'Base de rescate'); dot(AID.x, AID.z, 'Puesto médico'); dot(LIFT_BOT.x, LIFT_BOT.z, ''); { const [X, Y] = px(LIFT_BOT.x, LIFT_BOT.z); text('Telecabina', tall ? X - 60 : X - 150, Y + (tall ? 30 : 0)); }
-    for (const o of others) dot(o.x, o.z, o.label, 6, '#4d5661');
+    for (const o of others) dot(o.x, o.z, o.label, o.hot ? 8 : 6, o.hot ? '#b0170f' : '#4d5661');
     if (target) {
       const [X, Y] = px(target.x, target.z);
       if (target.r) { const r = (target.r / (MAPW.z0 - MAPW.z1)) * H; g.beginPath(); g.arc(X, Y, r, 0, 7); g.fillStyle = 'rgba(176,23,15,.16)'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#b0170f'; g.stroke(); text(target.label, X + r + 6, Y, 26, 600); } else dot(target.x, target.z, target.label, 10, '#b0170f');
