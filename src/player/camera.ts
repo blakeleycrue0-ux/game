@@ -73,8 +73,8 @@ export class ChaseCamera {
     if (this.idle > 2.2) { this.yaw += wrapAngle(h.heading + lerp(0.75, 0.42, fast) - this.yaw) * (1 - Math.exp(-(0.25 + 0.5 * fast) * dt)); this.tilt = damp(this.tilt, lerp(0.13, 0.20, fast), 0.6, dt); }
     if (this.back > 0) { this.back -= dt; this.yaw += wrapAngle(h.heading - this.yaw) * (1 - Math.exp(-7 * dt)); }
     this.yaw = wrapAngle(this.yaw);
-    this.focus.x = damp(this.focus.x, h.pos.x, 9, dt); this.focus.z = damp(this.focus.z, h.pos.z, 9, dt); this.focus.y = damp(this.focus.y, h.pos.y + 1.9, 6, dt);
-    const tall = clamp(1 / c.aspect - 0.8, 0, 1.4), D = 14.5 + fast * 3 + tall * 6, sx = Math.sin(this.yaw), sz = -Math.cos(this.yaw), ct = Math.cos(this.tilt);
+    /* centro del conjunto, cola incluida */ const cx = h.pos.x - Math.sin(h.heading) * 1.5, cz = h.pos.z + Math.cos(h.heading) * 1.5; this.focus.x = damp(this.focus.x, cx, 9, dt); this.focus.z = damp(this.focus.z, cz, 9, dt); this.focus.y = damp(this.focus.y, h.pos.y + 1.9, 6, dt);
+    const tall = clamp(1 / c.aspect - 0.8, 0, 1.4), D = 14.5 + fast * 3 + tall * 9, sx = Math.sin(this.yaw), sz = -Math.cos(this.yaw), ct = Math.cos(this.tilt);
     const pos = this.n.set(this.focus.x - sx * ct * D, this.focus.y + Math.sin(this.tilt) * D, this.focus.z - sz * ct * D), free = Math.max(0.35, this.field.ray(this.focus, pos, 0.4, false) - 0.03);
     this.dist = free < this.dist ? damp(this.dist, free, 10, dt) : damp(this.dist, free, 1.5, dt); pos.lerpVectors(this.focus, pos, this.dist);
     const g = this.field.height(clamp(pos.x, -380, 380), clamp(pos.z, -1370, 92)) + 1.1; if (pos.y < g) pos.y = g;

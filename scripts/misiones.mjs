@@ -36,6 +36,7 @@ const play = async (id) => {
       else if (g.mode === 'walk') {
         if (inn !== tin) { if (inn) { if (Math.abs(p.z - door.z) > 0.7 && p.x > -47.5) { tx = -48; tz = door.z; } else { tx = p.x < -47.3 && Math.abs(p.z - door.z) > 0.5 ? -47.4 : -43; tz = door.z; } } else { if (p.x > -44.5 && Math.abs(p.z - door.z) > 0.6) { tx = -43; tz = door.z; } else { tx = -48; tz = door.z; } } }
         else if (gar !== tgar) { if (p.x > -44 && Math.abs(p.z - 50.8) > 1.5) { tx = -42.5; tz = 50.8; } else { tx = gar ? -42 : -48.0; tz = 50.8; } }
+        if (m.evac === 'vuelo' && !inn && !tin && tz < 25 && p.z > 27) { tx = -39; tz = 24; } // rodea la fachada
         const drop = m.evac !== 'vuelo' && !tin && !tgar && !inn && !gar && d > 45;
         if (m.moto && g.sled.loaded && !lab.includes('moto') && g.sled.by === 'moto') { tx = g.moto.pos.x; tz = g.moto.pos.z; }
         else if (g.sled.loaded && !g.sled.by && !m.moto) { const h = g.sled.hitch(); tx = h.x; tz = h.z; }

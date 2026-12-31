@@ -45,7 +45,7 @@ El juego es ahora **Mountain Rescue**: base transitable, patrullero nuevo y seis
 |---|---|
 | Telesilla: estaciones redondeadas, pilonas, cable, sillas, embarque y desembarque | Pendiente, después de la prueba con el mando |
 | Panel de control, parada de emergencia y averías simuladas | Pendiente |
-| Helicóptero como primera misión guionizada | Falta pulido: ya existe la misión de evacuación; revisar modelo, sonido y animación |
+| Helicóptero como primera misión guionizada | Hecho: ver «Helicóptero SMURD» |
 | Pulido de luz, animación, sonido, física y rendimiento | Pendiente |
 
 ## Mountain Rescue · A. Imagen
@@ -155,6 +155,29 @@ Lo que sigue es la primera versión, solo de esquí. Se conserva en `jugar/anter
 | Coste de la lógica | Probado | 0,055 ms de media por fotograma en el contenedor |
 | Fotogramas por segundo en iPhone y Mac | Pendiente | Necesita los aparatos |
 
+## Helicóptero SMURD
+
+Modelo de solid3DDD (CC BY 4.0). El anterior se conserva: `?heli=antiguo`. La versión completa de antes está en `jugar/anteriores/mountain-rescue-v0.4.html` (etiqueta `v0.4-realismo`).
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Leer e inspeccionar el GLB | Hecho | 23 mallas, 199.820 triángulos, 4 materiales, 9 texturas de 1024, sin animaciones; rotores, turbinas y puertas separados |
+| Sustituir el modelo, con escala, orientación y altura | Probado | Capturas de cerca, a media distancia y en vuelo; los patines apoyan con menos de 4 cm de error |
+| Materiales: pintura, cristal, metal, interior | Probado | Capturas. Falta verlo en una pantalla real |
+| Rotores principal y de cola, y turbinas | Probado | Giran en sus ejes; a plena vuelta se ve el disco borroso |
+| Ocho estados, de apagado a motor apagándose | Probado | `scripts/vuelo.mjs`: 20 s de arranque y 30 s de parada |
+| Vuelo: despegue, crucero, frenada, estacionario y toma | Probado | Se inclina para acelerar; 3,5 m/s² y 17° como máximo; toca a 0,45 m/s |
+| No atraviesa el suelo ni da saltos | Probado | 0 fallos en dos idas y vueltas medidas a 60 Hz |
+| Nieve levantada por el rotor | Probado | Según altura y potencia; desaparece a 20 m. Usa la misma reserva de partículas |
+| Sombra en vuelo | Probado | Silueta real, más borrosa con la altura |
+| Fuselaje sólido a pie, con esquís y en moto | Hecho | La cámara tampoco lo atraviesa |
+| Misión «Vuelo de rescate» | Probado | El robot la completa: aviso, embarque, vuelo, atención, regreso y parada. También en el menú |
+| Rendimiento frente al anterior | Probado | Cerca, unos 130.000 triángulos más; en pista, casi igual. Tiempos solo por software |
+| Sonido por estado y distancia | Falta pulido | Sintetizado por código; nadie lo ha escuchado |
+| Grabaciones reales de helicóptero | Pendiente | Hace falta una fuente con licencia utilizable |
+| Fotogramas en iPhone | Pendiente | Necesita el aparato (`?fps`) |
+| Tripulación, camilla a bordo, cabrestante, médico | Pendiente | Aplazado a propósito. La carga del paciente es un fundido |
+
 ## Errores detectados
 
 | Error | Estado |
@@ -170,6 +193,8 @@ Lo que sigue es la primera versión, solo de esquí. Se conserva en `jugar/anter
 | Un toque muy corto en el botón de acción se perdía | Corregido |
 | El plano salía deformado en vertical | Corregido |
 | La entrega con la moto exigía acercarse demasiado | Corregido |
+| Los niveles de detalle del helicóptero salían vacíos y desaparecía en vuelo | Corregido |
+| En laderas de unos 37° algún choque con un árbol frenaba sin caída | Corregido |
 | Primer fotograma con un pico de 8 ms de lógica | Abierto, sin efecto visible |
 
 ## Siguiente paso recomendado

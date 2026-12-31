@@ -100,7 +100,7 @@ h1 { font-weight: 500; font-size: clamp(46px, 8.4vw, 112px); line-height: .96; l
 #go:disabled { background: rgb(255 255 255 / .8); cursor: default; }
 #go:not(:disabled):hover { background: #dfe5ee; }
 #bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #10151d; }
-.plain { display: block; margin-top: 10px; height: 44px; font-size: 15px; text-shadow: 0 1px 8px rgb(12 34 74 / .7); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgb(255 255 255 / .5); }
+.plain { display: block; text-align: left; margin-top: 10px; height: 44px; font-size: 15px; text-shadow: 0 1px 8px rgb(12 34 74 / .7); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgb(255 255 255 / .5); }
 #help { display: flex; flex-wrap: wrap; gap: 8px 26px; font-size: 15px; text-shadow: 0 1px 8px rgb(12 24 46 / .75); }
 #help b { font-weight: 600; margin-right: 7px; }
 dl { display: flex; flex-wrap: wrap; gap: 10px 44px; margin-top: 22px; text-shadow: 0 1px 12px rgb(12 34 74 / .6); }

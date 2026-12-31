@@ -1,6 +1,6 @@
 # Mountain Rescue
 
-Simulador de rescate en montaña en 3D para navegador (iPhone, Mac, Chromebook). Eres patrullero en una estación de los Alpes: te equipas en la base, contestas a la radio y resuelves seis rescates a pie, esquiando, en moto de nieve y con helicóptero. También hay bajada libre.
+Simulador de rescate en montaña en 3D para navegador (iPhone, Mac, Chromebook). Eres patrullero en una estación de los Alpes: te equipas en la base, contestas a la radio y resuelves siete rescates a pie, esquiando, en moto de nieve y con helicóptero. También hay bajada libre.
 
 Las situaciones médicas son una simulación simplificada, no una guía de primeros auxilios.
 
@@ -106,6 +106,6 @@ npm run e2e
 npm run misiones
 ```
 
-`npm run build` regenera `jugar/mountain-rescue.html`. `npm run e2e` prueba ese archivo con teclado y con un iPhone emulado (necesita Playwright). `npm run misiones` juega las seis misiones de principio a fin. `npm run shots` guarda capturas en `shots/`.
+`npm run build` regenera `jugar/mountain-rescue.html`. `npm run e2e` prueba ese archivo con teclado y con un iPhone emulado (necesita Playwright). `npm run misiones` juega las siete misiones de principio a fin. `npm run shots` guarda capturas en `shots/`.
 
 El estado del trabajo está en [Docs/TAREAS.md](Docs/TAREAS.md).

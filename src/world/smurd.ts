@@ -72,7 +72,7 @@ async function decode(size: number) {
     for (const [cnt, o, l] of m.lods) { const q = new Uint32Array(cnt); MeshoptDecoder.decodeGltfBuffer(new Uint8Array(q.buffer), cnt, 4, at(o, l), 'TRIANGLES'); I.set(q, c); /* el descodificador ignora byteOffset: necesita su propio buffer */ ranges.push([c, cnt]); c += cnt; }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3, true)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3, true)); geo.setAttribute('uv', new THREE.BufferAttribute(U, 2, true)); geo.setAttribute('aT', new THREE.BufferAttribute(T, 1));
-    geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0.5, 0.5, 0.5), 9); geos[m.name] = { geo, ranges };
+    geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.8, 1.6), 7); geos[m.name] = { geo, ranges };
   }
   const tex: Record<string, THREE.Texture> = {};
   await Promise.all(Object.entries(head.tex).map(async ([k, v]) => {
@@ -147,7 +147,7 @@ export async function loadSmurd(d: Detail): Promise<Craft> {
         float a = mix(0.30, 0.90, uFar), o = a + (1.0 - a) * fr; vec3 c = (vec3(0.012) * a * (1.0 - fr) + envi(R, 0.05) * fr) / o + uSunCol * sp * 3.0;
         gl_FragColor = vec4(grade(applyFog(c, vW)), clamp(o + sp, 0.0, 1.0));
       }` });
-  const root = new THREE.Group(), mesh = (k: string, mat: THREE.Material) => { const m = new THREE.Mesh(geos[k].geo, mat); m.frustumCulled = false; root.add(m); return m; };
+  const root = new THREE.Group(), mesh = (k: string, mat: THREE.Material) => { const m = new THREE.Mesh(geos[k].geo, mat); root.add(m); return m; };
   const mats = { frame: lit('frame'), body: lit('body'), interior: lit('interior') };
   const M = { frame: mesh('frame', mats.frame), body: mesh('body', mats.body), interior: mesh('interior', mats.interior), glass: mesh('glass', glass) }; M.glass.renderOrder = 30;
   // discos: una malla para los dos rotores
@@ -156,7 +156,7 @@ export async function loadSmurd(d: Detail): Promise<Craft> {
     for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2; for (const r of [r0, (r0 + r1) / 2, r1]) { dp.push(...(t === 1 ? [piv[0] + Math.sin(a) * r, piv[1] - 0.07, piv[2] + Math.cos(a) * r] : [piv[0], piv[1] + Math.sin(a) * r, piv[2] + Math.cos(a) * r])); du.push(r, a); dt2.push(t); } }
     for (let i = 0; i < n; i++) for (const e of [0, 1]) { const a = o + i * 3 + e; di.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); } }
   const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3)); dg.setAttribute('uv', new THREE.Float32BufferAttribute(du, 2)); dg.setAttribute('aT', new THREE.Float32BufferAttribute(dt2, 1)); dg.setIndex(di);
-  const disc = new THREE.Mesh(dg, discMaterial(u)); disc.frustumCulled = false; disc.renderOrder = 62; root.add(disc);
+  const disc = new THREE.Mesh(dg, discMaterial(u)); dg.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.8, 1.6), 8); disc.renderOrder = 62; root.add(disc);
   // luces: baliza roja en lo alto de la deriva, estroboscópicas y posición en los planos fijos, faro bajo el morro
   const L = [[0, 3.62, 6.72, 1, 0.06, 0.03, 0], [1.37, 1.95, 5.2, 0.05, 1, 0.25, 1], [-1.37, 1.95, 5.2, 1, 0.05, 0.03, 1], [0, 2.35, 7.12, 1, 1, 1, 2], [-0.87, 0.47, -3.3, 1, 0.94, 0.82, 3]], lp: number[] = [], lc: number[] = [], lq: number[] = [], li: number[] = [];
   L.forEach((l, i) => { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { lp.push(l[0], l[1], l[2]); lc.push(l[3], l[4], l[5], l[6]); lq.push(x, y); } li.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
@@ -167,7 +167,7 @@ export async function loadSmurd(d: Detail): Promise<Craft> {
         if (aC.w > 2.5) k *= smoothstep(0.1, 0.8, dot(normalize(cameraPosition - w.xyz), normalize(mat3(modelMatrix) * vec3(0.0, -0.35, -1.0))));
         vC = aC.rgb * k; vec4 mv = viewMatrix * w; float s = (0.10 + 0.0045 * length(mv.xyz)) * step(0.02, k); mv.xyz += normalize(-mv.xyz) * 0.18; mv.xy += uv * s; gl_Position = projectionMatrix * mv; }`,
     fragment: 'varying vec3 vC; varying vec2 vQ; void main(){ float r = length(vQ), g = pow(max(1.0 - r, 0.0), 2.6); gl_FragColor = vec4((vC + smoothstep(0.3, 0.0, r) * dot(vC, vec3(0.34))) * g, 1.0); }' }));
-  lamps.frustumCulled = false; lamps.renderOrder = 63; root.add(lamps);
+  lg.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.8, 1.6), 9); lamps.renderOrder = 63; root.add(lamps);
 
   // variantes para sombra: misma malla, nivel mínimo, sin materiales
   const flat = (k: 2 | 3, mat: THREE.Material) => { const g = new THREE.Group(); for (const n of ['frame', 'body', 'glass']) { const s = geos[n], q = new THREE.BufferGeometry(); for (const a of ['position', 'aT']) q.setAttribute(a, s.geo.getAttribute(a)); q.setIndex(s.geo.getIndex()); q.setDrawRange(...s.ranges[k]); const m = new THREE.Mesh(q, mat); m.frustumCulled = false; g.add(m); } return g; };
