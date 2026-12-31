@@ -121,7 +121,7 @@ async function boot() {
   $('bSwap').onclick = () => { if (playing()) game.swap(); };
   $('help').innerHTML = (touch
     ? [['Pulgar izquierdo', 'andar o girar'], ['Arrastrar a la derecha', 'mover la cámara'], ['Botón con texto', 'lo que puedes hacer ahí']]
-    : [['WASD o flechas', 'moverse'], ['Mayús', 'correr'], ['Ratón', 'arrastra para mirar'], ['E', 'usar'], ['F', 'esquís'], ['Espacio', 'saltar'], ['C', 'levantarte'], ['V', 'centrar cámara'], ['R', 'radio'], ['M', 'plano'], ['P', 'pausa']]
+    : [['WASD o flechas', 'moverse'], ['Mayús', 'esprintar'], ['X', 'agacharse'], ['Ratón', 'arrastra para mirar'], ['E', 'usar'], ['F', 'esquís'], ['Espacio', 'saltar'], ['C', 'levantarte'], ['V', 'centrar cámara'], ['R', 'radio'], ['M', 'plano'], ['P', 'pausa']]
   ).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
   const mute = () => { sound.setMuted(!sound.muted); $('mute').textContent = sound.muted ? 'Sonido apagado' : 'Sonido activado'; };
   const menu = (title: string, text: string, go: string, alt: string) => {
@@ -297,9 +297,9 @@ async function boot() {
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },
       manual(v: boolean) { manual = v; }, auto(v: boolean) { auto = v; },
-      sim(sec: number, c?: Partial<Controls> & { x?: number; y?: number; gas?: number; act?: boolean; run?: boolean }) {
+      sim(sec: number, c?: Partial<Controls> & { x?: number; y?: number; gas?: number; act?: boolean; run?: boolean; sprint?: boolean; low?: boolean }) {
         const k = Math.round(sec * 60);
-        if (c) { auto = false; Object.assign(input, { poll() {} }, { steer: 0, brake: 0, tuck: 0, jump: false, gas: 0, x: 0, y: 0, act: false, run: false }, c); }
+        if (c) { auto = false; Object.assign(input, { poll() {} }, { steer: 0, brake: 0, tuck: 0, jump: false, gas: 0, x: 0, y: 0, act: false, run: false, sprint: false, low: false }, c); }
         for (let i = 0; i < k; i++) { advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); }
       },
     },

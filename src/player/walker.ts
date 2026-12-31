@@ -6,15 +6,17 @@ import type { Act } from './rig';
 
 export class Walk {
   pos = new Vec(); vel = new Vec();
-  heading = 0; speed = 0; yaw = 0; act: Act = 'stand'; look = 0;
+  heading = 0; speed = 0; yaw = 0; act: Act = 'stand'; look = 0; low = 0; private wind = 1;
   constructor(private w: World, private near: (x: number, z: number) => Obstacle[] | undefined) {}
   place(x: number, z: number, heading: number) { this.pos.set(x, this.w.height(x, z), z); this.vel.set(0, 0, 0); this.heading = heading; this.speed = this.yaw = 0; this.act = 'stand'; }
 
   /** `mx,mz`: dirección deseada en mundo, módulo 0..1. */
-  step(dt: number, mx: number, mz: number, run: boolean) {
+  step(dt: number, mx: number, mz: number, run: boolean, sprint = false, low = false) {
+    this.low = damp(this.low, low && this.act === 'stand' ? 1 : 0, 6, dt); // aguante: el esprint se agota y se recupera
+    const fast = sprint && !low && this.wind > 0; this.wind = clamp(this.wind + (fast && this.speed > 3.2 ? -dt / 9 : dt / 6), this.wind <= 0 ? -0.25 : 0, 1); if (this.wind < 0) this.wind += dt / 6;
     const m = Math.min(1, Math.hypot(mx, mz)), free = this.act === 'stand' || this.act === 'radio';
     const powder = 1 - this.w.groomAt(this.pos.x, this.pos.z);
-    let top = lerp(1.75, 3.9, run ? 1 : smoothstep(0.75, 1, m) * 0.6) * m;
+    let top = lerp(1.75, 3.6, run ? 1 : smoothstep(0.75, 1, m) * 0.5) * m; if (fast) top = 5.4 * m; top *= 1 - 0.62 * this.low;
     if (this.act === 'radio') top = Math.min(top, 1.6);
     if (!free) top = 0;
     // cuesta arriba o en nieve honda cuesta

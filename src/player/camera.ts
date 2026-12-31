@@ -18,7 +18,7 @@ export class ChaseCamera {
   private shake = 0;
   private follow = 11;
   /** separación añadida, p. ej. con la camilla enganchada */
-  extra = 0;
+  extra = 0; private sway = new Spring(0, 0.8, 1); private heave = new Spring(0, 1.5, 0.75);
   private n = new THREE.Vector3();
   /** giro libre con el dedo; al soltar en marcha vuelve sola detrás */
   off = 0; tilt = 0.16; private idle = 9;
@@ -130,7 +130,8 @@ export class ChaseCamera {
     this.pitchH = damp(this.pitchH, lerp(0.95, 0.80, fast) + this.extra * 0.28 - this.slope * 1.7 * 1.0 - p.tuck * 0.18, 2.2, dt);
     const portrait = clamp(1 / c.aspect - 0.8, 0, 1.4);
     const d = this.dist * (1 + portrait * 0.06);
-    const pos = c.position.set(this.focus.x - sx * d, this.focus.y + this.pitchH - this.slope * d * 0.55 + Math.sin(pit) * d, this.focus.z - sz * d);
+    const lat = this.sway.step(-clamp(p.latAcc / 9.81, -1.1, 1.1) * 0.42 * smoothstep(5, 14, v), dt), hv = this.heave.step((p.mode === 'air' ? -0.30 : 0) + p.impact * -0.32, dt);
+    const pos = c.position.set(this.focus.x - sx * d - sz * lat, this.focus.y + this.pitchH + hv - this.slope * d * 0.55 + Math.sin(pit) * d, this.focus.z - sz * d + sx * lat);
     const ground = this.field.height(pos.x, pos.z) + 0.75;
     if (pos.y < ground) pos.y = ground;
     this.head.set(this.focus.x, this.focus.y + 0.3, this.focus.z);
@@ -145,7 +146,7 @@ export class ChaseCamera {
     c.up.set(0, 1, 0);
     c.lookAt(this.n);
     c.rotateZ(-this.roll.step(clamp(p.latAcc / 9.81, -1.2, 1.2) * 0.045, dt));
-    this.fov = damp(this.fov, lerp(54, 68, smoothstep(6, 29, v)), 1.8, dt);
+    this.fov = damp(this.fov, lerp(54, 71, smoothstep(6, 29, v)), 1.8, dt);
     // en vertical se abre el campo para no perder los lados de la pista
     const f = c.aspect < 1 ? 2 * Math.atan(Math.tan((this.fov * Math.PI) / 360) * lerp(1, 1.24, clamp((1 - c.aspect) / 0.55, 0, 1))) * 57.2958 : this.fov;
     if (Math.abs(c.fov - f) > 0.01) { c.fov = f; c.updateProjectionMatrix(); }

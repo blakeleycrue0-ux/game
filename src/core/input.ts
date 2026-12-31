@@ -9,7 +9,7 @@ export interface Hooks { pause(): void; mute(): void; map(): void; radio(): void
 export class Input implements Controls {
   steer = 0; brake = 0; tuck = 0; jump = false; gas = 0;
   /** palanca para andar: x derecha, y adelante */
-  x = 0; y = 0; run = false; act = false;
+  x = 0; y = 0; run = false; act = false; /** esprintar y agacharse, a pie */ sprint = false; low = false;
   touch = matchMedia('(pointer: coarse)').matches;
   /** arrastre de cámara acumulado desde la última lectura */
   dx = 0; dy = 0;
@@ -104,6 +104,7 @@ export class Input implements Controls {
     this.jump = has('Space') || this.btn.jump || p.held('cross');
     this.act = has('KeyE', 'Enter') || this.btn.act || this.tap || p.held('triangle'); this.tap = false;
     this.run = has('ShiftLeft', 'ShiftRight') || Math.hypot(this.ax, this.ay) > 0.93 || Math.hypot(p.x, p.y) > 0.93;
+    this.sprint = has('ShiftLeft', 'ShiftRight') || p.r2 > 0.5; this.low = has('KeyX', 'ControlLeft') || p.l2 > 0.5;
     const n = Math.max(1, Math.hypot(d, u));
     this.x = d || u ? d / n : this.ax || p.x; this.y = d || u ? u / n : this.ay || p.y;
   }

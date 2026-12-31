@@ -500,7 +500,7 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
     } else if (this.mode === 'walk') {
       const w = this.walk; w.act = this.busy ?? (this.radioT > 0 ? 'radio' : 'stand');
       const y = this.d.chase.heading, s = Math.sin(y), k = -Math.cos(y), ix = lock || this.busy ? 0 : input.x, iy = lock || this.busy ? 0 : input.y;
-      w.step(dt, s * iy - k * ix, k * iy + s * ix, input.run);
+      w.step(dt, s * iy - k * ix, k * iy + s * ix, input.run, input.sprint, input.low);
       if (w.speed > 0.3) { this.stride += w.speed * dt; const L = lerp(0.68, 1.15, smoothstep(1.6, 3.6, w.speed)); if (this.stride > L) { this.stride = 0; this.foot ^= 1; const h = w.heading, e = this.foot ? 0.10 : -0.10; if (!this.inside) tracks.print(w.pos.x + Math.cos(h) * e, w.pos.z + Math.sin(h) * e, h); sound.step(w.speed > 2.4, this.inside); } }
     }
     this.d.base.lift.update(dt); if (this.trip) this.rideStep(dt);
@@ -613,7 +613,7 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
     const me = this.pos;
     if (camera) {
       const lock = hud.open; if (!lock) chase.drag(input.dx, input.dy, this.mode === 'walk' || this.mode === 'fly' || this.mode === 'ride'); input.dx = input.dy = 0;
-      if (this.mode === 'walk') chase.walk(dt, this.walk, this.inside, this.busy === 'work' || this.busy === 'kneel' ? 1 : 0);
+      if (this.mode === 'walk') chase.walk(dt, this.walk, this.inside, this.busy === 'work' || this.busy === 'kneel' ? 1 : this.walk.low * 0.55);
       else if (this.mode === 'ride' && this.trip!.phase === 'viaje') { const c = this.d.base.lift.cabs[this.trip!.cab], q = this.walk.pos; chase.cabin(dt, q.x, q.y + 1.38, q.z, c.yaw); }
       else if (this.mode === 'ride') chase.walk(dt, this.walk, true, 0);
       else if (this.mode === 'fly') chase.heli(dt, this.heli);
@@ -634,8 +634,10 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
     const h = this.heli, d = h.pos.distanceTo(eye), v = clamp((d - this.hd) / Math.max(dt, 1e-3), -60, 60); this.hd = d;
     return { state: h.state, touch: h.phase === 'contacto', rpm: h.rpm, engine: h.engine, load: h.load, dist: d, away: v };
   }
+  private eye = new THREE.Vector3();
   private weather(dt: number) {
     const s = this.storm; G.uStorm.value = s; G.uHaze.value = 1 + s * 5; this.d.day.apply(s);
+    const e = this.d.chase.cam.position; if (dt > 0.004) { const q = G.uEyeV.value as THREE.Vector3, k = 1 - Math.exp(-dt * 6); q.x += ((e.x - this.eye.x) / dt - q.x) * k; q.y += ((e.y - this.eye.y) / dt - q.y) * k; q.z += ((e.z - this.eye.z) / dt - q.z) * k; if (q.length() > 45) q.set(0, 0, 0); } this.eye.copy(e);
     G.uWind.value.x += dt * s * 9; G.uWind.value.y += dt * s * 1.6; G.uWind.value.z += dt * s * 4;
   }
   private interface(cam: THREE.PerspectiveCamera) {

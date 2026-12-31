@@ -73,7 +73,7 @@ export class Pose {
 }
 
 export type Act = 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point';
-export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null }
+export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null; /** agachado 0..1 */ low?: number }
 
 export class Rig {
   private lean = new Spring(0, 2.1, 0.78);
@@ -168,7 +168,7 @@ export class Rig {
   /** A pie, de rodillas, tumbado… Todo en ejes locales y luego se gira al rumbo. */
   walk(dt: number, w: Walker) {
     this.t += dt;
-    const t = this.t + this.seed, p = this.pose, v = this.gait.step(w.speed, dt), move = smoothstep(0.10, 0.75, v), run = smoothstep(2.1, 3.4, v);
+    const t = this.t + this.seed, p = this.pose, v = this.gait.step(w.speed, dt), move = smoothstep(0.10, 0.75, v), run = smoothstep(2.1, 3.4, v), spr = smoothstep(3.7, 5.2, v), low = smoothstep(0, 1, w.low ?? 0);
     const inv = 1 / Math.max(dt, 1e-3), yr = clamp(wrapAngle(w.heading - this.h0) * inv, -7, 7); this.h0 = w.heading;
     // el cuerpo acusa los cambios: se echa adelante al arrancar, atrás al parar y hacia dentro al girar
     const ac = this.acc.step(clamp((w.speed - this.v0) * inv, -7, 6), dt), bank = this.bank.step(clamp(yr * w.speed * 0.055, -0.22, 0.22), dt); this.v0 = w.speed;
@@ -177,14 +177,14 @@ export class Rig {
     const e = (y: number, pit: number, r: number, o: THREE.Quaternion) => o.setFromAxisAngle(UP, -y).multiply(_q0.setFromAxisAngle(XAX, -pit)).multiply(_q1.setFromAxisAngle(FWD, r));
     const br = Math.sin(t * 1.6) * 0.012, look = w.look ?? 0;
     p.lift = 0;
-    const duty = lerp(0.64, 0.36, run), T = lerp(1.18, 0.66, smoothstep(0.6, 3.4, v)), S = v * T * duty;
+    const duty = lerp(0.64, 0.36, run) - 0.075 * spr, T = lerp(1.18, 0.66, smoothstep(0.6, 3.4, v)) - 0.07 * spr - 0.10 * low * move, S = v * T * duty;
     this.phase = (this.phase + (dt / T) * (v > 0.05 ? 1 : 0)) % 1;
     const ph = this.phase * Math.PI * 2;
     // ---- base: de pie o andando
     // en reposo el peso descansa en una pierna y cambia cada pocos segundos
     const still = 1 - move, hang = smoothstep(-0.18, 0.18, noise2(t * 0.09, 4)) * 2 - 1, slow = noise2(t * 0.23, 11);
     p.P.set(Math.cos(ph) * 0.030 * move * (1 - run) + (hang * 0.042 + slow * 0.010) * still, 0.972 - 0.022 * move - 0.05 * run - sag - 0.012 * still + (Math.cos(ph * 2 + 0.7) * lerp(0.020, 0.044, run)) * move + br * 0.2, 0.03 - 0.03 * run - ac * 0.006);
-    const lean = 0.055 * move + 0.17 * run + clamp(ac * 0.030, -0.12, 0.13), tw = Math.sin(ph) * lerp(0.13, 0.19, run) * move, rl = Math.cos(ph) * lerp(0.050, 0.035, run) * move;
+    const lean = 0.055 * move + 0.17 * run + 0.11 * spr + 0.30 * low + clamp(ac * 0.030, -0.12, 0.13), tw = Math.sin(ph) * lerp(0.13, 0.19, run) * move, rl = Math.cos(ph) * lerp(0.050, 0.035, run) * move;
     e(tw + hang * 0.07 * still, lean * 0.6 + 0.02 * still, rl + hang * 0.055 * still + bank * 0.7, p.q[0]);
     e(-tw * 0.1, lean + 0.03 * still, -rl * 0.3 - hang * 0.02 * still + bank * 0.8, p.q[1]);
     e(-tw * 0.85 - hang * 0.05 * still, lean * 1.1 + 0.055 * still + br, -rl * 0.55 - hang * 0.035 * still + bank * 0.6, p.q[2]);
@@ -204,6 +204,10 @@ export class Rig {
       p.elbow[i].set(s * 0.55, -0.35, 1);
       p.grip[i].set(-s * 0.25, 0.25 + 0.6 * bend, -1).normalize();
       p.pole[i].set(0, 1, 0);
+    }
+    if (low > 0.01) { // agachado: cadera abajo y atrás, espalda larga, manos delante de las rodillas
+      p.P.y -= 0.34 * low; p.P.z += 0.13 * low; p.q[3].multiply(_q0.setFromAxisAngle(XAX, 0.55 * low));
+      for (const i of [0, 1]) { const s = i ? 1 : -1; p.hand[i].y -= 0.30 * low; p.hand[i].z -= 0.26 * low; p.hand[i].x -= s * 0.07 * low; p.foot[i].x += s * 0.05 * low; p.knee[i].x += s * 0.22 * low; }
     }
     const act = w.act;
     if (act === 'radio') {

@@ -26,7 +26,7 @@ export const G = {
   uExpo: { value: 0.40 },
   /** ventisca 0..1 y desplazamiento acumulado del viento */
   uStorm: { value: 0 },
-  uWind: { value: new THREE.Vector3() },
+  uWind: { value: new THREE.Vector3() }, /** velocidad de la cámara */ uEyeV: { value: new THREE.Vector3() },
   /** luz del día sobre las constantes de cielo, noche 0..1, arrebol y vigencia de la sombra lejana horneada */
   uDayK: { value: new THREE.Vector3(1, 1, 1) }, uNight: { value: 0 }, uGlow: { value: 0 }, uFarSh: { value: 1 },
   /** luces de la estación (xyz, intensidad), cuántas hay, ajuste de exposición y linterna frontal */
