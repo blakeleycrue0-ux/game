@@ -193,7 +193,7 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
           vec2 s = q / vec2(0.52, 0.27); s.x += 0.5 * mod(floor(s.y), 2.0) + 0.22 * sin(floor(s.y) * 7.1); vec2 id = floor(s), f = abs(fract(s) - 0.5);
           float tone = texture2D(uNoise, id * 0.137 + 0.21).r; float jt = max(smoothstep(0.42, 0.49, f.x), smoothstep(0.38, 0.48, f.y));
           alb *= (0.55 + 0.95 * tone) * (0.75 + 0.5 * n2); alb = mix(alb, vec3(0.13), jt * 0.65 * mix(0.4, 1.0, det));
-        } else if (vM == 12) { gl = 1.0; spec = 0.16; }
+        } else if (vM == 12) { gl = 1.0; spec = 0.075; }
         else if (vM == 13) { alb *= 0.8 + 0.4 * n2; gl = 0.12; }
         else if (vM == 14) { alb *= 0.96 + 0.06 * n1; }
         else if (vM == 15) { // librea por píxel, en coordenadas del fuselaje
@@ -235,7 +235,7 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
         if (vM == 6) { gl_FragColor = vec4(grade(applyFog(vC * 5.5, vW)), 1.0); return; }
 
         float occ = 1.0;
-        if (ins > 0.5) { // rincones de la estancia
+        if (ins > 0.75) { // rincones de la estancia
           vec3 a = min(vW - uInMin, uInMax - vW); a = mix(a, vec3(9.0), step(0.6, abs(N)));
           occ = (0.55 + 0.45 * smoothstep(0.0, 0.8, a.x)) * (0.55 + 0.45 * smoothstep(0.0, 0.8, a.z)) * (0.62 + 0.38 * smoothstep(0.0, 0.6, a.y));
         }

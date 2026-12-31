@@ -108,14 +108,15 @@ function tube(b: Builder, pts: THREE.Vector3[], radii: number[], sides: number, 
 function mound(b: Builder, r: number, h: number, sides: number, rnd: () => number) {
   const top = b.vert(0, h, 0, V(0, 1, 0), 0, 0, 0.8, 3);
   let prev: number[] = [];
-  for (let k = 1; k <= 3; k++) {
-    const t = k / 3, row: number[] = [];
-    const j0 = rnd() * 9;
+  const j0 = rnd() * 9; rnd(); rnd();
+  sides = Math.round(sides * 1.8);
+  for (let k = 1; k <= 4; k++) {
+    const t = k / 4, row: number[] = [];
     for (let s = 0; s <= sides; s++) {
       const q = ((s % sides) / sides) * 6.283;
       const rr = r * t * (1 + 0.16 * Math.sin(q * 2 + j0) + 0.1 * Math.sin(q * 3 + j0 * 2));
-      const y = h * Math.cos(t * 1.5) - (k === 3 ? 0.45 : 0);
-      row.push(b.vert(Math.sin(q) * rr, y, Math.cos(q) * rr, V(Math.sin(q) * t * 0.6, 1, Math.cos(q) * t * 0.6).normalize(), 0, 0, 0.8 + 0.2 * t, 3));
+      const y = h * (0.5 + 0.5 * Math.cos(t * 3.0)) - (k === 4 ? 0.32 : 0.02);
+      row.push(b.vert(Math.sin(q) * rr, y, Math.cos(q) * rr, V(Math.sin(q) * Math.sin(t * 3.0) * 0.45, 1, Math.cos(q) * Math.sin(t * 3.0) * 0.45).normalize(), 0, 0, 0.8 + 0.2 * t, 3));
     }
     for (let s = 0; s < sides; s++)
       if (k === 1) b.i.push(top, row[s], row[s + 1]);
@@ -249,6 +250,56 @@ function pine(seed: number, h: number, bare: number, spread: number, lod: 0 | 1)
   return b.geo();
 }
 
+/** Frondosa o alerce sin aguja: esqueleto fino de ramas ascendentes. `dead`: tronco seco, tronchado. */
+function bare(seed: number, h: number, spread: number, dead: boolean, lod: 0 | 1) {
+  const b = new Builder(), r = rng(seed), bx = (r() - 0.5) * 1.1, bz = (r() - 0.5) * 1.1, tr = dead ? 0.21 : 0.15;
+  const at = (y: number) => { const t = y / h; return V(bx * t * t + Math.sin(t * 5 + seed) * 0.10, y, bz * t * t + Math.cos(t * 4.2 + seed) * 0.09 - 0.09); };
+  const rings = lod ? 4 : 9, pts: THREE.Vector3[] = [], rad: number[] = [], ao: number[] = [];
+  for (let k = 0; k <= rings; k++) { const t = k / rings; pts.push(at(k ? t * h : -0.8)); rad.push(tr * (k ? (dead ? 1 - 0.62 * t : Math.pow(1 - t, 0.85) + 0.02) : 1.4)); ao.push(1); }
+  tube(b, pts, rad, lod ? 4 : 8, ao);
+  if (dead) { const c = at(h), n = 5; for (let k = 0; k < n; k++) { const a = (k / n) * 6.283 + r(), q = tr * 0.32; tube(b, [c.clone().add(V(Math.cos(a) * q * 0.4, -0.15, Math.sin(a) * q * 0.4)), c.clone().add(V(Math.cos(a) * q, 0.1 + r() * 0.42, Math.sin(a) * q))], [q * 0.55, 0.006], 3, [0.9, 1]); } }
+  mound(b, tr * 4 + 0.45, 0.24, lod ? 6 : 9, r);
+  const limbs = dead ? 13 : lod ? 26 : 44;
+  for (let k = 0; k < limbs; k++) {
+    const t = (k + r() * 0.8) / limbs, y = lerp(h * (dead ? 0.22 : 0.14), h * 0.97, t), az = k * 2.4 + r() * 0.9, dir = V(Math.sin(az), 0, Math.cos(az)), sd = V(dir.z, 0, -dir.x), o = at(y);
+    const len = dead ? lerp(0.25, 1.5, r() * r()) : spread * Math.pow(1 - t, 0.72) * lerp(0.65, 1.12, r()) + 0.2, up = dead ? lerp(-0.35, 0.2, r()) : lerp(-0.12, 0.62, t), wob = (r() - 0.5) * 0.25;
+    const q = [0, 0.4, 0.75, 1].map((f) => o.clone().addScaledVector(dir, len * f).addScaledVector(sd, len * wob * Math.sin(f * 3)).add(V(0, len * (up * f + (dead ? 0 : 0.26 * f * f - 0.10 * Math.sin(f * 3.14))), 0)));
+    const base = Math.max(0.012, tr * 0.27 * (1.1 - t * 0.7));
+    tube(b, q, [base, base * 0.7, base * 0.45, 0.005], lod ? 3 : 4, [0.8, 0.9, 1, 1]);
+    if (dead || (lod && k % 2)) continue;
+    const m = lod ? 3 : 7;
+    for (let j = 0; j < m; j++) { const f = 0.25 + (0.72 * (j + r() * 0.7)) / m, i = Math.min(2, Math.floor(f * 3)), c = q[i].clone().lerp(q[i + 1], f * 3 - i), s = j % 2 ? 1 : -1, l = len * lerp(0.14, 0.34, r()) * (1.15 - f * 0.5) + 0.08;
+      tube(b, [c, c.clone().addScaledVector(dir, l * 0.55).addScaledVector(sd, s * l * 0.6).add(V(0, l * lerp(-0.1, 0.45, r()), 0)), c.clone().addScaledVector(dir, l * 0.95).addScaledVector(sd, s * l * 0.85).add(V(0, l * lerp(0, 0.75, r()), 0))], [lod ? 0.014 : 0.009, 0.006, 0.003], 3, [1, 1, 1]); }
+  }
+  return b.geo();
+}
+
+/** Tocón talado, con corona de nieve. */
+function stump(lod: 0 | 1) {
+  const b = new Builder(), r = rng(9), n = lod ? 6 : 14, H = 0.62;
+  tube(b, [V(0, -0.6, 0), V(0, 0.06, 0), V(0.01, 0.28, 0), V(0.02, H, 0.01)], [0.46, 0.38, 0.30, 0.285], n, [0.8, 0.85, 1, 1]);
+  const cap = b.vert(0.02, H + 0.15, 0.01, V(0, 1, 0), 0, 0, 1, 3); let prev: number[] = [];
+  for (let k = 1; k <= 3; k++) { const t = k / 3, row: number[] = []; for (let s = 0; s <= n; s++) { const q = ((s % n) / n) * 6.283, rr = (0.30 + 0.02 * Math.sin(q * 3)) * Math.sin(t * 1.6); row.push(b.vert(0.02 + Math.sin(q) * rr, H - 0.03 + 0.18 * Math.cos(t * 1.57), 0.01 + Math.cos(q) * rr, V(Math.sin(q) * t, 1.1 - t * 0.7, Math.cos(q) * t).normalize(), 0, 0, 1, 3)); } for (let s = 0; s < n; s++) if (k === 1) b.i.push(cap, row[s], row[s + 1]); else b.i.push(prev[s], row[s], prev[s + 1], prev[s + 1], row[s], row[s + 1]); prev = row; }
+  mound(b, 1.1, 0.26, lod ? 7 : 11, r);
+  return b.geo();
+}
+
+/** Mata de pino enano: ramas tumbadas con penachos, medio enterrada. */
+function shrub(seed: number, lod: 0 | 1) {
+  const b = new Builder(), r = rng(seed), n = lod ? 7 : 15;
+  for (let k = 0; k < n; k++) {
+    const az = (k / n) * 6.283 * 2 + r(), dir = V(Math.sin(az), 0, Math.cos(az)), len = lerp(0.55, 1.15, r()), hh = lerp(0.35, 1.05, r());
+    const p0 = V(dir.x * 0.1, -0.1, dir.z * 0.1), p1 = V(dir.x * len * 0.55, hh * 0.45, dir.z * len * 0.55), p2 = V(dir.x * len, hh, dir.z * len);
+    tube(b, [p0, p1, p2], [0.035, 0.022, 0.010], 3, [0.4, 0.6, 0.9]);
+    for (let q = 0; q < (lod ? 1 : 3); q++) { const c = p1.clone().lerp(p2, lod ? 0.8 : 0.1 + q * 0.45), s = lerp(0.42, 0.62, r()) * (lod ? 1.8 : 1);
+      for (let j = 0; j < (lod ? 1 : 2); j++) { const nn = dir.clone().multiplyScalar(0.5).add(V(r() - 0.5, r() * 0.9 + 0.1, r() - 0.5)).normalize(), x = V(0, 1, 0).cross(nn).normalize(), y = nn.clone().cross(x), ids: number[] = [];
+        for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const p = c.clone().addScaledVector(x, (u - 0.5) * s).addScaledVector(y, (v - 0.5) * s), m = p.clone().sub(c).multiplyScalar(0.8 / s).add(dir.clone().multiplyScalar(0.4)).add(V(0, 0.6, 0)).normalize(); ids.push(b.vert(p.x, p.y, p.z, m, (1 + 0.01 + u * 0.98) / 2, (1 + 0.01 + v * 0.98) / 2, lerp(0.5, 1, clamp01(p.y)), 1)); }
+        b.i.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]); } }
+  }
+  mound(b, 0.95, 0.20, lod ? 6 : 10, r);
+  return b.geo();
+}
+
 export function makeTrees(): TreeProto[] {
   const spruce: Conifer = {
     h: 19, r: 3.5, base: 0.9, trunk: 0.23, gap: 0.56, per: 6, exp: 0.98, pitchTop: 0.42, pitchLow: -0.42, curve: 0.42,
@@ -267,6 +318,10 @@ export function makeTrees(): TreeProto[] {
     ['pino', (l) => pine(5, 12.5, 0.36, 2.7, l), 0.21],
     ['pino-cembro', (l) => pine(18, 10.5, 0.17, 2.2, l), 0.2],
     ['joven', (l) => conifer({ ...spruce, h: 3.6, r: 1.05, base: 0.18, trunk: 0.05, gap: 0.27, per: 5, seed: 83, curtain: 0.2, widthK: 0.7, lean: 0.3 }, l), 0.05],
+    ['alerce', (l) => bare(29, 11.5, 2.5, false, l), 0.15],
+    ['seco', (l) => bare(71, 7.4, 1.4, true, l), 0.21],
+    ['tocon', (l) => stump(l), 0.32],
+    ['mata', (l) => shrub(13, l), 0.02],
   ];
   return defs.map(([name, f, trunk]) => {
     const lod0 = f(0), lod1 = f(1);

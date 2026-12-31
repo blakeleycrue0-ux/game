@@ -179,6 +179,11 @@ function material(o: Outfit) {
           float ear = min(${(EYE[1] + 0.012).toFixed(4)} - r.y, r.z - ${(EYE[2] + 0.02).toFixed(3)});
           alb = mix(alb, vec3(0.022), st(ear)); gl = mix(gl, 0.05, st(ear));
           if (uRescue > 0.5) badge(vec2((r.z - ${(EYE[2] + 0.10).toFixed(3)}) * sign(-r.x) * -1.0, r.y - ${(EYE[1] + 0.058).toFixed(4)}) , 0.024, alb, gl, cT);
+          vec2 hv = vec2(ax - 0.052, r.z - ${(EYE[2] + 0.085).toFixed(3)}); float top = st(r.y - ${(EYE[1] + 0.075).toFixed(3)});
+          float vent = 0.0; for (int k = 0; k < 3; k++) vent = max(vent, st(bx(hv - vec2(0.004 * float(k), -0.045 + 0.046 * float(k)), vec2(0.0052, 0.0155)) + 0.004)); vent *= top;
+          alb = mix(alb, vec3(0.012), vent); gl = mix(gl, 0.02, vent);
+          float jn = ln(r.y - ${(EYE[1] + 0.047).toFixed(4)} - 0.10 * max(0.0, r.z - ${(EYE[2] + 0.06).toFixed(3)}), 0.0011); alb *= 1.0 - 0.7 * jn;
+          alb *= 0.90 + 0.16 * texture2D(uNoise, r.xz * 2.6 + r.y).r; gl *= 0.75 + 0.5 * texture2D(uNoise, r.xy * 4.0).r;
           alb *= mix(0.25, 1.0, smoothstep(0.25, 0.6, vAO));
         } else if (vM == 4) { alb = cL * 0.10; gl = 1.0; mirror = 1.0; }
         else if (vM == 5) { alb = vec3(0.016); gl = 0.22; }
@@ -217,14 +222,23 @@ function material(o: Outfit) {
           alb = mix(alb, vec3(0.02), e);
         } else { alb = vec3(0.34, 0.35, 0.36); gl = 0.6; }
 
+        if (cloth > 0.9) { // trama visible de cerca, roce en los bordes y nieve seca en los bajos
+          float wn = texture2D(uNoise, vec2(r.x + r.z, r.y) * 1.7).r, rub = 1.0 - smoothstep(2.0, 9.0, camD);
+          alb *= 0.90 + 0.22 * wn; alb = alb * 0.94 + 0.006 * cloth;
+          float fw = (fwidth(r.x + r.z) + fwidth(r.y)) * 900.0; alb *= 1.0 + 0.16 * rub * (1.0 - smoothstep(0.6, 2.0, fw)) * sin((r.x + r.z + r.y) * 900.0);
+          if (vM == 1) alb = mix(alb, vec3(0.55, 0.57, 0.60), 0.55 * smoothstep(0.34, 0.06, r.y) * smoothstep(0.50, 0.66, texture2D(uNoise, r.xy * 5.5 + r.z * 3.0).r));
+        }
+        if (vM == 7) alb = mix(alb, vec3(0.62, 0.65, 0.69), 0.75 * smoothstep(0.13, 0.02, r.y) * smoothstep(0.44, 0.60, texture2D(uNoise, r.xz * 6.0 + r.y * 3.0).r));
         alb *= 1.0 - 0.55 * seam;
         float detail = 1.0 - smoothstep(4.0, 14.0, camD);
         if (bump > 0.0 && detail > 0.0) {
           // arrugas pequeñas y trama, ancladas al tejido
           vec2 q = vec2(r.x + r.z * 0.8, r.y);
-          float f0 = texture2D(uNoise, q * vec2(0.9, 1.3)).r * 0.55 + texture2D(uNoise, q * vec2(2.7, 3.6)).r * 0.30 - 0.03 * seam;
+          // pliegues blandos y largos, más marcados donde la tela se dobla; nada de cuero arrugado
+          float bend = exp(-pow((r.y - ${REST.shinR[1].toFixed(3)}) * 7.0, 2.0)) * float(vM == 1) + (vM == 0 ? exp(-pow((dot(vec3(ax, r.yz) - vec3(${FA.p.join(',')}), vec3(${FA.d.join(',')}))) * 9.0, 2.0)) * step(0.2, ax) + 0.6 * exp(-pow((r.y - ${(HEM + 0.10).toFixed(3)}) * 9.0, 2.0)) : 0.0);
+          float f0 = texture2D(uNoise, q * vec2(0.42, 0.95)).r * 0.95 + texture2D(uNoise, q * vec2(1.0, 3.1)).r * (0.10 + 0.34 * bend) + texture2D(uNoise, q * vec2(5.0, 6.0)).r * 0.035 - 0.05 * seam;
           float near = 1.0 - smoothstep(0.10, 0.30, (fwidth(q.x) + fwidth(r.y)) * 230.0);
-          f0 += near * 0.03 * (sin(q.x * 1450.0) * sin(r.y * 1450.0));
+          f0 += near * 0.022 * (sin(q.x * 1450.0) * sin(r.y * 1450.0));
           vec3 dpx = dFdx(vW), dpy = dFdy(vW), r1 = cross(dpy, N), r2 = cross(N, dpx);
           float det = dot(dpx, r1);
           vec3 g = sign(det) * (dFdx(f0) * r1 + dFdy(f0) * r2);
@@ -241,13 +255,13 @@ function material(o: Outfit) {
         float nh = max(dot(N, H), 0.0), fr = pow(1.0 - max(dot(N, V), 0.0), 5.0), sunOcc = smoothstep(0.12, 0.55, vAO);
         vec3 sun = uSunCol * sh * sunOcc;
         vec3 c = alb * (sun * nl3 + amb * occ * (0.55 + 0.45 * occ));
-        c += sun * nl * gl * pow(nh, mix(10.0, 180.0, gl)) * mix(0.9, 5.0, gl);
+        c += sun * nl * gl * pow(nh, mix(10.0, 180.0, gl)) * mix(0.9, 5.0, gl) * (1.0 - 0.72 * cloth);
         // brillo rasante del tejido
         c += amb * cloth * 0.16 * fr * occ;
         vec3 R = reflect(-V, N);
         vec3 en = mix(envir(R), lampLight(vW, R) * 0.4, ins);
         c += en * occ * gl * (0.05 + 0.85 * fr) * (1.0 - cloth * 0.8);
-        if (mirror > 0.0) c = (en * mix(cL * vec3(1.5, 1.25, 1.1) + 0.05, vec3(1.0), 0.08 + 0.92 * fr) * mix(0.45, 1.0, smoothstep(-0.25, 0.35, R.y)) + vec3(0.012)) * (0.3 + 0.7 * occ) + sun * pow(nh, 300.0) * 6.0;
+        if (mirror > 0.0) { float fz = pow(1.0 - max(dot(N, V), 0.0), 1.6); vec3 tint = mix(cL * vec3(1.15, 0.85, 0.75), cL.bgr * 0.55 + vec3(0.10, 0.09, 0.16), smoothstep(0.10, 0.75, fz)); c = (en * mix(tint * 0.62 + 0.015, vec3(1.0), 0.05 + 0.95 * fr) * mix(0.30, 1.0, smoothstep(-0.25, 0.35, R.y)) + vec3(0.008)) * (0.3 + 0.7 * occ) + sun * pow(nh, 300.0) * 6.0; }
         // retrorreflexión: devuelve la luz hacia quien mira desde el lado del sol
         c += refl * (sun * (0.10 + 0.55 * pow(max(dot(V, uSunDir), 0.0), 6.0)) + amb * 0.22) * (0.4 + 0.6 * nl);
         gl_FragColor = vec4(grade(applyFog(c, vW)), 1.0);

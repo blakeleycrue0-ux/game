@@ -9,6 +9,7 @@ import { makeBranchAtlas } from './world/treeTextures';
 import { makeTrees } from './world/treeModels';
 import { Forest, plantForest, plantOuter, type Tree } from './world/forest';
 import { placeRocks, Rocks } from './world/rocks';
+import { placeLogs, Under } from './world/under';
 import { makePoles } from './world/props';
 import { buildBase } from './world/base';
 import { makeSigns } from './world/signs';
@@ -62,7 +63,7 @@ async function boot() {
   await run((function* () { yield 1; })(), 48, 58);
   const backdrop = new Backdrop();
   await run(backdrop.build(), 58, 78);
-  const outer: Tree[] = [];
+  const logs = placeLogs(field, planted.trees, rocks), outer: Tree[] = [];
   plantOuter((x, z) => backdrop.at(x, z), outer);
   const atlas = makeBranchAtlas();
   await run((function* () { yield 1; })(), 78, 88);
@@ -72,20 +73,21 @@ async function boot() {
   await run((function* () { yield 1; })(), 88, 95);
 
   const scene = new THREE.Scene(), rockSet = new Rocks(rocks), poles = makePoles(field);
+  const under = new Under(field, logs); scene.add(under.group);
   const signs = makeSigns(field), base = buildBase(field, signs);
   scene.add(base.group);
-  const world = new World(field, base.solids);
+  const world = new World(field, base.solids, logs);
   const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
   const spray = new Spray(tier.spray, world);
   scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray * 2));
-  const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup, ...base.casters.map((o) => { const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.position.copy(o.position); return m; })], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
+  const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup, under.shadowGroup, ...base.casters.map((o) => { const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.position.copy(o.position); return m; })], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
   const applyTier = () => {
     forest.setQuality(tier.d0, tier.d1);
     terrain.lodScale = tier.lod;
   };
   applyTier();
 
-  const obstacles: Obstacle[] = planted.trees.map((t) => ({ x: t.x, y: t.y, z: t.z, r: Math.max(0.1, protos[t.kind].trunk * t.s), h: protos[t.kind].height * t.s, brush: protos[t.kind].radius * t.s * (t.kind === 5 ? 0 : 0.5) }));
+  const obstacles: Obstacle[] = planted.trees.map((t) => ({ x: t.x, y: t.y, z: t.z, r: Math.max(0.1, protos[t.kind].trunk * t.s), h: protos[t.kind].height * t.s, brush: protos[t.kind].radius * t.s * (t.kind === 5 || t.kind > 7 ? 0 : 0.5) }));
   for (const r of rocks) if (r.r > 0.45) obstacles.push({ x: r.x, y: r.y, z: r.z, r: r.r * 0.78, h: r.r * r.sy * 0.85 });
   for (const c of base.lift.circles) obstacles.push({ ...c, y: field.height(c.x, c.z), h: 12 });
   const phys = new SkierPhysics(world, obstacles.filter((o) => !(o.r === 0.1 && o.h < 1.6)));
@@ -216,6 +218,7 @@ async function boot() {
     ahead.y = field.height(clamp(ahead.x, -380, 380), clamp(ahead.z, AREA.z0 + 2, 90));
     terrain.update(cam.position);
     forest.update(cam.position);
+    under.update(cam.position, p, game.speed, dt);
     base.update(dt, p.x, p.z);
     const home = game.heli.atBase; heliCaster.visible = home;
     shadows.updateTrees(ahead, home !== heliHome); heliHome = home;

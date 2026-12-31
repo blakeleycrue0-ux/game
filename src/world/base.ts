@@ -202,7 +202,7 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   type Uv4 = [number, number, number, number];
   post(-20.5, 28.2, [SIGN.blue, SIGN.lift, SIGN.slow], -Math.PI / 2 + 0.15);
   // montones de nieve apartada en los bordes
-  for (const [x, z, w, d, t] of [[-76, 58.5, 22, 3.6, 1.2], [-30, 59.6, 12, 3, 1.0], [-77.4, 33, 3.0, 22, 1.1], [-40, 14.2, 13, 2.8, 0.9]]) b.drift(x, z, x + w, z + d, () => -0.25, t, 10, 8, 0.14);
+  for (const [x, z, w, d, t] of [[-76, 58.5, 22, 3.6, 1.2], [-30, 59.6, 12, 3, 1.0], [-77.4, 33, 3.0, 22, 1.1], [-40, 14.2, 13, 2.8, 0.9]]) b.drift(x, z, x + w, z + d, (q, w2) => -0.42 - 0.35 * Math.max(0, (2 * (q - x) / w - 1) ** 6 + (2 * (w2 - z) / d - 1) ** 6), t + 0.15, 14, 10, 0.16);
   // banco
   b.box(px + 0.35, 0.44, 43.1 - 0.9 + 0.0, px + 0.36, 0.45, 43.1 - 0.89, M.planks, C.pine);
 

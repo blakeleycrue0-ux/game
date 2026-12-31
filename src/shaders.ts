@@ -19,6 +19,8 @@ export const G = {
   uBaked: { value: null as THREE.Texture | null },
   uArea: { value: new THREE.Vector4() },
   uFocus: { value: new THREE.Vector3() },
+  /** roces recientes (x, y, z, fuerza): la vegetación se aparta y vuelve balanceándose */
+  uTouch: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -1e4, 0, 0)) },
   /** densidad de la bruma: 1 = día claro */
   uHaze: { value: 1 },
   uExpo: { value: 0.40 },
@@ -75,7 +77,9 @@ vec3 grade(vec3 x){
 /** 1 dentro de la base. Ahí no llega el cielo: manda la luz cálida de las lámparas. */
 float indoors(vec3 p){
   vec3 a = smoothstep(uInMin - 0.1, uInMin + 0.1, p), b = 1.0 - smoothstep(uInMax - 0.1, uInMax + 0.1, p);
-  return a.x * a.y * a.z * b.x * b.y * b.z;
+  // garaje: portón abierto a +X, la luz de tubos gana hacia el fondo
+  float g = 0.72 * smoothstep(uInMax.x - 0.4, uInMax.x - 4.0, p.x) * step(uInMax.x - 15.1, p.x) * step(uInMax.z + 0.2, p.z) * step(p.z, uInMax.z + 9.6) * step(p.y, uInMax.y + 0.75) * step(uInMin.y, p.y);
+  return max(a.x * a.y * a.z * b.x * b.y * b.z, g);
 }
 vec3 lampLight(vec3 p, vec3 N){
   vec2 g = abs(fract((p.xz - uInMin.xz) / vec2(4.4, 3.6)) - 0.5) * vec2(4.4, 3.6);
@@ -86,6 +90,23 @@ vec3 lampLight(vec3 p, vec3 N){
   return vec3(2.05, 1.78, 1.42) * d * 0.80 + vec3(0.62, 0.58, 0.54) * (0.78 + 0.22 * N.y) + vec3(0.95, 1.12, 1.40) * day * 1.5;
 }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+`;
+
+/** Vegetación que se aparta: el primer roce es quien pasa ahora; los demás, su estela que se apaga. */
+export const TOUCH = /* glsl */ `
+uniform vec4 uTouch[6];
+vec3 touchBend(vec3 wp, float flex, float reach, float time){
+  vec3 o = vec3(0.0);
+  for (int i = 0; i < 6; i++) {
+    if (uTouch[i].w < 0.01) continue;
+    vec3 d = wp - uTouch[i].xyz; float r = length(d.xz), k = uTouch[i].w * (1.0 - smoothstep(0.15, reach, r)) * (1.0 - smoothstep(1.0, 2.0, abs(d.y)));
+    if (k < 0.002) continue;
+    vec2 n = d.xz / max(r, 0.08);
+    float sw = i == 0 ? 1.0 : cos(time * 10.0 + float(i) * 1.7 + r * 3.0) * 0.55;
+    o.xz += n * k * sw; o.y -= k * abs(sw) * 0.45;
+  }
+  return o * flex;
+}
 `;
 
 /** Muestreo de sombras: mapa cercano (árboles reales) fundido con sombra horneada de todo el mapa. */
