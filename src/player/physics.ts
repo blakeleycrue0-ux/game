@@ -1,0 +1,293 @@
+/** Física del esquí. Sin dependencias de render: se puede simular en tests. */
+import { clamp, clamp01, damp, lerp, smoothstep, wrapAngle } from '../core/math';
+
+export interface Ground {
+  height(x: number, z: number): number;
+  normal(x: number, z: number, out: { x: number; y: number; z: number; set(x: number, y: number, z: number): any; normalize(): any }, r?: number): any;
+  groomAt(x: number, z: number): number;
+}
+export interface Obstacle { x: number; y: number; z: number; r: number; h: number }
+export interface Controls { steer: number; brake: number; tuck: number; jump: boolean }
+
+export type Mode = 'ski' | 'air' | 'fall' | 'getup';
+
+const G = 9.81;
+export const HZ = 120;
+
+export class Vec {
+  constructor(public x = 0, public y = 0, public z = 0) {}
+  set(x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z; return this; }
+  dot(o: { x: number; y: number; z: number }) { return this.x * o.x + this.y * o.y + this.z * o.z; }
+  len() { return Math.sqrt(this.dot(this)); }
+  scale(s: number) { this.x *= s; this.y *= s; this.z *= s; return this; }
+  add(o: { x: number; y: number; z: number }, s = 1) { this.x += o.x * s; this.y += o.y * s; this.z += o.z * s; return this; }
+  normalize() { const l = this.len() || 1; return this.scale(1 / l); }
+}
+
+export class SkierPhysics {
+  pos = new Vec(); vel = new Vec();
+  /** rumbo de los esquís: 0 = pendiente abajo (-Z), positivo = derecha */
+  heading = 0;
+  normal = new Vec(0, 1, 0);
+  mode: Mode = 'ski';
+  modeT = 0;
+  /** señales para animación, sonido y partículas */
+  steer = 0; brake = 0; tuck = 0;
+  yawRate = 0; latAcc = 0; slip = 0; skid = 0; groom = 1; airT = 0; impact = 0; crouch = 0; push = 0;
+  /** lado de la frenada: hacia dónde se cruzan los esquís */
+  stopSide = 1;
+  landed = 0; crashed = 0;
+  private jumpHeld = 0;
+  private grid = new Map<number, Obstacle[]>();
+  private n = new Vec(0, 1, 0);
+
+  constructor(private g: Ground, obstacles: Obstacle[]) {
+    for (const o of obstacles)
+      for (let i = Math.floor((o.x - o.r - 1) / 8); i <= Math.floor((o.x + o.r + 1) / 8); i++)
+        for (let j = Math.floor((o.z - o.r - 1) / 8); j <= Math.floor((o.z + o.r + 1) / 8); j++) {
+          const k = i * 65536 + j;
+          (this.grid.get(k) ?? this.grid.set(k, []).get(k)!).push(o);
+        }
+  }
+
+  get speed() { return this.vel.len(); }
+  /** rumbo real de la marcha */
+  get course() { return Math.atan2(this.vel.x, -this.vel.z); }
+
+  reset(x: number, z: number, heading = 0) {
+    this.pos.set(x, this.g.height(x, z), z);
+    this.vel.set(0, 0, 0);
+    this.heading = heading;
+    this.mode = 'ski';
+    this.modeT = this.steer = this.brake = this.tuck = this.yawRate = this.latAcc = this.slip = this.skid = 0;
+    this.airT = this.impact = this.crouch = this.push = this.jumpHeld = 0;
+    this.g.normal(x, z, this.normal);
+  }
+
+  step(dt: number, c: Controls) {
+    this.modeT += dt;
+    this.landed = 0; this.crashed = 0;
+    this.impact = damp(this.impact, 0, 5, dt);
+    const active = this.mode === 'ski' || this.mode === 'air';
+    const st = active ? c.steer : 0;
+    // el cuerpo tarda en meter el canto: entra progresivo, suelta algo más rápido
+    this.steer = damp(this.steer, st, Math.abs(st) > Math.abs(this.steer) ? 5.2 : 7.5, dt);
+    this.brake = damp(this.brake, active ? c.brake : 0, c.brake > this.brake ? 6 : 8, dt);
+    this.tuck = damp(this.tuck, active && !c.brake ? c.tuck : 0, 4, dt);
+    this.groom = damp(this.groom, this.g.groomAt(this.pos.x, this.pos.z), 10, dt);
+    if (this.mode === 'air') this.air(dt, c);
+    else this.ground(dt, c);
+    this.collide();
+  }
+
+  private ground(dt: number, c: Controls) {
+    const { pos, vel, n } = this;
+    this.g.normal(pos.x, pos.z, n);
+    this.normal.set(damp(this.normal.x, n.x, 14, dt), damp(this.normal.y, n.y, 14, dt), damp(this.normal.z, n.z, 14, dt)).normalize();
+    // gravedad tangencial
+    vel.x += G * n.y * n.x * dt;
+    vel.z += G * n.y * n.z * dt;
+    vel.y += (-G + G * n.y * n.y) * dt;
+
+    const v = vel.len();
+    const powder = 1 - this.groom;
+    const fall = this.mode !== 'ski';
+
+    // ---- dirección
+    let ux = Math.sin(this.heading), uz = -Math.cos(this.heading);
+    if (!fall) {
+      const as = Math.abs(this.steer);
+      const grip = lerp(11.5, 8.4, powder);
+      const low = 1.75 * (0.35 + 0.65 * as);
+      const carve = (grip * (0.45 + 0.62 * as)) / Math.max(v, 0.5);
+      let w = Math.min(low, carve) * Math.sign(this.steer) * smoothstep(0, 0.35, as);
+      // apurar el giro cruza el esquí más de lo que el canto agarra: derrapa y frena
+      w *= 1 + 0.85 * smoothstep(0.72, 1, as) + 0.55 * this.brake;
+      w *= 1 - 0.45 * this.tuck;
+      // autoalineación suave: el esquí quiere ir hacia donde va el cuerpo
+      const course = this.course;
+      const slip = v > 1 ? wrapAngle(this.heading - course) : 0;
+      const align = -slip * lerp(0.4, 3.4, clamp01(1 - as * 1.1)) * smoothstep(1, 5, v);
+      const downhill = Math.atan2(n.x, -n.z), tilt = Math.hypot(n.x, n.z);
+      const seek = as < 0.08 && v > 1.5 ? wrapAngle(downhill - this.heading) * tilt * 0.32 : 0;
+      this.yawRate = damp(this.yawRate, w + align + seek, 11, dt);
+      this.heading = wrapAngle(this.heading + this.yawRate * dt);
+      ux = Math.sin(this.heading); uz = -Math.cos(this.heading);
+    }
+    // eje del esquí apoyado en la pendiente
+    const f = new Vec(ux, 0, uz);
+    f.add(n, -f.dot(n)).normalize();
+    const s = new Vec(f.y * n.z - f.z * n.y, f.z * n.x - f.x * n.z, f.x * n.y - f.y * n.x);
+
+    let vf = vel.dot(f), vs = vel.dot(s);
+    this.slip = v > 0.8 ? Math.atan2(vs, Math.max(Math.abs(vf), 0.01)) : 0;
+    const before = Math.hypot(vf, vs);
+    if (!fall) {
+      // ---- agarre lateral del canto (limitado): define carving frente a derrape
+      const hold = lerp(15.5, 10.0, powder) * (1 - 0.35 * this.brake) * (1 + 0.1 * Math.abs(this.steer));
+      const dv = Math.min(Math.abs(vs), hold * dt + Math.abs(vs) * 2.2 * dt);
+      const vs2 = vs - Math.sign(vs) * dv;
+      // un giro limpio conserva casi toda la velocidad; uno derrapado la gasta en nieve
+      const clean = 1 - smoothstep(0.10, 0.42, Math.abs(this.slip));
+      const kept = Math.hypot(vf, vs2);
+      if (vf > 0.5) vf *= 1 + ((before - kept) / Math.max(kept, 0.1)) * 0.93 * clean;
+      this.latAcc = damp(this.latAcc, (Math.sign(vs) * -dv) / dt, 9, dt);
+      vs = vs2;
+      this.skid = damp(this.skid, clamp01(smoothstep(0.07, 0.6, Math.abs(this.slip)) * smoothstep(2, 9, v) + this.brake * smoothstep(1.5, 6, v)), 12, dt);
+    }
+
+    // ---- rozamientos
+    let dec = 0;
+    if (fall) dec = lerp(5.4, 6.4, powder);
+    else {
+      dec += lerp(0.36, 0.85, powder) + powder * 0.035 * v;
+      dec += this.brake * lerp(6.8, 6.0, powder) * lerp(0.62, 1, smoothstep(3, 14, v));
+      dec += Math.abs(Math.sin(this.slip)) * lerp(3.4, 3.8, powder);
+      dec += Math.abs(this.steer) * 0.35;
+    }
+    const drag = lerp(0.0049, 0.0027, this.tuck) * v * v;
+    let sp = Math.hypot(vf, vs);
+    const k = Math.max(0, sp - (dec + drag) * dt) / Math.max(sp, 1e-6);
+    vf *= k; vs *= k; sp *= k;
+
+    // ---- remar con los bastones en llano
+    this.push = 0;
+    if (!fall && c.tuck > 0.3 && c.brake < 0.1 && v < 6.2) {
+      const down = -f.y; // >0 si apunta cuesta abajo
+      if (down < 0.17) {
+        this.push = 1 - smoothstep(4.6, 6.2, v);
+        vf += 2.7 * this.push * dt;
+      }
+    }
+    // cruzado a la pendiente y parado: el canto aguanta
+    if (!fall && sp < 0.35 && (this.brake > 0.3 || Math.abs(f.y) < 0.06) && !this.push) { vf *= 0.86; vs *= 0.8; }
+    if (vf < -1.2 && !fall) vf = damp(vf, -1.2, 4, dt);
+
+    const vn0 = vel.dot(n);
+    vel.set(f.x * vf + s.x * vs, f.y * vf + s.y * vs, f.z * vf + s.z * vs).add(n, Math.max(0, vn0));
+
+    // ---- salto: cargar piernas y soltar
+    if (!fall) {
+      if (c.jump) this.jumpHeld = Math.min(0.55, this.jumpHeld + dt);
+      else if (this.jumpHeld > 0) {
+        const pop = lerp(2.5, 4.3, this.jumpHeld / 0.55);
+        this.jumpHeld = 0;
+        vel.add(n, pop * 0.55); vel.y += pop * 0.5;
+        pos.add(vel, dt); pos.y += 0.02;
+        return this.takeoff();
+      }
+      this.crouch = damp(this.crouch, this.jumpHeld > 0 ? 1 : 0, 14, dt);
+    }
+
+    pos.x += vel.x * dt; pos.y += vel.y * dt; pos.z += vel.z * dt;
+    const gy = this.g.height(pos.x, pos.z), gap = pos.y - gy;
+    if (gap <= 0.0) {
+      pos.y = gy;
+      this.g.normal(pos.x, pos.z, n);
+      const vn = vel.dot(n);
+      if (vn < 0) {
+        const keep = vel.len();
+        vel.add(n, -vn);
+        if (vn > -2.4) vel.scale(keep / Math.max(vel.len(), 1e-3)); // rodar por el relieve no frena
+        this.impact = Math.max(this.impact, clamp01((-vn - 0.5) / 5));
+      }
+    } else if (!fall) {
+      // las piernas absorben hasta cierto punto; pasado un cambio de rasante, se vuela
+      const sep = vel.y - this.slopeRate();
+      if (gap > 0.05 && sep > 0.95) return this.takeoff();
+      pos.y = gy + Math.max(0, gap - 0.05) * 0.4;
+      const vn = vel.dot(n);
+      vel.add(n, -vn);
+    } else pos.y = gy;
+
+    if (this.mode === 'fall' && ((v < 1.0 && this.modeT > 1.0) || this.modeT > 3.2)) {
+      this.mode = 'getup'; this.modeT = 0;
+      vel.scale(0.1);
+      const d = Math.atan2(n.x, -n.z);
+      this.heading = Math.hypot(n.x, n.z) > 0.04 ? d + (wrapAngle(this.heading - d) > 0 ? 1 : -1) * 1.0 : 0;
+      this.freeSpot();
+    } else if (this.mode === 'getup') {
+      vel.scale(0);
+      if (this.modeT > 1.15) { this.mode = 'ski'; this.modeT = 0; }
+    }
+  }
+
+  private slopeRate() {
+    const { pos, vel } = this, e = 0.02;
+    return (this.g.height(pos.x + vel.x * e, pos.z + vel.z * e) - this.g.height(pos.x, pos.z)) / e;
+  }
+  private takeoff() {
+    this.mode = 'air'; this.modeT = 0; this.airT = 0; this.crouch = 0; this.push = 0;
+  }
+
+  private air(dt: number, _c: Controls) {
+    const { pos, vel } = this;
+    this.airT += dt;
+    this.skid = damp(this.skid, 0, 10, dt);
+    this.latAcc = damp(this.latAcc, 0, 4, dt);
+    vel.y -= G * dt;
+    const v = vel.len();
+    vel.scale(1 - 0.0036 * v * dt);
+    this.yawRate = damp(this.yawRate, this.steer * 1.5, 4, dt);
+    this.heading = wrapAngle(this.heading + this.yawRate * dt);
+    pos.add(vel, dt);
+    this.g.normal(pos.x, pos.z, this.n);
+    this.normal.set(damp(this.normal.x, this.n.x, 2.5, dt), damp(this.normal.y, this.n.y, 2.5, dt), damp(this.normal.z, this.n.z, 2.5, dt)).normalize();
+    const gy = this.g.height(pos.x, pos.z);
+    if (pos.y > gy) return;
+    pos.y = gy;
+    const n = this.n, vn = vel.dot(n);
+    vel.add(n, -vn);
+    this.landed = -vn;
+    this.impact = clamp01(-vn / 7);
+    const off = Math.abs(wrapAngle(this.heading - this.course));
+    this.mode = 'ski'; this.modeT = 0;
+    if (-vn > 11.5 || (off > 1.15 && vel.len() > 7 && this.airT > 0.35)) this.crash();
+    else vel.scale(1 - 0.025 * Math.max(0, -vn - 2));
+  }
+
+  crash() {
+    if (this.mode === 'fall' || this.mode === 'getup') return;
+    this.mode = 'fall'; this.modeT = 0; this.crashed = Math.max(1, this.speed);
+    this.jumpHeld = 0; this.crouch = 0; this.push = 0;
+  }
+
+  private near(x: number, z: number) { return this.grid.get(Math.floor(x / 8) * 65536 + Math.floor(z / 8)); }
+
+  private collide() {
+    const { pos, vel } = this;
+    const list = this.near(pos.x, pos.z);
+    if (!list) return;
+    for (const o of list) {
+      const dx = pos.x - o.x, dz = pos.z - o.z, R = o.r + 0.27, d2 = dx * dx + dz * dz;
+      if (d2 >= R * R || pos.y > o.y + o.h) continue;
+      const d = Math.sqrt(d2) || 1e-3, nx = dx / d, nz = dz / d;
+      pos.x = o.x + nx * R; pos.z = o.z + nz * R;
+      const gy = this.g.height(pos.x, pos.z);
+      if (this.mode !== 'air' || pos.y < gy) pos.y = gy;
+      const vn = vel.x * nx + vel.z * nz;
+      if (vn >= 0) continue;
+      const hard = -vn;
+      const e = 1.22;
+      vel.x -= vn * e * nx; vel.z -= vn * e * nz;
+      if (hard > 4.2) {
+        // un choque absorbe energía: el cuerpo no rebota como una bola
+        vel.scale(0.45);
+        this.crash();
+      } else { vel.scale(0.9); this.impact = Math.max(this.impact, hard / 6); }
+    }
+  }
+
+  /** Al levantarse, separarse del obstáculo para no volver a chocar. */
+  private freeSpot() {
+    const p = this.pos;
+    for (let it = 0; it < 6; it++)
+      for (const o of this.near(p.x, p.z) ?? []) {
+        const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1e-3, R = o.r + 1.1;
+        if (d < R) { p.x = o.x + (dx / d) * R; p.z = o.z + (dz / d) * R; }
+      }
+    p.y = this.g.height(p.x, p.z);
+  }
+}
+
+export const clampSteer = (v: number) => clamp(v, -1, 1);

@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { HeightField } from '../src/world/terrain';
+import { HZ, SkierPhysics, type Controls } from '../src/player/physics';
+import { FINISH_Z, START, pisteAt, trailAt } from '../src/world/layout';
+import { clamp, wrapAngle } from '../src/core/math';
+
+const f = new HeightField();
+for (const _ of f.generate());
+const idle: Controls = { steer: 0, brake: 0, tuck: 0, jump: false };
+
+function descend(line: (z: number) => number, extra: (p: SkierPhysics) => Partial<Controls> = () => ({}), max = 260) {
+  const p = new SkierPhysics(f, []);
+  p.reset(START.x, START.z);
+  let t = 0, vmax = 0, air = 0, falls = 0, worst = 0;
+  while (p.pos.z > FINISH_Z && t < max) {
+    const look = 9 + p.speed * 0.75;
+    const tx = line(p.pos.z - look), want = Math.atan2(tx - p.pos.x, look);
+    p.step(1 / HZ, { ...idle, tuck: p.speed < 5 ? 1 : 0, steer: clamp(wrapAngle(want - p.heading) * 2.2, -1, 1), ...extra(p) });
+    t += 1 / HZ; vmax = Math.max(vmax, p.speed);
+    if (p.mode === 'air') air += 1 / HZ;
+    if (p.crashed) falls++;
+    worst = Math.max(worst, Math.abs(p.pos.x - line(p.pos.z)));
+  }
+  return { t, vmax, air, falls, worst, z: p.pos.z };
+}
+
+describe('física de esquí', () => {
+  it('baja la pista principal completa', () => {
+    const r = descend((z) => pisteAt(z)[0]);
+    console.log('pista', r);
+    expect(r.z).toBeLessThanOrEqual(FINISH_Z);
+    expect(r.t).toBeGreaterThan(50); expect(r.t).toBeLessThan(130);
+    expect(r.falls).toBe(0); expect(r.worst).toBeLessThan(14);
+  });
+  it('baja por la variante', () => {
+    const r = descend((z) => (z < -372 && z > -920 ? trailAt(z)[0] : pisteAt(z)[0]), (p) => ({ brake: p.speed > 15 ? 0.7 : 0 }));
+    console.log('variante', r);
+    expect(r.z).toBeLessThanOrEqual(FINISH_Z); expect(r.falls).toBe(0);
+  });
+  it('agachado corre más; con giros amplios corre menos', () => {
+    const n = descend((z) => pisteAt(z)[0]), t = descend((z) => pisteAt(z)[0], () => ({ tuck: 1 }));
+    const s = descend((z) => pisteAt(z)[0] + Math.sin(z * 0.075) * 9);
+    console.log('tuck', t, 'giros', s);
+    expect(t.vmax).toBeGreaterThan(n.vmax + 2); expect(s.t).toBeGreaterThan(n.t + 3);
+  });
+  it('frena desde 18 m/s en una distancia creíble', () => {
+    const p = new SkierPhysics(f, []);
+    p.reset(pisteAt(-280)[0], -280); p.vel.set(0, -5, -18);
+    const z0 = p.pos.z; let t = 0;
+    while (p.speed > 0.5 && t < 15) { p.step(1 / HZ, { ...idle, brake: 1 }); t += 1 / HZ; }
+    console.log('frenada', t, z0 - p.pos.z);
+    expect(t).toBeLessThan(8); expect(z0 - p.pos.z).toBeGreaterThan(15); expect(z0 - p.pos.z).toBeLessThan(75);
+  });
+  it('un giro suave conserva velocidad mejor que uno forzado', () => {
+    const run = (st: number) => { const p = new SkierPhysics(f, []); p.reset(pisteAt(-280)[0], -280); p.vel.set(0, -5, -16); for (let i = 0; i < HZ * 1.2; i++) p.step(1 / HZ, { ...idle, steer: st }); return p; };
+    const a = run(0.45), b = run(1);
+    console.log('suave', a.speed, a.slip, 'fuerte', b.speed, b.slip, b.course);
+    expect(a.speed).toBeGreaterThan(b.speed); expect(Math.abs(b.slip)).toBeGreaterThan(Math.abs(a.slip));
+  });
+  it('choca con un árbol, cae y se recupera', () => {
+    const [x] = pisteAt(-280);
+    const p = new SkierPhysics(f, [{ x, z: -300, y: f.height(x, -300), r: 0.3, h: 10 }]);
+    p.reset(x, -280); p.vel.set(0, -4, -14);
+    let fell = false; for (let i = 0; i < HZ * 7; i++) { p.step(1 / HZ, idle); fell ||= p.mode === 'fall'; }
+    expect(fell).toBe(true); expect(p.mode).not.toBe('fall');
+  });
+  it('salta y aterriza', () => {
+    const p = new SkierPhysics(f, []);
+    p.reset(pisteAt(-280)[0], -280); p.vel.set(0, -4, -12);
+    let air = 0; for (let i = 0; i < HZ * 3; i++) { p.step(1 / HZ, { ...idle, jump: i < 60 }); if (p.mode === 'air') air += 1 / HZ; }
+    console.log('salto', air); expect(air).toBeGreaterThan(0.35); expect(air).toBeLessThan(2); expect(p.mode).toBe('ski');
+  });
+});

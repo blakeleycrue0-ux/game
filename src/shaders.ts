@@ -1,0 +1,132 @@
+/** GLSL y uniforms compartidos: una única luz, una única niebla, un único revelado para todo el juego. */
+import * as THREE from 'three';
+
+export const SUN_DIR = new THREE.Vector3(-0.72, 0.5, -0.5).normalize();
+
+export const G = {
+  uTime: { value: 0 },
+  uSunDir: { value: SUN_DIR },
+  uSunCol: { value: new THREE.Color(3.05, 2.72, 2.28) },
+  uSkyCol: { value: new THREE.Color(0.42, 0.62, 1.0) },
+  uBounce: { value: new THREE.Color(0.46, 0.53, 0.66) },
+  uFogCol: { value: new THREE.Color(0.5, 0.66, 0.92) },
+  uNoise: { value: null as THREE.Texture | null },
+  uShTree: { value: null as THREE.Texture | null },
+  uShTreeM: { value: new THREE.Matrix4() },
+  uShTreeC: { value: new THREE.Vector4() },
+  uShSkier: { value: null as THREE.Texture | null },
+  uShSkierM: { value: new THREE.Matrix4() },
+  uBaked: { value: null as THREE.Texture | null },
+  uArea: { value: new THREE.Vector4() },
+  uFocus: { value: new THREE.Vector3() },
+};
+
+export const COMMON = /* glsl */ `
+precision highp float;
+precision highp sampler2DShadow;
+uniform float uTime;
+uniform vec3 uSunDir, uSunCol, uSkyCol, uBounce, uFogCol, uFocus;
+uniform sampler2D uNoise;
+uniform highp sampler2DShadow uShTree;
+uniform highp sampler2DShadow uShSkier;
+uniform mat4 uShTreeM, uShSkierM;
+uniform vec4 uShTreeC;
+uniform sampler2D uBaked;
+uniform vec4 uArea;
+
+vec3 applyFog(vec3 c, vec3 wp){
+  vec3 d = wp - cameraPosition;
+  float dist = length(d);
+  vec3 v = d / dist;
+  // densidad que decae con la altura: bruma azul en el valle, cumbres limpias
+  float h0 = max(cameraPosition.y + 160.0, 0.0), h1 = max(wp.y + 160.0, 0.0);
+  float k = 1.0 / 420.0;
+  float dh = (h1 - h0) * k;
+  float avg = abs(dh) < 1e-3 ? exp(-h0*k) : (exp(-h0*k) - exp(-h1*k)) / dh;
+  float od = dist * (0.000065 + 0.00036 * avg);
+  float s = max(dot(v, uSunDir), 0.0);
+  vec3 fc = uFogCol + uSunCol * (0.10 * pow(s, 5.0) + 0.05 * s);
+  vec3 T = exp(-od * vec3(0.72, 0.92, 1.25));
+  return c * T + fc * (1.0 - T);
+}
+/** Revelado: hombro suave para que la nieve no se queme y un punto de contraste en sombras. */
+vec3 grade(vec3 x){
+  x *= 0.50;
+  x = (x*(1.42*x + 0.10)) / (x*(1.32*x + 0.62) + 0.10);
+  float l = dot(x, vec3(0.2126,0.7152,0.0722));
+  x = mix(vec3(l), x, 1.06);
+  x = clamp(x, 0.0, 1.0);
+  return mix(x*12.92, 1.055*pow(x, vec3(1.0/2.4)) - 0.055, step(0.0031308, x));
+}
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+`;
+
+/** Muestreo de sombras: mapa cercano (árboles reales) fundido con sombra horneada de todo el mapa. */
+export const SHADOWS = /* glsl */ `
+float bakedShadow(vec3 wp){
+  vec2 uv = (wp.xz - uArea.xy) / uArea.zw;
+  return texture2D(uBaked, uv).r;
+}
+float treeShadow(vec3 wp, float bias){
+  vec2 rel = abs(wp.xz - uShTreeC.xy);
+  float w = 1.0 - smoothstep(uShTreeC.z*0.72, uShTreeC.z*0.95, max(rel.x, rel.y));
+  float far = bakedShadow(wp);
+  if (w <= 0.0) return far;
+  vec4 p = uShTreeM * vec4(wp, 1.0);
+  vec3 q = vec3(p.xy, p.z - bias);
+  float t = uShTreeC.w * 1.3;
+  float a = ign(gl_FragCoord.xy) * 6.283;
+  vec2 r = vec2(cos(a), sin(a)) * t;
+  float s = texture(uShTree, q) * 0.2
+    + (texture(uShTree, q + vec3(r, 0.0)) + texture(uShTree, q + vec3(-r, 0.0))
+    + texture(uShTree, q + vec3(r.y, -r.x, 0.0)) + texture(uShTree, q + vec3(-r.y, r.x, 0.0))) * 0.2;
+  return mix(far, s, w);
+}
+float skierShadow(vec3 wp, float bias){
+  vec4 p = uShSkierM * vec4(wp, 1.0);
+  if (p.x <= 0.002 || p.x >= 0.998 || p.y <= 0.002 || p.y >= 0.998 || p.z >= 1.0) return 1.0;
+  vec3 q = vec3(p.xy, p.z - bias);
+  float t = 1.6 / 512.0;
+  return (texture(uShSkier, q + vec3(t, t, 0.0)) + texture(uShSkier, q + vec3(-t, t, 0.0))
+    + texture(uShSkier, q + vec3(t, -t, 0.0)) + texture(uShSkier, q + vec3(-t, -t, 0.0))) * 0.25;
+}
+`;
+
+/** Nieve: difusa con luz envolvente, sombras azules, brillo rasante y destellos. */
+export const SNOW = /* glsl */ `
+vec3 snowLight(vec3 N, vec3 V, vec3 wp, float shadow, float ao, float dist){
+  float nl = dot(N, uSunDir);
+  float dif = clamp(nl, 0.0, 1.0);
+  // dispersión: el terminador se tiñe apenas, no corta en negro
+  vec3 wrap = clamp((nl + vec3(0.06, 0.09, 0.16)) / (1.0 + vec3(0.06, 0.09, 0.16)), 0.0, 1.0);
+  vec3 sun = uSunCol * mix(vec3(dif), wrap, 0.7) * shadow;
+  vec3 amb = uSkyCol * (0.42 + 0.36 * N.y) + uBounce * 0.12;
+  vec3 c = vec3(0.93, 0.95, 0.975) * (sun + amb * ao);
+  vec3 H = normalize(uSunDir + V);
+  float nh = max(dot(N, H), 0.0);
+  float fr = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+  c += uSunCol * shadow * (0.10 * pow(nh, 22.0) + 0.35 * fr * pow(nh, 8.0)) * step(0.0, nl);
+  // destellos de cristales: celdas ancladas al suelo que se encienden según el ángulo
+  if (dist < 26.0) {
+    vec2 p = wp.xz * 34.0;
+    vec2 id = floor(p), f = fract(p) - 0.5;
+    vec3 r = texture2D(uNoise, (id + 0.5) / 256.0).agb;
+    vec3 gN = normalize(N + (r - 0.5) * 1.5);
+    float g = pow(max(dot(gN, H), 0.0), 420.0) * smoothstep(0.42, 0.1, length(f + (r.xy - 0.5) * 0.4));
+    c += uSunCol * g * shadow * 3.4 * (1.0 - smoothstep(8.0, 26.0, dist));
+  }
+  return c;
+}
+`;
+
+export function shader(o: {
+  vertex: string; fragment: string; uniforms?: Record<string, THREE.IUniform>;
+} & Omit<THREE.ShaderMaterialParameters, 'uniforms' | 'vertexShader' | 'fragmentShader'>) {
+  const { vertex, fragment, uniforms, ...rest } = o;
+  return new THREE.ShaderMaterial({
+    ...rest,
+    uniforms: { ...G, ...(uniforms ?? {}) } as Record<string, THREE.IUniform>,
+    vertexShader: vertex,
+    fragmentShader: COMMON + fragment,
+  });
+}

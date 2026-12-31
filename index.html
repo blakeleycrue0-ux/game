@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Vertiente</title>
+<meta name="claude:search" content="Juego de esquí 3D en tercera persona para navegador y iPhone. Se baja una montaña alpina nevada con bosque de coníferas, pista pisada, variante entre árboles y fuera de pista. Controles de teclado o táctiles, cronómetro y velocidad. Simulador de esquí, ski game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#5f7ea8">
+</head>
+<body>
+<canvas id="view" aria-label="Montaña"></canvas>
+<div id="pad"></div><div id="knob"><i></i></div>
+
+<div id="hud" hidden>
+  <div class="clock"><b id="time">0:00,0</b><span id="best"></span></div>
+  <div class="speed"><b id="kmh">0</b><span>km/h</span></div>
+  <div class="descent" aria-hidden="true"><i id="mark"></i></div>
+  <p id="note" role="status"></p>
+  <nav>
+    <button id="again" aria-label="Volver a la cima"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1M7.5 3v4.3h4.3"/></svg></button>
+    <button id="stop" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button>
+  </nav>
+  <div class="touch">
+    <button id="bTuck">Bola</button><button id="bJump">Salto</button><button id="bBrake">Freno</button>
+  </div>
+</div>
+
+<main id="menu">
+  <section>
+    <h1 id="mt">Vertiente</h1>
+    <p id="ms">Una montaña, 1.240 metros de bajada.</p>
+    <dl id="res" hidden></dl>
+    <button id="go" disabled><span id="goT">Preparando la nieve</span><i id="bar"></i></button>
+    <button id="mute" class="plain">Sonido activado</button>
+  </section>
+  <aside id="help"></aside>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

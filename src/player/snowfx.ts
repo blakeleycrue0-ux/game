@@ -1,0 +1,261 @@
+/** Huellas de esquí y nieve proyectada. */
+import * as THREE from 'three';
+import { clamp01, lerp, rng, smoothstep } from '../core/math';
+import { shader, SHADOWS, SNOW } from '../shaders';
+import type { HeightField } from '../world/terrain';
+import type { SkierPhysics } from './physics';
+import type { Rig } from './rig';
+import { FINISH_Z, pisteAt } from '../world/layout';
+
+const trackMaterial = () => shader({
+  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide,
+  vertex: /* glsl */ `
+    attribute vec4 aT; attribute vec3 aS; varying vec3 vW, vS; varying vec4 vT;
+    void main(){ vW = position; vT = aT; vS = aS; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+  fragment: SHADOWS + SNOW + /* glsl */ `
+    varying vec3 vW, vS; varying vec4 vT; // u, longitud, profundidad, derrape
+    void main(){
+      float u = vT.x, au = abs(u);
+      float dist = distance(cameraPosition, vW);
+      // perfil: canal hundido con cordón a los lados
+      float w = 0.62;
+      float wall = exp(-pow((au - w) / 0.16, 2.0));
+      float rim = exp(-pow((au - 0.86) / 0.10, 2.0));
+      float n = texture2D(uNoise, vec2(u * 0.11, vT.y * 0.09)).g - 0.5;
+      float scr = texture2D(uNoise, vec2(u * 0.6 + vT.y * 0.01, vT.y * 0.02)).g - 0.5;
+      vec3 S = normalize(vS);
+      vec3 dx = dFdx(vW), dy = dFdy(vW);
+      vec3 N = normalize(cross(dx, dy)); if (N.y < 0.0) N = -N;
+      float tilt = sign(u) * (-wall * 1.15 + rim * 0.5) * vT.z + (n * 0.9 + scr * vT.w * 1.7) * 0.7;
+      N = normalize(N + S * tilt + cross(N, S) * n * 0.5);
+      float inside = 1.0 - smoothstep(w - 0.1, w + 0.12, au);
+      float ao = 1.0 - inside * 0.36 * vT.z;
+      float sh = min(treeShadow(vW, 0.0016), skierShadow(vW, 0.002));
+      vec3 c = snowLight(N, normalize(cameraPosition - vW), vW, sh, ao, dist);
+      c *= mix(1.0, 0.94, inside * vT.z);
+      float a = (1.0 - smoothstep(0.82, 1.0, au + n * 0.22)) * clamp(vT.z * 1.5, 0.0, 1.0);
+      a *= 1.0 - smoothstep(60.0, 190.0, dist) * 0.6;
+      gl_FragColor = vec4(grade(applyFog(c, vW)), a);
+    }`,
+});
+
+class Ribbon {
+  readonly mesh: THREE.Mesh;
+  private pos: THREE.BufferAttribute; private t: THREE.BufferAttribute; private s: THREE.BufferAttribute;
+  n = 0;
+  constructor(readonly cap: number, mat: THREE.Material, dynamic: boolean) {
+    const g = new THREE.BufferGeometry(), u = dynamic ? THREE.DynamicDrawUsage : THREE.StaticDrawUsage;
+    // 2 columnas por segmento, 4 filas de vértices: el canal necesita interpolar bien
+    this.pos = new THREE.BufferAttribute(new Float32Array(cap * 12), 3).setUsage(u);
+    this.t = new THREE.BufferAttribute(new Float32Array(cap * 16), 4).setUsage(u);
+    this.s = new THREE.BufferAttribute(new Float32Array(cap * 12), 3).setUsage(u);
+    g.setAttribute('position', this.pos); g.setAttribute('aT', this.t); g.setAttribute('aS', this.s);
+    const ix = new Uint32Array(cap * 6);
+    for (let i = 0; i < cap; i++) ix.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3], i * 6);
+    g.setIndex(new THREE.BufferAttribute(ix, 1));
+    g.setDrawRange(0, 0);
+    this.mesh = new THREE.Mesh(g, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
+    this.mesh.renderOrder = 30;
+  }
+  quad(a: Edge, b: Edge) {
+    const i = this.n % this.cap;
+    const P = this.pos.array as Float32Array, T = this.t.array as Float32Array, S = this.s.array as Float32Array;
+    [a, b].forEach((e, k) => {
+      const o = i * 12 + k * 6, q = i * 16 + k * 8;
+      P[o] = e.lx; P[o + 1] = e.ly; P[o + 2] = e.lz; P[o + 3] = e.rx; P[o + 4] = e.ry; P[o + 5] = e.rz;
+      T.set([-1, e.d, e.depth, e.skid, 1, e.d, e.depth, e.skid], q);
+      S.set([e.sx, 0, e.sz, e.sx, 0, e.sz], o);
+    });
+    this.pos.addUpdateRange(i * 12, 12); this.t.addUpdateRange(i * 16, 16); this.s.addUpdateRange(i * 12, 12);
+    this.n++;
+  }
+  flush() {
+    this.pos.needsUpdate = this.t.needsUpdate = this.s.needsUpdate = true;
+    this.mesh.geometry.setDrawRange(0, Math.min(this.n, this.cap) * 6);
+  }
+  clear() { this.n = 0; this.mesh.geometry.setDrawRange(0, 0); }
+}
+interface Edge { lx: number; ly: number; lz: number; rx: number; ry: number; rz: number; sx: number; sz: number; d: number; depth: number; skid: number }
+
+function edgeAt(f: HeightField, x: number, z: number, dx: number, dz: number, half: number, d: number, depth: number, skid: number): Edge {
+  // dx,dz: lateral unitario
+  const lx = x - dx * half, lz = z - dz * half, rx = x + dx * half, rz = z + dz * half;
+  return { lx, ly: f.height(lx, lz) + 0.012, lz, rx, ry: f.height(rx, rz) + 0.012, rz, sx: dx, sz: dz, d, depth, skid };
+}
+
+export class Tracks {
+  readonly group = new THREE.Group();
+  private rib: Ribbon;
+  private last: (Edge | null)[] = [null, null];
+  private lp = [new THREE.Vector3(), new THREE.Vector3()];
+  private dist = 0;
+
+  constructor(private f: HeightField) {
+    const mat = trackMaterial();
+    this.rib = new Ribbon(3600, mat, true);
+    this.group.add(this.rib.mesh, this.older(mat));
+  }
+
+  /** Huellas de otros esquiadores: la montaña ya está vivida. */
+  private older(mat: THREE.Material) {
+    const r = rng(71), rib = new Ribbon(15000, mat, false), f = this.f;
+    for (let k = 0; k < 30; k++) {
+      const wild = k > 21;
+      let z = wild ? lerp(-20, -900, r()) : lerp(8, -1000, r());
+      const end = Math.max(FINISH_Z - 30, z - lerp(150, 380, r())), amp = wild ? lerp(3, 7, r()) : lerp(2, 8, r()), wl = lerp(17, 44, r());
+      const o0 = (r() - 0.5) * 1.3, side = r() < 0.5 ? -1 : 1, ph = r() * 6;
+      const line = (q: number) => {
+        const [c, h] = pisteAt(q);
+        return c + (wild ? side * (h + 11) : o0 * (h - 4)) + Math.sin((q / wl) * 2 * Math.PI + ph) * amp;
+      };
+      const prev: (Edge | null)[] = [null, null];
+      let d = 0;
+      for (; z > end; z -= 1.1) {
+        const x = line(z), tx = line(z - 0.6) - line(z + 0.6), l = Math.hypot(tx, 1.2), dx = 1.2 / l, dz = tx / l;
+        d += (1.1 * l) / 1.2;
+        const tr = Math.abs(tx) / l, g = f.groomAt(x, z);
+        if (f.edgeAt(x, z) > 16) { prev[0] = prev[1] = null; continue; }
+        for (const i of [0, 1]) {
+          const s = (i ? 1 : -1) * 0.16;
+          const e = edgeAt(f, x + dx * s, z + dz * s, dx, dz, lerp(0.17, 0.10, g) + tr * 0.05, d, lerp(0.85, 0.42, g) * smoothstep(0, 9, Math.min(d, (z - end) * 1.2)), tr * 0.6);
+          if (prev[i]) rib.quad(prev[i]!, e);
+          prev[i] = e;
+        }
+      }
+    }
+    rib.flush();
+    return rib.mesh;
+  }
+
+  clear() { this.rib.clear(); this.last = [null, null]; }
+
+  update(p: SkierPhysics, rig: Rig) {
+    const on = p.mode === 'ski';
+    let any = false;
+    for (const i of [0, 1]) {
+      const k = rig.ski[i];
+      if (!on || p.speed < 0.25) { if (!on) this.last[i] = null; continue; }
+      const moved = Math.hypot(k.pos.x - this.lp[i].x, k.pos.z - this.lp[i].z);
+      if (this.last[i] && moved < 0.3) continue;
+      // anchura = proyección del esquí perpendicular a la marcha
+      const vx = p.vel.x / p.speed, vz = p.vel.z / p.speed;
+      const cross = Math.abs(k.fwd.x * vz - k.fwd.z * vx);
+      const half = lerp(0.145, 0.095, p.groom) + cross * 0.62;
+      this.dist += moved * 0.5;
+      const load = clamp01(0.55 + Math.sign(rig.edgeAngle) * (i ? -1 : 1) * Math.abs(rig.edgeAngle) * 0.7);
+      const e = edgeAt(this.f, k.pos.x, k.pos.z, -vz, vx, half, this.dist, lerp(1.0, 0.62, p.groom) * lerp(0.6, 1, load), clamp01(cross * 2));
+      if (this.last[i] && moved < 3) this.rib.quad(this.last[i]!, e);
+      this.last[i] = e;
+      this.lp[i].copy(k.pos);
+      any = true;
+    }
+    if (any) this.rib.flush();
+  }
+}
+
+/** Partículas de nieve: cúmulos blandos que nacen en el canto exterior. */
+export class Spray {
+  readonly mesh: THREE.Mesh;
+  private n: number;
+  private p: Float32Array; private v: Float32Array; private a: Float32Array;
+  private iP: THREE.InstancedBufferAttribute; private iA: THREE.InstancedBufferAttribute;
+  private head = 0; private acc = 0;
+
+  constructor(cap: number, private f: HeightField) {
+    this.n = cap;
+    this.p = new Float32Array(cap * 4); this.v = new Float32Array(cap * 4); this.a = new Float32Array(cap * 4);
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.iP = new THREE.InstancedBufferAttribute(this.p, 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+    this.iA = new THREE.InstancedBufferAttribute(this.a, 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+    g.setAttribute('iP', this.iP); g.setAttribute('iA', this.iA);
+    g.instanceCount = cap;
+    this.mesh = new THREE.Mesh(g, shader({
+      transparent: true, depthWrite: false,
+      vertex: /* glsl */ `
+        attribute vec4 iP, iA; varying vec2 vQ; varying vec4 vA; varying vec3 vW;
+        void main(){
+          vQ = position.xy; vA = iA; vW = iP.xyz;
+          float c = cos(iA.y), s = sin(iA.y);
+          vec2 q = mat2(c, s, -s, c) * position.xy * iP.w;
+          vec4 mv = viewMatrix * vec4(iP.xyz, 1.0);
+          mv.xy += q;
+          gl_Position = iA.x <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+        }`,
+      fragment: SHADOWS + /* glsl */ `
+        varying vec2 vQ; varying vec4 vA; varying vec3 vW;
+        void main(){
+          float r = length(vQ); if (r > 1.0) discard;
+          // vA: opacidad, rotación, semilla, grano (1 = grumo, 0 = nube)
+          float n = texture2D(uNoise, vQ * mix(0.10, 0.045, vA.w) + vA.z).r;
+          float a = vA.x * smoothstep(1.0, mix(0.0, 0.45, vA.w), r + (n - 0.5) * mix(1.5, 0.7, vA.w));
+          if (a < 0.004) discard;
+          vec3 V = normalize(cameraPosition - vW);
+          float sh = treeShadow(vW, 0.003);
+          float back = pow(max(dot(-V, uSunDir), 0.0), 3.0);
+          vec3 c = vec3(0.95, 0.97, 1.0) * (uSkyCol * 0.72 + uBounce * 0.25 + uSunCol * sh * (0.42 + 0.7 * back - vQ.y * 0.08));
+          gl_FragColor = vec4(grade(applyFog(c, vW)), a);
+        }`,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 60;
+  }
+  clear() { this.a.fill(0); this.iA.needsUpdate = true; }
+
+  private emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, alpha: number, grain: number) {
+    const i = this.head++ % this.n;
+    this.p.set([x, y, z, size], i * 4);
+    this.v.set([vx, vy, vz, life], i * 4);
+    this.a.set([alpha, Math.random() * 6.28, Math.random(), grain], i * 4);
+    this.base[i] = alpha; this.max[i] = life; this.grow[i] = grain > 0.5 ? 0.15 : 1.5;
+  }
+  private base = new Float32Array(4000); private max = new Float32Array(4000); private grow = new Float32Array(4000);
+
+  burst(x: number, y: number, z: number, vel: { x: number; y: number; z: number }, power: number) {
+    const n = Math.min(110, 20 + power * 9);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28, s = Math.random() * (1.2 + power * 0.25), g = Math.random() < 0.45 ? 1 : 0;
+      this.emit(x + Math.cos(a) * 0.3, y + 0.05 + Math.random() * 0.3, z + Math.sin(a) * 0.3, vel.x * 0.45 + Math.cos(a) * s, 0.6 + Math.random() * (1 + power * 0.17), vel.z * 0.45 + Math.sin(a) * s,
+        g ? 0.02 + Math.random() * 0.035 : 0.2 + Math.random() * 0.35, 0.5 + Math.random() * 0.8, g ? 0.9 : 0.34, g);
+    }
+  }
+
+  update(dt: number, p: SkierPhysics, rig: Rig) {
+    const v = p.speed, on = p.mode === 'ski' && v > 1.2;
+    if (p.landed > 1.2) this.burst(p.pos.x, p.pos.y, p.pos.z, p.vel, p.landed * 1.2);
+    if (p.crashed) this.burst(p.pos.x, p.pos.y, p.pos.z, p.vel, p.crashed);
+    if (on || (p.mode === 'fall' && v > 1.5)) {
+      const powder = 1 - p.groom, carve = Math.abs(rig.edgeAngle) * smoothstep(5, 14, v);
+      const rate = p.mode === 'fall' ? 130 : 420 * p.skid * smoothstep(1, 10, v) + 120 * carve + powder * 130 * smoothstep(3, 14, v) + 9 * smoothstep(7, 18, v);
+      this.acc = Math.min(this.acc + rate * dt, 36);
+      // la nieve sale hacia fuera de la curva (o hacia delante en la frenada)
+      const ux = p.vel.x / v, uz = p.vel.z / v, out = -Math.sign(p.brake > 0.3 && v > 5 ? 0 : rig.edgeAngle);
+      while (this.acc >= 1) {
+        this.acc--;
+        const i = Math.random() < 0.5 ? 0 : 1, k = rig.ski[i], s = (Math.random() - 0.42) * 1.5;
+        const x = k.pos.x - k.fwd.x * s, z = k.pos.z - k.fwd.z * s, y = this.f.height(x, z) + 0.03;
+        const e = 0.35 + 0.65 * Math.random(), side = out * e * (1.0 + 2.6 * p.skid + 2.0 * carve) + (Math.random() - 0.5) * 0.8;
+        const fw = v * lerp(0.22, 0.62, p.brake) * e;
+        const up = (0.35 + 1.9 * p.skid + 0.9 * carve + powder * 1.0) * e * smoothstep(0, 11, v) * 1.25 + 0.15;
+        const grain = Math.random() < lerp(0.32, 0.55, p.groom) ? 1 : 0;
+        this.emit(x, y, z, ux * fw - uz * side, up + p.vel.y * 0.3, uz * fw + ux * side, grain ? 0.010 + Math.random() * 0.022 : lerp(0.07, 0.24, Math.random()) * (0.6 + 0.6 * p.skid + 0.4 * powder),
+          grain ? 0.4 + Math.random() * 0.4 : 0.45 + Math.random() * 0.65, grain ? 0.95 : lerp(0.10, 0.30, clamp01(p.skid + powder * 0.6)), grain);
+      }
+    }
+    for (let i = 0; i < this.n; i++) {
+      if (this.v[i * 4 + 3] <= 0) continue;
+      const o = i * 4, life = (this.v[o + 3] -= dt);
+      if (life <= 0) { this.a[o] = 0; continue; }
+      const cloud = this.a[o + 3] < 0.5, k = Math.exp(-(cloud ? 2.8 : 0.7) * dt);
+      this.v[o] *= k; this.v[o + 2] *= k;
+      this.v[o + 1] = this.v[o + 1] * k - (cloud ? 1.6 : 8.5) * dt;
+      this.p[o] += this.v[o] * dt; this.p[o + 1] += this.v[o + 1] * dt; this.p[o + 2] += this.v[o + 2] * dt;
+      this.p[o + 3] += this.grow[i] * dt * (cloud ? this.p[o + 3] * 0.9 + 0.05 : 0);
+      this.a[o] = this.base[i] * smoothstep(0, 0.6, life / this.max[i]);
+    }
+    this.iP.needsUpdate = this.iA.needsUpdate = true;
+  }
+}
