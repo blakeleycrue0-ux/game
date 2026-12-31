@@ -199,6 +199,7 @@ Punto de restauración anterior: etiqueta `v0.5-helicoptero` y `jugar/anteriores
 | Interiores: suelos por sala, rodapié, conductos, cables, sombra de contacto | Hecho | Falta pulido: muebles aún sencillos |
 | Física de esquí, choques y colisiones | Sin cambios | Pasan las pruebas de antes |
 | Fotogramas en iPhone y Mac | Pendiente | Necesita los aparatos (`?fps`) |
+| Grabaciones reales (helicóptero, viento, pisadas, telecabina) | Pendiente | BigSoundBank pide que las IA no descarguen sus audios, Freesound veta la búsqueda automática y Wikimedia Commons rechaza las peticiones (429). Hace falta que alguien baje los archivos a mano |
 
 ## Errores detectados
 
