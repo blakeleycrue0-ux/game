@@ -48,18 +48,18 @@ const free = async () => {
 };
 const phone = async () => {
   const p = await open({ ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1 });
-  await p.tap('#alt'); await p.waitForTimeout(200); let a = await st(p); ok(a.s === 'run', 'táctil: empieza');
+  const gs = (p, sec) => p.evaluate((s) => game.step(s), sec); await p.tap('#alt'); await p.waitForTimeout(200); let a = await st(p); ok(a.s === 'run', 'táctil: empieza'); const man = (v) => p.evaluate((v) => game.manual(v), v), tap = async (q) => { await man(false); await p.waitForTimeout(500); await p.tap(q); await p.waitForTimeout(500); await man(true); }; /* Chrome solo entrega los toques si el juego pinta */ await man(true);
   const c = await p.context().newCDPSession(p), ev = (type, touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints }), s = { x: 90, y: 560, id: 2 };
   await ev('touchStart', [s]); await ev('touchMove', [{ ...s, y: 500 }]); await gs(p, 1.4); await ev('touchEnd', []);
   let q = await st(p); ok(q.x < a.x - 1, 'táctil: palanca hacia delante anda');
   const y0 = await p.evaluate(() => game.chase.heading); await ev('touchStart', [{ x: 300, y: 430, id: 3 }]); await ev('touchMove', [{ x: 230, y: 430, id: 3 }]); await gs(p, 0.3); await ev('touchEnd', []);
   ok(Math.abs(await p.evaluate(() => game.chase.heading) - y0) > 0.1, 'táctil: arrastrar a la derecha mueve la cámara');
-  await put(p, -39, 30, 0); await gs(p, 0.3); await p.tap('#bSwap'); await gs(p, 0.3); ok((await st(p)).mode === 'ski', 'táctil: botón de esquís');
+  await put(p, -39, 30, 0); await gs(p, 0.3); await tap('#bSwap'); await gs(p, 0.3); ok((await st(p)).mode === 'ski', 'táctil: botón de esquís');
   const box = await p.locator('#bTuck').boundingBox(), T = { x: box.x + 30, y: box.y + 30, id: 1 };
   await ev('touchStart', [T]); await gs(p, 3.5); a = await st(p); ok(a.v > 1.2, `táctil: Bola rema (${a.v.toFixed(1)} m/s)`);
   await ev('touchStart', [T, s]); await ev('touchMove', [T, { ...s, x: 30 }]); await gs(p, 1.5);
   ok((await st(p)).h < a.h - 0.05, 'táctil: izquierda gira a la izquierda'); await ev('touchEnd', []);
-  await p.evaluate(() => { const g = game.g; game.phys.vel.set(0, 0, 0); g.skisOff(); g.walk.place(g.moto.pos.x, g.moto.pos.z + 1.2, 0); }); await gs(p, 0.3); await p.tap('#act'); await gs(p, 0.3); ok((await st(p)).mode === 'drive', 'táctil: el botón de acción sube a la moto');
+  await p.evaluate(() => { const g = game.g; game.phys.vel.set(0, 0, 0); g.skisOff(); g.walk.place(g.moto.pos.x, g.moto.pos.z + 1.2, 0); }); await gs(p, 0.3); await tap('#act'); await gs(p, 0.3); ok((await st(p)).mode === 'drive', 'táctil: el botón de acción sube a la moto');
   const over = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth); ok(!over, 'táctil: nada se sale de la pantalla');
   ok(!p.errs.length, 'sin errores (iPhone) ' + p.errs.join('|')); await p.close();
 };

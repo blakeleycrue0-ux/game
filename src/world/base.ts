@@ -1,7 +1,9 @@
 /** Base de rescate (exterior e interior transitable), garaje, helipuerto y puesto médico del valle. */
 import * as THREE from 'three';
 import { Builder, M, structMaterial, type Aabb, type P3 } from './build';
-import { AID, BASE, LIFT_BOT, LIFT_TOP, liftX } from './layout';
+import { AID, BASE, LIFT_BOT, LIFT_TOP } from './layout';
+import { bakeFloors } from './floorao';
+import { buildLift } from './lift';
 import { SIGN } from './signs';
 import { furnish } from './furnish';
 import { G } from '../shaders';
@@ -95,7 +97,19 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   // tabiques
   wall(b, g, 'z', -55.12, 0.12, R.z0, R.z1, fl, H, [{ a: 35.6, b: 37.2, y0: fl, y1: 2.3, door: true }, { a: 42.8, b: 44.4, y0: fl, y1: 2.3, door: true }], inn, 2);
   wall(b, g, 'x', 39.94, 0.12, R.x0, -55.12, fl, H, [], inn, 2);
-  b.quad([R.x0, fl, R.z1], [R.x1 + T, fl, R.z1], [R.x1 + T, fl, R.z0], [R.x0, fl, R.z0], M.floor, C.floor);
+  const floor = (x0: number, z0: number, x1: number, z1: number, m: number, c: number) => b.quad([x0, fl, z1], [x1, fl, z1], [x1, fl, z0], [x0, fl, z0], m, c);
+  floor(-55.12, R.z0, R.x1 + T, R.z1, M.floor, 0x6e6a64); floor(R.x0, R.z0, -55.12, 40, M.floor, 0x93a19a); floor(R.x0, 40, -55.12, R.z1, M.planks, 0x86623f); b.box(-55.15, fl, 35.6, -54.97, fl + 0.012, 37.2, M.metal, 0x8d9299); b.box(-55.15, fl, 42.8, -54.97, fl + 0.012, 44.4, M.metal, 0x8d9299);
+  // rodapié en todas las estancias, interrumpido en las puertas
+  const skirt = (x0: number, z0: number, x1: number, z1: number) => b.box(x0, fl, z0, x1, fl + 0.11, z1, M.paint, 0x3a3029);
+  for (const [z0, z1] of [[R.z0, 35.6], [37.2, 39.94], [40.06, 42.8], [44.4, R.z1]]) { skirt(-55.145, z0, -55.12, z1); skirt(-55.0, z0, -54.975, z1); }
+  for (const [x0, x1] of [[R.x0, -55.12], [-55, R.x1]]) { skirt(x0, R.z0, x1, R.z0 + 0.025); skirt(x0, R.z1 - 0.025, x1, R.z1); } skirt(R.x0, 39.915, -55.12, 39.94); skirt(R.x0, 40.06, -55.12, 40.085);
+  skirt(R.x0, R.z0, R.x0 + 0.025, R.z1); for (const [z0, z1] of [[R.z0, DOOR.z - DOOR.w / 2 - 0.08], [DOOR.z + DOOR.w / 2 + 0.08, R.z1]]) skirt(R.x1 - 0.025, z0, R.x1, z1);
+  // instalaciones: conducto de ventilación con rejillas, bandeja de cables, tubo eléctrico, detectores y tubería de calefacción
+  const dz = R.z1 - 0.62; b.tube([-54.9, H - 0.42, dz], [R.x1 - 0.1, H - 0.42, dz], 0.19, M.metal, 0x9aa0a5, 20); for (let x = -54; x < R.x1; x += 1.5) b.tube([x, H - 0.42, dz], [x + 0.05, H - 0.42, dz], 0.205, M.metal, 0x858b90, 20); for (const x of [-52.6, -48.8]) { b.box(x - 0.24, H - 0.63, dz - 0.10, x + 0.24, H - 0.58, dz + 0.10, M.metal, 0x6c7278); for (let i = -4; i <= 4; i++) b.box(x + i * 0.05 - 0.008, H - 0.637, dz - 0.085, x + i * 0.05 + 0.008, H - 0.628, dz + 0.085, M.paint, C.black); }
+  b.box(-54.99, 2.98, R.z0, -54.86, 3.0, R.z1 - 0.9, M.metal, 0x8d9299); b.box(-54.875, 2.98, R.z0, -54.86, 3.05, R.z1 - 0.9, M.metal, 0x8d9299); for (const [o, c] of [[0, 0x15171a], [0.03, 0x2c4a6c], [0.055, 0x15171a]]) b.tube([-54.96 + o, 3.018, R.z0 + 0.1], [-54.96 + o, 3.018, R.z1 - 1], 0.012, M.rubber, c, 6);
+  for (const z of [38.75, 40.1, 41.25]) b.pipe([[-54.985, 3.0, z], [-54.985, 0.95, z], [-54.985, 0.75, z + 0.04]], 0.011, M.metal, 0x8d9299, 6);
+  for (const [x, z] of [[-50.4, 37.7], [-59.8, 37.2], [-59.8, 43.2]]) { b.tube([x, H - 0.05, z], [x, H, z], 0.065, M.paint, 0xe2dfd7, 18, 0.075); b.tube([x + 0.03, H - 0.055, z], [x + 0.03, H - 0.05, z], 0.006, M.light, 0xff3a20, 6); }
+  for (const h of [0.20, 0.28]) b.tube([R.x1 - 0.05, h, 34.1], [R.x1 - 0.05, h, 38.6], 0.013, M.metal, 0xb08a60, 8);
   b.quad([R.x0, H, R.z0], [R.x1, H, R.z0], [R.x1, H, R.z1], [R.x0, H, R.z1], M.planks, 0xb99468);
   for (let x = R.x0 + 1.5; x < R.x1; x += 3) b.box(x - 0.09, H - 0.2, R.z0, x + 0.09, H, R.z1, M.planks, C.dark, false, 't');
   for (let x = R.x0 + 2.2; x < R.x1; x += 4.4) for (let z = R.z0 + 1.8; z < R.z1; z += 3.6) { b.box(x - 0.6, H - 0.27, z - 0.09, x + 0.6, H - 0.22, z + 0.09, M.light, 0xffe2b8); }
@@ -190,7 +204,8 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   b.tube([h.x + 10.6, 0, h.z - 6.5], [h.x + 10.6, 5.2, h.z - 6.5], 0.05, M.metal, C.steel, 8); for (let k = 0; k < 5; k++) b.tube([h.x + 10.6 + k * 0.32, 5.1 - k * 0.05, h.z - 6.5], [h.x + 10.92 + k * 0.32, 5.05 - k * 0.05, h.z - 6.5], 0.20 - k * 0.022, M.fabric, k % 2 ? 0xe8e4da : 0xc24a17, 10, 0.18 - k * 0.022, false);
 
   // ---------------------------------------------------------------- explanada
-  const lamp = (x: number, z: number) => { b.tube([x, 0, z], [x, 4.3, z], 0.06, M.metal, 0x2a2d31, 8, 0.045); b.tube([x, 4.25, z], [x + 0.7, 4.45, z], 0.035, M.metal, 0x2a2d31, 6); b.rbox(x + 0.45, 4.40, z - 0.13, x + 1.0, 4.50, z + 0.13, 0.03, M.paint, 0x2a2d31); b.box(x + 0.52, 4.385, z - 0.09, x + 0.94, 4.40, z + 0.09, M.light, 0xffdca6); b.drift(x + 0.44, z - 0.14, x + 1.01, z + 0.14, () => 4.49, 0.08, 2, 2); b.solid.push({ x0: x - 0.1, x1: x + 0.1, z0: z - 0.1, z1: z + 0.1, y0: 0, y1: 4.3 }); };
+  const posts: { x: number; y: number; z: number; p: number; day: number }[] = [];
+  const lamp = (x: number, z: number) => { posts.push({ x: x + 0.7, y: BASE.y + 4.3, z, p: 7, day: 0 }); b.tube([x, 0, z], [x, 4.3, z], 0.06, M.metal, 0x2a2d31, 8, 0.045); b.tube([x, 4.25, z], [x + 0.7, 4.45, z], 0.035, M.metal, 0x2a2d31, 6); b.rbox(x + 0.45, 4.40, z - 0.13, x + 1.0, 4.50, z + 0.13, 0.03, M.paint, 0x2a2d31); b.box(x + 0.52, 4.385, z - 0.09, x + 0.94, 4.40, z + 0.09, M.light, 0xffdca6); b.drift(x + 0.44, z - 0.14, x + 1.01, z + 0.14, () => 4.49, 0.08, 2, 2); b.solid.push({ x0: x - 0.1, x1: x + 0.1, z0: z - 0.1, z1: z + 0.1, y0: 0, y1: 4.3 }); };
   lamp(-36.5, 32.4); lamp(-36.5, 47.6); lamp(-53, 31.2);
   const flag = (x: number, z: number, a: number, c: number) => { b.tube([x, 0, z], [x, 7.6, z], 0.05, M.metal, 0xb9bcc0, 8, 0.03); b.tube([x, 7.6, z], [x, 7.68, z], 0.06, M.metal, 0xc9a24a, 8); for (let k = 0; k < 8; k++) { const f = (i: number) => Math.sin(i * 1.05) * 0.10 * (i / 8), X = (i: number) => x + 0.05 + i * 0.23, col = k === 3 || k === 4 ? C.white : k < 4 ? a : c; const p: [P3, P3, P3, P3] = [[X(k), 6.25 - k * 0.018, z + f(k)], [X(k + 1), 6.25 - (k + 1) * 0.018, z + f(k + 1)], [X(k + 1), 7.45 - (k + 1) * 0.018, z + f(k + 1)], [X(k), 7.45 - k * 0.018, z + f(k)]]; b.quad(...p, M.fabric, col); b.quad(p[1], p[0], p[3], p[2], M.fabric, col); } };
   flag(-39, 34.6, C.red, C.red); flag(-39, 45.4, C.red, C.red);
@@ -226,91 +241,24 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   v.box(X0 - 3.52, 2.60, A.z - 2.2, X0 - 3.42, 3.10, A.z + 2.2, M.paint, C.black); v.quad([X0 - 3.525, 2.62, A.z - 1.75], [X0 - 3.525, 2.62, A.z + 1.75], [X0 - 3.525, 3.08, A.z + 1.75], [X0 - 3.525, 3.08, A.z - 1.75], M.sign, 0xffffff, SIGN.aid);
   v.box(X0 - 2.2, 2.68, A.z - 0.7, X0 - 1.9, 2.75, A.z + 0.7, M.light, 0xffe6c0); v.solid.push({ x0: X0, x1: X1, z0: Z0, z1: Z1, y0: 0, y1: 5.6 });
   const aid = add(v, mat, A.y); add(vg, glass, A.y, 60);
-  const lift = buildLift(f, mat, group);
+  const lift = buildLift(f, mat, glass, group);
+
+  bakeFloors([{ x0: R.x0, z0: R.z0, w: 18.4, d: 24, y: fl }, ...[LIFT_TOP, LIFT_BOT].map((q) => ({ x0: q.x - 8, z0: q.z - 9.4, w: 16, d: 18.8, y: q.y + 0.13 }))], [house.geometry, lift.casters[0].geometry, lift.casters[1].geometry]);
 
   const lifted = (s: Aabb[], y: number) => s.map((q) => ({ ...q, y0: q.y0 + y - (q.y0 === 0 ? 1 : 0), y1: q.y1 + y }));
   const solids = [...lifted(b.solid, BASE.y), ...lifted(v.solid, A.y), ...lift.solids];
   return {
     group, mat, solids, house, aid, lift,
+    /** farolas, apliques de la entrada, garaje, helipuerto y marquesina del puesto médico */
+    lamps: [...posts, { x: DOOR.x + 1.6, y: BASE.y + 3.6, z: 40, p: 8, day: 0 }, { x: GAR.x1 + 1.2, y: BASE.y + 3.0, z: (GAR.z0 + GAR.z1) / 2, p: 6, day: 0 }, { x: PAD_H.x, y: BASE.y + 3.4, z: PAD_H.z, p: 6, day: 0 }, { x: X0 - 2, y: A.y + 2.6, z: A.z, p: 7, day: 0 }],
     /** solo lo que da sombra */
     casters: [house, aid, ...lift.casters],
     update(dt: number, px: number, pz: number) {
       const want = Math.hypot(px - DOOR.x, pz - DOOR.z) < 3.4 ? 1 : 0;
       open += (want - open) * (1 - Math.exp(-6 * dt));
       leaves[0].position.z = -open * 0.98; leaves[1].position.z = open * 0.98;
-      lift.update(dt);
     },
   };
 }
 export const inRoom = (x: number, z: number, m = 0) => x > ROOM.x0 - m && x < ROOM.x1 + T + m && z > ROOM.z0 - m && z < ROOM.z1 + m;
 export const inGarage = (x: number, z: number) => x > GAR.x0 && x < GAR.x1 + T && z > GAR.z0 && z < GAR.z1;
-
-/** Telecabina en marcha: dos estaciones, pilonas, cable y cabinas. */
-function buildLift(f: HeightField, mat: THREE.Material, group: THREE.Group) {
-  const b = new Builder(), solids: Aabb[] = [], ends = [LIFT_TOP, LIFT_BOT], off = 2.7;
-  for (const [i, p] of ends.entries()) {
-    const s = i ? -1 : 1, y = p.y; b.at(p.x, y, p.z);
-    b.box(-5.6, 0, -6, 5.6, 0.12, 6, M.concrete, 0x77767a);
-    for (const x of [-4.6, 4.6]) for (const z of [-4.4, 4.4]) { b.box(x - 0.3, 0, z - 0.3, x + 0.3, 5.4, z + 0.3, M.concrete, 0x8c8984); solids.push({ x0: p.x + x - 0.3, x1: p.x + x + 0.3, z0: p.z + z - 0.3, z1: p.z + z + 0.3, y0: y - 1, y1: y + 5.4 }); }
-    b.rbox(-5.6, 5.3, -6.6, 5.6, 7.1, 6.6, 0.35, M.metal, 0xb7bbc0); b.box(-5.62, 5.7, -6.0, 5.62, 6.1, 6.0, M.paint, C.red); b.drift(-5.7, -6.7, 5.7, 6.7, () => 7.0, 0.45, 8, 9);
-    b.tube([0, 4.7, s * 2.5], [0, 5.3, s * 2.5], off, M.metal, 0x3a3e44, 28);
-    // caseta del operador
-    b.box(3.0, 0.1, s * 4.2 - 1, 5.0, 2.7, s * 4.2 + 1, M.boards, C.wood); b.box(2.98, 1.1, s * 4.2 - 0.7, 5.02, 2.1, s * 4.2 + 0.7, M.glass, 0x10161d); b.box(2.8, 2.7, s * 4.2 - 1.2, 5.2, 2.82, s * 4.2 + 1.2, M.planks, C.dark); solids.push({ x0: p.x + 3, x1: p.x + 5, z0: p.z + s * 4.2 - 1, z1: p.z + s * 4.2 + 1, y0: y - 1, y1: y + 2.8 }, { x0: p.x - 5.6, x1: p.x + 5.6, z0: p.z - 6.6, z1: p.z + 6.6, y0: y + 5.3, y1: y + 7.4 });
-    b.at();
-  }
-  // pilonas: evita plantarlas en mitad de la pista
-  const pts: P3[] = [[LIFT_TOP.x, LIFT_TOP.y + 4.8, LIFT_TOP.z - 3]], circles: { x: number; z: number; r: number }[] = [];
-  for (let z = -40; z > LIFT_BOT.z + 60; ) {
-    let q = z; for (let k = 0; k < 14 && f.edgeAt(liftX(q), q) < 2.5; k++) q -= 6;
-    if (q < LIFT_BOT.z + 40) break;
-    const x = liftX(q), y = f.height(x, q), h = 15.5 + 2.5 * Math.sin(q * 0.021);
-    b.tube([x, y - 1.5, q], [x, y + h, q], 0.46, M.metal, 0x8d9299, 16, 0.32); b.tube([x, y - 1.2, q], [x, y + 0.45, q], 0.85, M.concrete, 0x8c8984, 14);
-    b.rbox(x - off - 0.7, y + h - 0.2, q - 0.22, x + off + 0.7, y + h + 0.25, q + 0.22, 0.05, M.metal, 0x8d9299); for (const s of [-1, 1]) { b.rbox(x + s * off - 0.1, y + h + 0.28, q - 1.5, x + s * off + 0.1, y + h + 0.55, q + 1.5, 0.05, M.metal, 0x34383d); for (let k = -3; k <= 3; k++) b.tube([x + s * off - 0.12, y + h + 0.58, q + k * 0.42], [x + s * off + 0.12, y + h + 0.58, q + k * 0.42], 0.17, M.rubber, 0x17191b, 10); }
-    for (let k = 1; k < h - 1; k += 0.45) b.box(x - 0.18, y + k, q + 0.34, x + 0.18, y + k + 0.03, q + 0.44, M.metal, 0x6c7278, false, 'btew');
-    pts.push([x, y + h + 0.76, q]); circles.push({ x, z: q, r: 0.9 }); z = q - 104;
-  }
-  pts.push([LIFT_BOT.x, LIFT_BOT.y + 4.8, LIFT_BOT.z + 3]);
-  // catenaria
-  const cable: P3[] = [];
-  for (let i = 0; i < pts.length - 1; i++) { const [a, c] = [pts[i], pts[i + 1]], L = Math.abs(c[2] - a[2]), n = Math.max(4, Math.round(L / 9)); for (let k = i ? 1 : 0; k <= n; k++) { const t = k / n; cable.push([a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t - 4 * t * (1 - t) * L * 0.022, a[2] + (c[2] - a[2]) * t]); } }
-  const len = [0]; for (let i = 1; i < cable.length; i++) len.push(len[i - 1] + Math.hypot(cable[i][0] - cable[i - 1][0], cable[i][1] - cable[i - 1][1], cable[i][2] - cable[i - 1][2]));
-  const total = len[len.length - 1], point = (s: number, o: THREE.Vector3) => { let lo = 0, hi = len.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (len[m] <= s) lo = m; else hi = m - 1; } const t = (s - len[lo]) / (len[lo + 1] - len[lo]), a = cable[lo], c = cable[lo + 1]; return o.set(a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, a[2] + (c[2] - a[2]) * t); };
-  // cable: cinta que siempre mira a la cámara y nunca baja de un píxel
-  const rp: number[] = [], ro: number[] = [], ri: number[] = [];
-  for (const s of [-1, 1]) cable.forEach((p, i) => { const k = rp.length / 3; rp.push(p[0] + s * off, p[1], p[2], p[0] + s * off, p[1], p[2]); ro.push(-1, 1); if (i) ri.push(k - 2, k - 1, k, k - 1, k + 1, k); });
-  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('aS', new THREE.Float32BufferAttribute(ro, 1)); rg.setIndex(ri);
-  const rope = new THREE.Mesh(rg, cableMaterial()); rope.frustumCulled = false; group.add(rope);
-  const towers = new THREE.Mesh(b.geometry(), mat); group.add(towers);
-  // cabina
-  const c = new Builder(), g = new Builder();
-  c.loft([[-0.95, 0.80], [-0.90, 0.92], [-0.72, 1], [0.72, 1], [0.90, 0.92], [0.95, 0.80]].map(([z, k]) => ({ z, y: -2.95, w: 0.92 * k, u: 1.05 * k, d: 1.0 * k, r: 0.2 })), M.gloss, 0xa3170f, 24, true, (a) => { const q = Math.sin(a * Math.PI * 2); return q > -0.05 && q < 0.86 ? [0x0c1218, M.glass] : q >= 0.86 ? [0xd9d7d1, M.gloss] : null; });
-  for (const s of [-1, 1]) { c.box(-0.62, -3.05, s * 0.955 - 0.012, 0.62, -2.12, s * 0.955 + 0.012, M.glass, 0x0c1218); c.box(-0.02, -3.9, s * 0.965 - 0.012, 0.02, -2.1, s * 0.965 + 0.012, M.paint, 0x2a2d31); }
-  c.box(-0.7, -4.05, -0.7, 0.7, -3.95, 0.7, M.rubber, 0x17191b); for (const x of [-0.95, 0.95]) c.box(x - 0.05, -3.55, -0.75, x + 0.05, -3.35, 0.75, M.metal, C.steel); c.pipe([[0, -1.88, 0], [0, -1.55, 0], [0.32, -1.1, 0], [0.32, -0.35, 0], [0, 0, 0]], 0.055, M.metal, 0x34383d, 8); c.rbox(-0.12, -0.12, -0.32, 0.12, 0.16, 0.32, 0.04, M.metal, 0x34383d); void g;
-  const N = Math.round((total * 2) / 88), cab = new THREE.InstancedMesh(c.geometry(), structMaterial(null, { inst: true }), N); cab.frustumCulled = false; group.add(cab);
-  const m = new THREE.Matrix4(), p = new THREE.Vector3(), n = new THREE.Vector3(); let s0 = 0;
-  const update = (dt: number) => {
-    s0 += dt * 4.6;
-    for (let i = 0; i < N; i++) { let s = (s0 + (i * total * 2) / N) % (total * 2); const up = s > total; if (up) s = 2 * total - s; point(s, p); point(Math.min(total - 0.01, s + 1), n); const sway = Math.sin(s0 * 0.35 + i * 2.1) * 0.025; m.makeRotationX(sway); m.setPosition(p.x + (up ? 1 : -1) * off, p.y, p.z); cab.setMatrixAt(i, m); }
-    cab.instanceMatrix.needsUpdate = true;
-  };
-  update(0);
-  const api = {
-    solids, circles, casters: [towers], running: true,
-    update(dt: number) { if (api.running) update(dt); },
-    /** Para la línea con una cabina justo sobre `z` (lado de bajada). Devuelve el punto de enganche. */
-    stopAt(z: number) {
-      let a = 0, c = total; for (let i = 0; i < 40; i++) { const h = (a + c) / 2; point(h, p); if (p.z > z) a = h; else c = h; }
-      s0 = a; update(0); api.running = false; point(a, p); return { x: p.x - off, y: p.y, z: p.z };
-    },
-  };
-  return api;
-}
-function cableMaterial() {
-  return structCable();
-}
-import { shader } from '../shaders';
-const structCable = () => shader({
-  side: THREE.DoubleSide,
-  vertex: /* glsl */ `attribute float aS; varying vec3 vW; varying float vA; void main(){ vec4 v = viewMatrix * vec4(position, 1.0); float w = max(0.026, -v.z * 0.0007); vA = 0.026 / w; v.y += aS * w; vW = position; gl_Position = projectionMatrix * v; }`,
-  fragment: /* glsl */ `varying vec3 vW; varying float vA; void main(){ gl_FragColor = vec4(grade(applyFog(mix(vec3(0.10, 0.12, 0.16), vec3(0.03), vA), vW)), 1.0); }`,
-});

@@ -94,7 +94,7 @@ function material(o: Outfit) {
         float ridge = 0.05 + (texture2D(uNoise, vec2(atan(R.x, R.z) * 0.35, 0.3)).r - 0.5) * 0.34;
         vec3 sky = mix(vec3(0.66, 0.78, 0.95), vec3(0.13, 0.28, 0.66), smoothstep(0.0, 0.7, R.y));
         vec3 snow = vec3(0.70, 0.74, 0.82) * mix(1.0, 0.55, smoothstep(-0.02, ridge, R.y));
-        return mix(snow, sky, smoothstep(ridge - 0.03, ridge + 0.03, R.y)) + uSunCol * pow(max(dot(R, uSunDir), 0.0), 220.0) * 5.0;
+        return uDayK * mix(snow, sky, smoothstep(ridge - 0.03, ridge + 0.03, R.y)) + uSunCol * pow(max(dot(R, uSunDir), 0.0), 220.0) * 5.0;
       }
       void main(){
         vec3 N = normalize(vN), V = normalize(cameraPosition - vW), r = vR;
@@ -248,7 +248,7 @@ function material(o: Outfit) {
         vec3 nl3 = mix(vec3(nl), clamp((ndl + vec3(0.42, 0.20, 0.12)) / vec3(1.42, 1.20, 1.12), 0.0, 1.0), sss);
         float occ = mix(1.0, vAO, 0.92);
         vec3 amb = mix(uBounce * 1.05, uSkyCol * 0.80, N.y * 0.5 + 0.5);
-        amb = mix(amb, lampLight(vW, N), ins);
+        amb = mix(amb, lampLight(vW, N), ins) + lamps(vW, N) * (1.0 - ins);
         vec3 H = normalize(V + uSunDir);
         float nh = max(dot(N, H), 0.0), fr = pow(1.0 - max(dot(N, V), 0.0), 5.0), sunOcc = smoothstep(0.12, 0.55, vAO);
         vec3 sun = uSunCol * sh * sunOcc;

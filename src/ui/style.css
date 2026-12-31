@@ -27,14 +27,14 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 #radio { position: absolute; left: calc(20px + var(--l)); bottom: calc(104px + var(--b)); max-width: min(430px, 44vw); padding: 11px 15px 12px; border-radius: 4px; background: rgb(17 22 30 / .74); font-size: 16px; line-height: 1.35; text-shadow: none; opacity: 0; transition: opacity .22s; }
 #radio.on { opacity: 1; }
 #radio b { display: block; font-size: 14px; color: #c3cad4; }
-[data-mode=ski] #radio, [data-mode=drive] #radio { bottom: calc(96px + var(--b)); }
+[data-mode=ski] #radio, [data-mode=drive] #radio, [data-mode=fly] #radio { bottom: calc(96px + var(--b)); }
 #mark { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 #mark i { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; display: grid; }
 #mark i::before { content: ""; width: 14px; height: 14px; background: #fff; clip-path: polygon(50% 100%, 0 30%, 100% 30%); filter: drop-shadow(0 1px 3px rgb(10 20 40 / .6)); }
 #mark[data-edge="1"] i::before { clip-path: polygon(50% 0, 0 70%, 100% 70%); }
 #mark span { position: absolute; bottom: 10px; left: -60px; width: 120px; text-align: center; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .speed { position: absolute; left: calc(20px + var(--l)); bottom: calc(20px + var(--b)); display: none; align-items: baseline; gap: 7px; }
-[data-mode=ski] .speed, [data-mode=drive] .speed { display: flex; }
+[data-mode=ski] .speed, [data-mode=drive] .speed, [data-mode=fly] .speed { display: flex; }
 .speed b { font-size: 50px; line-height: .9; letter-spacing: -.03em; }
 #note { position: absolute; left: 24px; right: 24px; top: 31%; text-align: center; font-size: 20px; font-weight: 500; opacity: 0; transition: opacity .3s; text-wrap: balance; }
 #note.on { opacity: 1; }
@@ -59,7 +59,7 @@ nav svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 1.8
 .touch button.on { background: rgb(255 255 255 / .9); color: #131a26; }
 .has-touch #bSwap:not([hidden]) { width: 66px; height: 66px; right: calc(20px + var(--r)); bottom: calc(112px + var(--b)); }
 .has-touch [data-x] { display: none; }
-body[data-mode=walk] .touch button { display: none; }
+body[data-mode=walk] .touch button, body[data-mode=fly] .touch button { display: none; }
 body[data-mode=ski] #bGas, body[data-mode=drive] #bTuck, body[data-mode=drive] #bJump { display: none; }
 #bBrake { width: 88px; height: 88px; right: calc(20px + var(--r)); bottom: calc(24px + var(--b)); }
 #bJump { width: 68px; height: 68px; right: calc(118px + var(--r)); bottom: calc(22px + var(--b)); }
@@ -100,7 +100,7 @@ h1 { font-weight: 500; font-size: clamp(46px, 8.4vw, 112px); line-height: .96; l
 #go:disabled { background: rgb(255 255 255 / .8); cursor: default; }
 #go:not(:disabled):hover { background: #dfe5ee; }
 #bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #10151d; }
-.plain { display: block; margin-top: 10px; height: 44px; font-size: 15px; text-shadow: 0 1px 8px rgb(12 34 74 / .7); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgb(255 255 255 / .5); }
+.plain { display: block; text-align: left; margin-top: 10px; height: 44px; font-size: 15px; text-shadow: 0 1px 8px rgb(12 34 74 / .7); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgb(255 255 255 / .5); }
 #help { display: flex; flex-wrap: wrap; gap: 8px 26px; font-size: 15px; text-shadow: 0 1px 8px rgb(12 24 46 / .75); }
 #help b { font-weight: 600; margin-right: 7px; }
 dl { display: flex; flex-wrap: wrap; gap: 10px 44px; margin-top: 22px; text-shadow: 0 1px 12px rgb(12 34 74 / .6); }
@@ -144,3 +144,5 @@ body[data-pad].has-touch #act kbd { display: block; }
 #padF output { font-variant-numeric: tabular-nums; }
 #pads dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 28px; margin-top: 20px; text-shadow: none; } #pads dl div { display: flex; gap: 10px; } #pads dt { font-weight: 600; flex: none; } #pads dd { font-size: 15px; font-weight: 400; letter-spacing: 0; line-height: 1.4; color: #3d454f; }
 #pads .done { margin-top: 22px; width: 100%; height: 52px; border-radius: 4px; background: #171b21; color: #fff; font-size: 17px; font-weight: 600; } #pads .plain { text-shadow: none; text-decoration-color: #9aa1a9; }
+
+#credit { font-size: 12px; line-height: 1.45; opacity: .78; margin: 10px 0 0; max-width: 40ch; } #credit a { color: inherit; text-underline-offset: 2px; pointer-events: auto; }

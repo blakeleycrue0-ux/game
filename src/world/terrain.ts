@@ -297,7 +297,7 @@ function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture, surf: TH
         if (ice > 0.01) {
           float fr = 0.03 + 0.6 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
           vec3 R = reflect(-V, N);
-          vec3 sky = mix(vec3(0.60, 0.73, 0.93), vec3(0.21, 0.40, 0.80), clamp(R.y * 2.2, 0.0, 1.0));
+          vec3 sky = uDayK * mix(vec3(0.60, 0.73, 0.93), vec3(0.21, 0.40, 0.80), clamp(R.y * 2.2, 0.0, 1.0));
           float sp = pow(max(dot(R, uSunDir), 0.0), 90.0);
           c = mix(c, c * vec3(0.70, 0.815, 0.90) + sky * fr + uSunCol * sp * 0.55 * sh, ice * 0.85);
         }

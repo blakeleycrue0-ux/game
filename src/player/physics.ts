@@ -311,7 +311,8 @@ export class SkierPhysics {
       if (this.mode !== 'air' || pos.y < gy) pos.y = gy;
       const vn = vel.x * nx + vel.z * nz;
       if (vn >= 0) continue;
-      const hard = -vn;
+      // golpe medido con la velocidad real sobre la ladera, no solo con su proyección horizontal
+      const hard = -vn * vel.len() / Math.max(0.1, Math.hypot(vel.x, vel.z));
       const e = 1.22;
       vel.x -= vn * e * nx; vel.z -= vn * e * nz;
       if (hard > 4.2) {

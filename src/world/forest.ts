@@ -1,6 +1,6 @@
 /** Distribución del bosque, LODs, impostores y sombra horneada. */
 import * as THREE from 'three';
-import { AREA, FINISH_Z, liftX, pisteAt, trailAt, trailExists } from './layout';
+import { AREA, FINISH_Z, liftX, pisteAt, trailAt, trailExists, LEDGE } from './layout';
 import type { HeightField } from './terrain';
 import { fbm2, noise2 } from '../core/noise';
 import { clamp01, lerp, rng, smoothstep } from '../core/math';
@@ -25,7 +25,7 @@ export function* plantForest(f: HeightField, out: { trees: Tree[]; density: Uint
       const a = r(), b = r(), c = r(), d = r(), e = r(), g = r();
       const px = x + (a - 0.5) * step * 0.95, pz = z + (b - 0.5) * step * 0.95;
       const edge = f.edgeAt(px, pz);
-      if (edge < 2.4 || Math.abs(px - liftX(pz)) < 6.5) continue; // la línea de la telecabina va talada
+      if (edge < 2.4 || Math.abs(px - liftX(pz)) < 6.5 || Math.hypot(px - LEDGE.x, pz - LEDGE.z) < LEDGE.clear) continue; // la línea de la telecabina va talada
       const stand = fbm2(px * 0.011 + 3, pz * 0.011, 3); // rodales y claros
       const fine = noise2(px * 0.06, pz * 0.06 + 20);
       let p = 0.40 + stand * 0.75 + fine * 0.16;
@@ -124,7 +124,7 @@ vec3 treeLight(vec3 alb, vec3 N, vec3 V, float ao, float snow, float sh, float l
   vec3 sun = uSunCol * sh * (dif * mix(0.55, 1.0, ao) + back * 0.55 * ao);
   float up = N.y * 0.5 + 0.5;
   // cielo azul por arriba, rebote cálido-neutro de la nieve por abajo
-  vec3 amb = mix(uBounce * 1.05, vec3(0.44, 0.56, 0.76) * 1.25, up) * (0.12 + 0.88 * ao);
+  vec3 amb = mix(uBounce * 1.05, vec3(0.44, 0.56, 0.76) * uDayK * 1.25, up) * (0.12 + 0.88 * ao);
   return alb * (sun + amb);
 }
 vec3 leafColor(vec3 c, float hue, float ao){
@@ -509,16 +509,18 @@ export class Forest {
       depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4,
     });
     const cam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
-    const hl = Math.hypot(SUN_DIR.x, SUN_DIR.z), sx = -SUN_DIR.x / hl, sz = -SUN_DIR.z / hl, tan = SUN_DIR.y / hl;
-    const th = Math.atan2(SUN_DIR.x, SUN_DIR.z);
-    const n = this.trees.length, A = new Float32Array((n + rocks.length) * 4), B = new Float32Array((n + rocks.length) * 4);
-    this.trees.forEach((t, i) => {
-      const p = this.protos[t.kind], H = p.height * t.s;
-      const m = (f.height(t.x + sx * 10, t.z + sz * 10) - t.y) / 10;
-      A.set([t.x, t.z, H / Math.max(0.22, tan + m), p.radius * t.s * treeWide(t.rot)], i * 4);
-      const k = ((Math.round(((th - t.rot) / (Math.PI * 2)) * VIEWS) % VIEWS) + VIEWS) % VIEWS;
-      B.set([k, t.kind, 0, 0], i * 4);
-    });
+    const n = this.trees.length, A = new Float32Array((n + rocks.length) * 4), B = new Float32Array((n + rocks.length) * 4), uS = { value: new THREE.Vector2() };
+    const lay = () => {
+      const hl = Math.hypot(SUN_DIR.x, SUN_DIR.z), sx = -SUN_DIR.x / hl, sz = -SUN_DIR.z / hl, tan = SUN_DIR.y / hl, th = Math.atan2(SUN_DIR.x, SUN_DIR.z); uS.value.set(sx, sz);
+      this.trees.forEach((t, i) => {
+        const p = this.protos[t.kind], H = p.height * t.s;
+        const m = (f.height(t.x + sx * 10, t.z + sz * 10) - t.y) / 10;
+        A.set([t.x, t.z, H / Math.max(0.22, tan + m), p.radius * t.s * treeWide(t.rot)], i * 4);
+        const k = ((Math.round(((th - t.rot) / (Math.PI * 2)) * VIEWS) % VIEWS) + VIEWS) % VIEWS;
+        B.set([k, t.kind, 0, 0], i * 4);
+      });
+    };
+    lay();
     rocks.forEach((r, i) => { A.set([r.x, r.z, r.r * 1.5, r.r], (n + i) * 4); B.set([0, 0, 1, 0], (n + i) * 4); });
     const mk = (blob: boolean) => {
       const g = new THREE.InstancedBufferGeometry();
@@ -531,7 +533,7 @@ export class Forest {
         depthTest: false, side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending,
         blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendEquation: THREE.AddEquation,
         defines: blob ? { BLOB: 1 } : {},
-        uniforms: { uA: { value: this.atlasA.texture }, uArea: G.uArea, uS: { value: new THREE.Vector2(sx, sz) } },
+        uniforms: { uA: { value: this.atlasA.texture }, uArea: G.uArea, uS },
         vertexShader: /* glsl */ `
           attribute vec4 iA, iB; uniform vec4 uArea; uniform vec2 uS; varying vec2 vUv, vQ; varying float vR;
           void main(){
@@ -560,14 +562,15 @@ export class Forest {
       mesh.frustumCulled = false;
       return mesh;
     };
-    const s = new THREE.Scene();
-    s.add(mk(false), mk(true));
-    const r = this.renderer, old = r.getClearColor(new THREE.Color()), oa = r.getClearAlpha();
-    r.setClearColor(0xffffff, 1);
-    r.setRenderTarget(rt);
-    r.render(s, cam);
-    r.setRenderTarget(null);
-    r.setClearColor(old, oa);
-    G.uBaked.value = rt.texture;
+    const s = new THREE.Scene(), parts = [mk(false), mk(true)];
+    s.add(...parts);
+    const r = this.renderer, draw = () => {
+      const old = r.getClearColor(new THREE.Color()), oa = r.getClearAlpha();
+      r.setClearColor(0xffffff, 1); r.setRenderTarget(rt); r.render(s, cam); r.setRenderTarget(null); r.setClearColor(old, oa);
+    };
+    draw(); G.uBaked.value = rt.texture;
+    this.relight = () => { lay(); for (const m of parts) { const g = m.geometry as THREE.InstancedBufferGeometry; g.attributes.iA.needsUpdate = g.attributes.iB.needsUpdate = true; } draw(); };
   }
+  /** Rehace la sombra de todo el mapa con el sol actual. */
+  relight = () => {};
 }

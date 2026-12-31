@@ -1,6 +1,8 @@
+import { Day } from './world/day';
+import { HALL_LAMPS } from './world/lift';
 import * as THREE from 'three';
 import './ui/style.css';
-import { G } from './shaders';
+import { G, SUN_DIR } from './shaders';
 import { AREA, pisteAt } from './world/layout';
 import { HeightField, Terrain } from './world/terrain';
 import { makeNoiseTexture, makeSnowDetail } from './world/textures';
@@ -15,6 +17,7 @@ import { buildBase } from './world/base';
 import { makeSigns } from './world/signs';
 import { makeYard } from './world/yard';
 import { Post } from './core/post';
+import { loadSmurd, oldCraft, type Craft } from './world/smurd';
 import { World } from './world/ground';
 import { Game } from './game/game';
 import { PadScreen } from './ui/pads';
@@ -75,8 +78,11 @@ async function boot() {
   const scene = new THREE.Scene(), rockSet = new Rocks(rocks), poles = makePoles(field);
   const under = new Under(field, logs); scene.add(under.group);
   const signs = makeSigns(field), base = buildBase(field, signs);
+  // helicóptero: si el modelo no se puede leer, el juego sigue con el anterior
+  let craft: Craft; try { if (params.get('heli') === 'antiguo') throw null; craft = await loadSmurd(tier.heli); } catch (e) { if (e) console.error('Helicóptero:', e); craft = oldCraft(base.mat); }
   scene.add(base.group);
-  const world = new World(field, base.solids, logs);
+  const world = new World(field, base.solids, logs), day = new Day([...HALL_LAMPS, ...base.lamps]);
+  world.cabins = base.lift.caps;
   const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
   const spray = new Spray(tier.spray, world);
   scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray * 2));
@@ -108,7 +114,7 @@ async function boot() {
     recover: () => { if (playing()) game.recover(); },
     center: () => { if (playing()) game.center(); },
   });
-  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base });
+  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, people: tier.people, day });
   document.body.classList.toggle('has-touch', touch);
   $('bRadio').onclick = () => { if (playing()) game.radio(); };
   $('bMap').onclick = () => { if (playing()) game.map(); };
@@ -119,7 +125,7 @@ async function boot() {
   ).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
   const mute = () => { sound.setMuted(!sound.muted); $('mute').textContent = sound.muted ? 'Sonido apagado' : 'Sonido activado'; };
   const menu = (title: string, text: string, go: string, alt: string) => {
-    $('mt').textContent = title; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('alt').textContent = alt; $('alt').hidden = !alt;
+    $('mt').textContent = title; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('alt').textContent = alt; $('alt').hidden = !alt; $('fly').hidden = true;
     $('menu').classList.remove('off');
   };
   const enter = () => { state = 'run'; $('menu').classList.add('off'); $('menu').classList.remove('dim'); $('hud').hidden = false; (document.activeElement as HTMLElement | null)?.blur(); hud.close(true); };
@@ -127,6 +133,7 @@ async function boot() {
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (state === 'run') sound.start(); });
   const begin = () => { game.startShift(); enter(); };
   const free = () => { game.startFree(); enter(); hud.note(input.device === 'pad' ? 'Aprieta R2 para arrancar' : touch ? 'Mantén Bola para arrancar' : 'Mantén ↑ para arrancar', 3); };
+  const flight = () => { game.startFlight(); enter(); };
   const pads = new PadScreen(input.pad, touch);
   const pause = () => {
     if (state === 'run') { state = 'pause'; input.release(); $('menu').classList.add('dim'); menu('Pausa', 'Las situaciones médicas son una simulación simplificada para jugar, no una guía de primeros auxilios.', 'Seguir', game.free ? 'Volver a la base' : 'Bajada libre'); $('again').hidden = !game.free; if (input.device === 'pad') $('go').focus({ preventScroll: true }); sound.suspend(true); }
@@ -144,6 +151,7 @@ async function boot() {
   $('again').onclick = () => { sound.suspend(false); free(); };
   $('padBtn').onclick = () => pads.show(true);
   $('alt').onclick = () => { sound.start(); sound.suspend(false); state === 'pause' && !game.free ? free() : begin(); };
+  $('fly').onclick = () => { sound.start(); sound.suspend(false); flight(); };
   $('mute').onclick = mute;
   $('stop').onclick = pause;
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'run') pause(); });
@@ -196,14 +204,15 @@ async function boot() {
   };
   const advance = (dt: number) => { input.poll(); game.advance(dt, state === 'done' ? { steer: 0, brake: 1, tuck: 0, jump: false } : auto ? pilot() : null); };
 
+  let sunStep = 0, sunSkip = 0; const sunBaked = SUN_DIR.clone();
   let heliHome = true, post: Post | null = null;
-  const heliCaster = new THREE.Mesh((game.heli.root.children[0] as THREE.Mesh).geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  heliCaster.position.copy(game.heli.pos); heliCaster.rotation.y = Math.PI / 2; shadows.addStatic(heliCaster);
+  const heliCaster = craft.caster; heliCaster.position.copy(game.heli.pos); heliCaster.rotation.set(0, -game.heli.heading, 0); shadows.addStatic(heliCaster);
   const focus = new THREE.Vector3();
   const present = (dt: number) => {
     G.uTime.value += dt;
     game.present(dt, state !== 'menu');
     if (state === 'menu') {
+      base.lift.update(dt);
       // portada: el patrullero en la explanada, con la base y el macizo detrás
       const a = Math.sin(G.uTime.value * 0.05) * 0.05, tall = cam.aspect < 1, q = game.walk.pos;
       cam.position.set(q.x + (tall ? 4.9 : 4.4), q.y + 1.45, q.z + (tall ? 0.5 : 1.9) + a * 6);
@@ -222,8 +231,11 @@ async function boot() {
     under.update(cam.position, p, game.speed, dt);
     base.update(dt, p.x, p.z);
     const home = game.heli.atBase; heliCaster.visible = home;
-    shadows.updateTrees(ahead, home !== heliHome); heliHome = home;
+    const moved = day.step !== sunStep; if (moved) { sunStep = day.step; if (++sunSkip >= 9 || sunBaked.distanceTo(SUN_DIR) > 0.12) { sunSkip = 0; sunBaked.copy(SUN_DIR); forest.relight(); } }
+    day.light(cam.position, { x: p.x, y: p.y + 1.7, z: p.z, yaw: game.heading, on: state === 'run' && game.mode !== 'fly' && !game.indoors });
+    shadows.updateTrees(ahead, home !== heliHome || moved); heliHome = home;
     shadows.updateNear(game.casters(), focus);
+    game.heli.fx.render(renderer);
     if (tier.post && !params.has('nopost')) (post ??= new Post(renderer)).render(scene, cam); else renderer.render(scene, cam);
     hud.update(dt);
   };
@@ -257,7 +269,7 @@ async function boot() {
   state = 'menu';
   bar.style.width = '100%';
   $<HTMLButtonElement>('go').disabled = false;
-  $('goT').textContent = 'Esquiar'; $('alt').hidden = false;
+  $('goT').textContent = 'Esquiar'; $('alt').hidden = false; $('fly').hidden = false;
   setTimeout(() => (bar.style.opacity = '0'), 300);
 
   let last = performance.now(), manual = false;
@@ -280,7 +292,7 @@ async function boot() {
   // ganchos de prueba (scripts/)
   if (params.has('dev')) Object.assign(window, {
     game: {
-      THREE, renderer, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads,
+      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads,
       get state() { return state; },
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },

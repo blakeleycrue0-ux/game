@@ -23,6 +23,8 @@ export function makeSky() {
           vec3 zen = vec3(0.075, 0.185, 0.52), mid = vec3(0.21, 0.40, 0.80), hor = vec3(0.60, 0.73, 0.93);
           vec3 c = mix(hor, mid, 1.0 - exp(-h * 5.5));
           c = mix(c, zen, 1.0 - exp(-h * 1.9));
+          c *= uDayK; c = mix(c, vec3(1.15, 0.46, 0.20) * (0.25 + 0.75 * pow(max(dot(normalize(d.xz + 1e-4), normalize(uSunDir.xz)), 0.0), 2.0)) * 0.8, uGlow * exp(-h * 7.0) * 0.75);
+          if (uNight > 0.4 && h > 0.0) { vec3 q3 = d * 190.0, id3 = floor(q3); vec3 r3 = fract(sin(vec3(dot(id3, vec3(12.99, 78.23, 37.72)), dot(id3, vec3(39.35, 11.14, 83.16)), dot(id3, vec3(73.16, 52.24, 9.15)))) * 43758.55); c += vec3(0.85, 0.92, 1.0) * step(0.9965, r3.x) * smoothstep(0.32, 0.0, length(fract(q3) - 0.5)) * (0.15 + r3.y) * smoothstep(0.4, 1.0, uNight) * smoothstep(0.02, 0.25, h) * 0.55; }
           c += uSunCol * (0.16 * pow(s, 6.0) + 0.20 * pow(s, 60.0) + 0.9 * pow(s, 900.0)) * vec3(1.0, 0.92, 0.80);
           c += uSunCol * 9.0 * smoothstep(0.99985, 0.99994, s);
           // cirros altos, estirados por el viento
@@ -32,15 +34,15 @@ export function makeSky() {
           float ci = n(q * vec2(0.035, 0.12) + w * 0.13) * 0.62 + n(q * vec2(0.09, 0.42) + w * 0.3) * 0.28 + n(q * vec2(0.3, 0.9) + w * 0.4) * 0.14;
           float cov = n(q * 0.017 + 0.61);
           float a = smoothstep(0.50, 0.80, ci + (cov - 0.5) * 0.9) * smoothstep(0.02, 0.22, h) * 0.75;
-          vec3 cc = vec3(0.80, 0.88, 1.0) * 0.85 + uSunCol * (0.12 + 0.35 * pow(s, 8.0));
+          vec3 cc = vec3(0.80, 0.88, 1.0) * uDayK * 0.85 + uSunCol * (0.12 + 0.35 * pow(s, 8.0));
           c = mix(c, cc, a);
           // banco de nubes bajo, pegado al horizonte
           float az = atan(d.x, -d.z) / 6.2831853; // periódico: sin costura
           float b = textureLod(uNoise, vec2(az * 3.0 + uTime * 0.0002, d.y * 1.5), 0.0).r * 0.65 + textureLod(uNoise, vec2(az * 9.0, d.y * 5.0) + 0.2, 0.0).r * 0.35;
           float band = smoothstep(0.46, 0.64, b + 0.10 - abs(d.y - 0.135) * 2.1) * smoothstep(0.03, 0.10, d.y);
-          c = mix(c, vec3(0.78, 0.86, 1.0) + uSunCol * (0.05 + 0.25 * pow(s, 5.0)), band * 0.62);
+          c = mix(c, vec3(0.78, 0.86, 1.0) * uDayK + uSunCol * (0.05 + 0.25 * pow(s, 5.0)), band * 0.62);
           if (d.y < 0.0) c = mix(c, uFogCol, smoothstep(0.0, -0.06, d.y));
-          c = mix(c, vec3(0.62, 0.69, 0.80) * (0.92 + 0.14 * h), smoothstep(0.0, 0.7, uStorm));
+          c = mix(c, vec3(0.62, 0.69, 0.80) * uDayK * (0.92 + 0.14 * h), smoothstep(0.0, 0.7, uStorm));
           gl_FragColor = vec4(grade(c) + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
         }`,
     }),
@@ -197,7 +199,7 @@ function farMaterial(map: THREE.Texture) {
         alb = mix(alb, vec3(0.060, 0.078, 0.070) + 0.16 * speck * speck, tree * 0.92);
         float occ = clamp(1.0 - cv * 0.35, 0.62, 1.12);
         vec3 amb = uSkyCol * (0.42 + 0.36 * N.y) + uBounce * 0.12;
-        vec3 c = alb * (uSunCol * mix(nl, nl * 0.72 + 0.08, tree) * t.b + amb * occ * mix(1.0, 0.62, tree));
+        vec3 c = alb * (uSunCol * mix(nl, nl * 0.72 + 0.08, tree) * mix(1.0, t.b, uFarSh) + amb * occ * mix(1.0, 0.62, tree));
         gl_FragColor = vec4(grade(applyFog(c, vW)), 1.0);
       }`,
   });
