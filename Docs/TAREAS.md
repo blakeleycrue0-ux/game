@@ -178,6 +178,28 @@ Modelo de solid3DDD (CC BY 4.0). El anterior se conserva: `?heli=antiguo`. La ve
 | Fotogramas en iPhone | Pendiente | Necesita el aparato (`?fps`) |
 | Tripulación, camilla a bordo, cabrestante, médico | Pendiente | Aplazado a propósito. La carga del paciente es un fundido |
 
+## Estación, telecabina y vida · 31 de diciembre de 2026
+
+Punto de restauración anterior: etiqueta `v0.5-helicoptero` y `jugar/anteriores/mountain-rescue-v0.5.html`.
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Fotografías de Sierra Nevada | Pendiente | No han llegado con el mensaje. La fachada definitiva depende de ellas |
+| Estaciones cerradas con acero, piedra, vidrio, tejado y maquinaria | Hecho | Diseño propio provisional, no copia de Al-Ándalus. Una planta |
+| Cabinas que entran, frenan, abren, cierran y salen | Probado | `scripts/telecabina.mjs`: no se tocan, no cruzan paredes ni suelo |
+| Entrar a pie, embarcar, viajar, salir | Probado | Sin fundidos, en los dos sentidos. El viaje se puede acelerar |
+| Vestíbulo, taquillas, información, rampas, dos niveles | Pendiente | Con las fotografías |
+| Otros remontes, más pistas y servicios repartidos | Pendiente | |
+| Visitantes con ciclo completo y sin reapariciones | Probado | 10 min simulados: 0 saltos, 0 atascos, todos completan el ciclo |
+| Caminar con arranque, frenada y giro progresivos (visitantes y compañeros) | Hecho | |
+| Animaciones de personaje profesionales | Pendiente | Siguen siendo por código |
+| Día y noche: sol, sombras, crepúsculo, luces, frontal | Probado | Una jornada dura unos 25 min. Las sombras de montañas lejanas se desvanecen al alejarse la hora |
+| Jornada: apertura, cierre, último barrido, día siguiente | Probado | `scripts/jornada.mjs` |
+| Radio con prioridad y punto; avisos sin fin | Hecho | Siete avisos distintos, que se repiten |
+| Interiores: suelos por sala, rodapié, conductos, cables, sombra de contacto | Hecho | Falta pulido: muebles aún sencillos |
+| Física de esquí, choques y colisiones | Sin cambios | Pasan las pruebas de antes |
+| Fotogramas en iPhone y Mac | Pendiente | Necesita los aparatos (`?fps`) |
+
 ## Errores detectados
 
 | Error | Estado |

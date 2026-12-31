@@ -92,6 +92,8 @@ La forma de la montaña se cambia en `src/world/layout.ts`; el tacto, en `src/pl
 
 ```bash
 npm test
+node scripts/telecabina.mjs viaje   # cabinas y viaje a bordo (o: gente)
+node scripts/jornada.mjs            # apertura, cierre, barrido, noche y día siguiente
 ```
 
 ```bash
