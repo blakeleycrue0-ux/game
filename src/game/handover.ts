@@ -78,9 +78,9 @@ export class Handover {
   private lieTurn(h: number) { return Math.abs(wrapAngle(h - this.heading)) <= Math.PI / 2 ? h : h + Math.PI; }
   private seat(root: THREE.Object3D, i: number, u: number) { // sube de la nieve al asiento
     const m = this.ord[i], b = this.bay!, out = new THREE.Vector3(b.x + b.dx * 0.55 - b.dz * (i ? 0.45 : -0.45), 0, b.z + b.dz * 0.55 + b.dx * (i ? 0.45 : -0.45)); out.y = this.w.height(out.x, out.z);
-    const sill = new THREE.Vector3(b.x - b.dx * 0.1, out.y + b.deck, b.z - b.dz * 0.1), inn = new THREE.Vector3(i ? -0.45 : 0.45, b.deck - 0.32, i ? 0.75 : -0.95).applyMatrix4(root.matrixWorld), k = smoothstep(0, 1, u); m.hands = null; m.tilt = null;
+    const sill = new THREE.Vector3(b.x - b.dx * 0.1, out.y + b.deck, b.z - b.dz * 0.1), inn = new THREE.Vector3(i ? -0.45 : 0.45, b.deck - 0.32, i ? 0.30 : -1.05).applyMatrix4(root.matrixWorld), k = smoothstep(0, 1, u); m.hands = null; m.tilt = null;
     if (u < 0.55) m.pos.lerpVectors(out, sill, k / smoothstep(0, 1, 0.55)); else m.pos.lerpVectors(sill, inn, (k - smoothstep(0, 1, 0.55)) / (1 - smoothstep(0, 1, 0.55)));
-    m.speed = u > 0.02 && u < 0.6 ? 0.8 : 0; m.act = u > 0.6 ? 'sit' : 'stand'; m.heading = Math.atan2(-b.dx, b.dz) * 1; return out;
+    m.low = u > 0.6 ? 0 : smoothstep(0.15, 0.42, u); m.speed = u > 0.02 && u < 0.6 ? 0.8 : 0; m.act = u > 0.6 ? 'sit' : 'stand'; m.heading = Math.atan2(-b.dx, b.dz) * 1; return out;
   }
   hide() { this.state = 'dentro'; this.root.visible = false; this.a.on = this.b.on = false; this.a.hands = this.b.hands = null; this.bay = null; }
 
@@ -143,5 +143,5 @@ export class Handover {
   /** al invertir la marcha, el de atrás pasa a ser el de delante */
   private flipHold() { this.ord = [this.ord[1], this.ord[0]]; }
   /** Quien va dentro se mueve con el vehículo. */
-  carry(root: THREE.Object3D, from: THREE.Matrix4) { const m = from.clone().invert().premultiply(root.matrixWorld), dy = Math.atan2(m.elements[8], m.elements[10]); this.root.applyMatrix4(m); this.root.updateMatrixWorld(); for (const p of [this.a, this.b, ...(this.aboard && this.patient ? [this.patient] : [])]) { p.pos.applyMatrix4(m); p.heading = wrapAngle(p.heading - dy); p.speed = 0; } for (const h of this.hands) for (const v of h) v.applyMatrix4(m); }
+  carry(to: THREE.Matrix4, from: THREE.Matrix4) { const m = from.clone().invert().premultiply(to), dy = Math.atan2(m.elements[8], m.elements[10]); this.root.applyMatrix4(m); this.root.updateMatrixWorld(); for (const p of [this.a, this.b, ...(this.aboard && this.patient ? [this.patient] : [])]) { p.pos.applyMatrix4(m); p.heading = wrapAngle(p.heading - dy); p.speed = 0; } for (const h of this.hands) for (const v of h) v.applyMatrix4(m); }
 }

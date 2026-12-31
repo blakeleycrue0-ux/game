@@ -1,6 +1,6 @@
 /** Sotobosque: hierba seca, matas de ramillas, piedras y troncos caídos. Todo cerca de la cámara; se aparta al pasar. */
 import * as THREE from 'three';
-import { AREA, liftX, PADS, pisteAt } from './layout';
+import { AREA, LIFT_BOT, liftX, PADS, pisteAt } from './layout';
 import type { HeightField } from './terrain';
 import type { Tree } from './forest';
 import type { Rock } from './rocks';
@@ -117,7 +117,7 @@ export class Under {
     for (let k = 0; k < 6; k++) {
       const x = (i + r()) * CELL, z = (j + r()) * CELL, a = r(), g = r(), rot = r() * 6.283, h = r();
       if (Math.abs(x) > 378 || z < AREA.z0 + 4 || z > 92) continue;
-      const edge = f.edgeAt(x, z); if (edge < 0.9 || PADS.some((p) => Math.abs(x - p.x) < p.hx + 2 && Math.abs(z - p.z) < p.hz + 2)) continue;
+      const edge = f.edgeAt(x, z); if (edge < 0.9 || PADS.some((p) => Math.abs(x - p.x) < p.hx + (p === LIFT_BOT ? 16 : 3) && Math.abs(z - p.z) < p.hz + (p === LIFT_BOT ? 10 : 3))) continue;
       const pt = noise2(x * 0.075 + 9, z * 0.075), dens = 0.34 + pt * 0.9 + 0.25 * smoothstep(14, 2, edge); if (a > dens) continue;
       const kind = noise2(x * 0.05 - 40, z * 0.05) + (h - 0.5) * 0.7; const t = kind > 0.22 ? 2 + (g > 0.5 ? 1 : 0) : kind > -0.24 ? (g > 0.5 ? 1 : 0) : kind > -0.40 ? 4 : 5;
       const e = 0.35, y = f.height(x, z);

@@ -68,7 +68,7 @@ export class Game {
   constructor(readonly d: Deps) {
     const near = (x: number, z: number) => d.phys.near(x, z), { world: w, scene, base } = d;
     this.walk = new Walk(w, near); this.moto = new Moto(w, near); this.sled = new Sled(w, base.mat); this.heli = new Heli(w, d.craft, d.spray.size);
-    { const g = skisGeometry(0xd9d7d1); this.kitSkis = new THREE.Mesh(g, base.mat); this.packed = new THREE.Mesh(g, base.mat); this.kitSkis.visible = this.packed.visible = false; scene.add(this.kitSkis); this.packed.scale.set(1.2, 1, 0.94); this.packed.position.set(0, 0.06, 0.30); this.packed.rotation.set(Math.PI / 2, 0, 0); d.model.bones.chest.add(this.packed); }
+    { const g = skisGeometry(0xd9d7d1); this.kitSkis = new THREE.Mesh(g, base.mat); this.packed = new THREE.Mesh(g, base.mat); this.kitSkis.visible = this.packed.visible = false; scene.add(this.kitSkis); this.packed.scale.set(1.05, 1, 0.92); this.packed.position.set(0, 0.04, 0.245); this.packed.rotation.set(Math.PI / 2, 0, 0); d.model.bones.chest.add(this.packed); }
     this.motoRoot.add(new THREE.Mesh(snowmobileGeometry(), base.mat));
     this.skiers = new Visitors(scene, w, d.phys, base.lift, d.people, base.mat);
     const P = (o = CREW) => new Person(scene, w, o);
@@ -110,7 +110,7 @@ export class Game {
     this.free = null; this.mission = null; this.script = null; this.calm = null; this.target = null; this.stormTo = this.storm = 0; this.time = 0; this.callT = 7; this.d.day.hour = 8.7; this.newDay();
     this.park(true); this.d.tracks.clear(); this.d.spray.clear(); this.d.hud.hush();
     this.walk.place(HOME.x, HOME.z, HOME.h); this.set('walk'); this.d.chase.snapWalk(this.walk); this.ringing = false; this.d.hud.ring(false);
-    this.d.hud.goal(this.bag ? 'En espera. Pide aviso por radio' : 'Entra en la base y equípate en tu taquilla');
+    this.d.hud.goal(this.bag ? 'De patrulla. Esquía o espera un aviso' : 'Entra en la base y equípate en tu taquilla');
   }
   startFree() {
     this.startShift(); this.free = { t: 0, top: 0, falls: 0, on: false }; this.d.day.hour = 10;
@@ -136,7 +136,7 @@ export class Game {
     else this.dismount();
   }
   /** Junto a la puerta corredera derecha. */
-  private doorway(out = 1.75, e = 1) { const h = this.heli, s = Math.sin(h.heading), c = -Math.cos(h.heading); return { x: h.pos.x - c * out * e - s * 0.35, z: h.pos.z + s * out * e - c * 0.35 }; }
+  private doorway(out = 1.75, e = 1) { const h = this.heli, s = Math.sin(h.heading), c = -Math.cos(h.heading); return { x: h.pos.x - c * out * e + s * 0.75, z: h.pos.z + s * out * e + c * 0.75 }; }
   /** Lado del helicóptero en el que está el jugador: 1 derecho, -1 izquierdo. */
   private hside() { const h = this.heli; return (this.pos.x - h.pos.x) * Math.cos(h.heading) + (this.pos.z - h.pos.z) * Math.sin(h.heading) >= 0 ? 1 : -1; }
   private board() { this.set('fly'); this.heli.doors.fill(0); this.d.chase.snapHeli(this.heli); }
@@ -265,7 +265,7 @@ export class Game {
   private clinicBay(): Bay { const k = this.d.base.clinic, x = AID.x + 3 - 1 - 0.25; return { x, z: AID.z, dx: -1, dz: 0, deck: 0.05, deep: 2.9, wait: 3.0, door: (v) => { k.want = v; }, gap: () => k.open }; }
   private vanBay(): Bay { const r = this.van.rear; return { ...r, deck: VAN.deck - VAN.sit, aisle: true, deep: 2.0, wait: 3.1, door: (v) => { this.van.open = v; }, gap: () => Math.min(...this.van.van.doors), root: this.van.van.root }; }
   /** Por la corredera del lado donde espera el paciente. */
-  private airBay(to: { x: number; z: number }): Bay { const h = this.heli, s = Math.sin(h.heading), c = -Math.cos(h.heading), e = (to.x - h.pos.x) * -c + (to.z - h.pos.z) * s >= 0 ? 1 : -1, k = e > 0 ? 1 : 3; return { x: h.pos.x - c * 0.95 * e - s * 0.35, z: h.pos.z + s * 0.95 * e - c * 0.35, dx: -c * e, dz: s * e, deck: 0.62, deep: -2.3, wait: 4.6, door: (v) => { h.doors[k] = v; }, gap: () => h.craft.doors[k], root: h.root, slide: true }; }
+  private airBay(to: { x: number; z: number }): Bay { const h = this.heli, s = Math.sin(h.heading), c = -Math.cos(h.heading), e = (to.x - h.pos.x) * -c + (to.z - h.pos.z) * s >= 0 ? 1 : -1, k = e > 0 ? 1 : 3; return { x: h.pos.x - c * 0.95 * e + s * 0.75, z: h.pos.z + s * 0.95 * e + c * 0.75, dx: -c * e, dz: s * e, deck: 0.62, deep: -2.3, wait: 4.6, door: (v) => { h.doors[k] = v; }, gap: () => h.craft.doors[k], root: h.root, slide: true }; }
   private vm = new THREE.Matrix4(); private hm = new THREE.Matrix4();
   /** Ambulancia, tripulación y puesto médico: avanzan solos, haya o no un aviso delante. */
   private crews(dt: number) {
@@ -273,11 +273,11 @@ export class Game {
     if (van.parked && amb.state === 'dentro' && this.mission && this.vanWant) { amb.arrive(this.vanBay()); this.say('Ambulancia', 'Ambulancia en el punto de recogida. Preparamos la camilla.'); }
     { const k = this.d.base.clinic; k.open += clamp(k.want - k.open, -0.9 * dt, 0.9 * dt); }
     amb.update(dt); air.update(dt); clinic.update(dt);
-    if (amb.done) { if (van.parked) { van.open = 0; if (van.van.doors[0] < 0.03) van.depart(); } else if (van.here) amb.carry(van.van.root, this.vm); else { if (amb.patient) { amb.patient.on = false; amb.patient = null; } amb.hide(); } }
-    this.heliAt.copy(this.hm); this.hm.copy(heli.root.matrixWorld); if (air.done && !heli.onGround) air.carry(heli.root, this.heliAt); if (air.done && (heli.atBase || (heli.away > 0 && heli.landed))) { if (air.patient) { air.patient.on = false; air.patient = null; } air.hide(); }
+    if (amb.done) { if (van.parked) { van.open = 0; if (van.van.doors[0] < 0.03) van.depart(); } else if (van.here) amb.carry(van.van.root.matrixWorld, this.vm); else { if (amb.patient) { amb.patient.on = false; amb.patient = null; } amb.hide(); } }
+    this.heliAt.copy(this.hm); this.hm.makeRotationFromEuler(this.he.set(heli.nose, -heli.heading, heli.bank, 'YXZ')).setPosition(heli.pos); if (air.done && !heli.onGround) air.carry(this.hm, this.heliAt); if (air.done && (heli.atBase || (heli.away > 0 && heli.landed))) { if (air.patient) { air.patient.on = false; air.patient = null; } air.hide(); }
     if (clinic.done && (this.clinicT += dt) > 9) { this.clinicT = 0; clinic.arrive(this.clinicBay()); }
   }
-  private heliAt = new THREE.Matrix4(); private clinicT = 0;
+  private heliAt = new THREE.Matrix4(); private he = new THREE.Euler(); private clinicT = 0;
 
   // ---------------------------------------------------------------- guion
   private goalText = '';

@@ -162,3 +162,4 @@ body[data-pad].has-touch #act kbd { display: block; }
 #pads .done { margin-top: 22px; width: 100%; height: 52px; border-radius: 4px; background: #171b21; color: #fff; font-size: 17px; font-weight: 600; } #pads .plain { text-shadow: none; text-decoration-color: #9aa1a9; }
 
 #credit { font-size: 12px; line-height: 1.45; opacity: .78; margin: 10px 0 0; max-width: 40ch; } #credit a { color: inherit; text-underline-offset: 2px; pointer-events: auto; }
+#radio:not([data-led=wait]) #ropts { display: none; }
