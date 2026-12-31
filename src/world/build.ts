@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { shader, SHADOWS, SNOW } from '../shaders';
 
 /** Materiales del sombreador común. */
-export const M = { paint: 0, boards: 1, planks: 2, concrete: 3, metal: 4, snow: 5, light: 6, fabric: 7, sign: 8, floor: 9, gloss: 10, stone: 11, glass: 12, rubber: 13, plaster: 14 } as const;
+export const M = { paint: 0, boards: 1, planks: 2, concrete: 3, metal: 4, snow: 5, light: 6, fabric: 7, sign: 8, floor: 9, gloss: 10, stone: 11, glass: 12, rubber: 13, plaster: 14, heli: 15, sled: 16 } as const;
 export type P3 = [number, number, number];
 export interface Aabb { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
 type Uv = [number, number, number, number];
@@ -180,8 +180,8 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
           float gr = groove(abs(f) - 0.5, 0.030); alb *= 1.0 - 0.72 * gr * mix(0.35, 1.0, det);
           N = normalize(N + (ln.x > ln.z ? vec3(0, 0, 1) : vec3(1, 0, 0)) * smoothstep(0.42, 0.5, abs(f)) * sign(f) * 0.25 * det); gl = 0.07;
         } else if (vM == 3) { alb *= 0.80 + 0.28 * n1 + 0.16 * (n2 - 0.5); }
-        else if (vM == 4) { alb *= 0.90 + 0.18 * n2; gl = 0.55; spec = 0.25; }
-        else if (vM == 7) { alb *= 0.86 + 0.24 * n2; }
+        else if (vM == 4) { alb *= 0.82 + 0.30 * n2; gl = 0.42; spec = 0.13; }
+        else if (vM == 7) { alb *= 0.84 + 0.26 * n2; vec2 wv = q * 420.0; float wa = max(fwidth(wv.x), fwidth(wv.y)); alb *= 1.0 + 0.22 * sin(wv.x) * sin(wv.y) * (1.0 - smoothstep(0.8, 2.6, wa)); }
         else if (vM == 8) { vec4 t = texture2D(uSign, vU); alb = pow(t.rgb, vec3(2.2)); gl = 0.12; }
         else if (vM == 9) {
           vec2 t = fract(q / 0.60) - 0.5; float j = max(groove(abs(t.x) - 0.5, 0.008), groove(abs(t.y) - 0.5, 0.008));
@@ -193,9 +193,45 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
           vec2 s = q / vec2(0.52, 0.27); s.x += 0.5 * mod(floor(s.y), 2.0) + 0.22 * sin(floor(s.y) * 7.1); vec2 id = floor(s), f = abs(fract(s) - 0.5);
           float tone = texture2D(uNoise, id * 0.137 + 0.21).r; float jt = max(smoothstep(0.42, 0.49, f.x), smoothstep(0.38, 0.48, f.y));
           alb *= (0.55 + 0.95 * tone) * (0.75 + 0.5 * n2); alb = mix(alb, vec3(0.13), jt * 0.65 * mix(0.4, 1.0, det));
-        } else if (vM == 12) { gl = 1.0; spec = 0.55; }
+        } else if (vM == 12) { gl = 1.0; spec = 0.16; }
         else if (vM == 13) { alb *= 0.8 + 0.4 * n2; gl = 0.12; }
         else if (vM == 14) { alb *= 0.96 + 0.06 * n1; }
+        else if (vM == 15) { // librea por píxel, en coordenadas del fuselaje
+          float y = L.y, z = L.z, ax = abs(L.x), px = fwidth(y) + fwidth(z) * 0.5;
+          #define ED(d) smoothstep(-px, px, (d))
+          float belt = 1.44 + 0.16 * smoothstep(0.4, 3.2, z) + 0.13 * max(z - 2.2, 0.0) + 0.10 * smoothstep(-1.9, -2.7, z);
+          vec3 red = vec3(0.40, 0.022, 0.012), wh = vec3(0.70, 0.70, 0.685);
+          alb = mix(wh, red, ED(y - belt)); alb = mix(alb, vec3(0.62, 0.36, 0.02), ED(0.028 - abs(y - belt + 0.045)));
+          alb = mix(alb, wh, ED(z - 3.35) * ED(4.35 - z)); alb = mix(alb, vec3(0.30, 0.018, 0.010), ED(0.13 - abs(z - 3.55)) );
+          gl = 0.62; spec = 0.045;
+          // acristalamiento: parabrisas y puertas con montantes
+          float gx = smoothstep(0.0, 1.0, ax / 0.95);
+          float ws = min(min(-1.42 - z - (y - 1.6) * 0.42, y - 1.36 + 0.10 * gx), 2.43 - y);
+          vec2 d1 = abs(vec2(z + 0.98 + (y - 1.8) * 0.18, y - 1.90)) - vec2(0.40, 0.36), d2 = abs(vec2(z - 0.10, y - 1.90)) - vec2(0.50, 0.36);
+          float s1 = 0.07 - length(max(d1 + 0.07, 0.0)), s2 = 0.07 - length(max(d2 + 0.07, 0.0));
+          float w = max(ws, max(s1, s2) * step(0.45, ax)); w = min(w, max(ax - 0.035, y - 2.30) * step(z, -1.42) + step(-1.42, z));
+          float gz = ED(w), fr2 = ED(w + 0.035) - gz;
+          alb = mix(alb, vec3(0.018), fr2); gl = mix(gl, 0.15, fr2);
+          if (gz > 0.0) { vec3 in3 = mix(vec3(0.020, 0.023, 0.027), vec3(0.055, 0.050, 0.045), smoothstep(1.75, 1.35, y)); alb = mix(alb, in3, gz); gl = mix(gl, 1.0, gz); spec = mix(spec, 0.10, gz); }
+          // juntas de puertas, registros y remaches
+          float sm = max(groove(abs(z + 0.98 + (y - 1.8) * 0.18) - 0.50, 0.006), groove(abs(z - 0.13) - 0.60, 0.006)) * step(1.02, y) * step(y, 2.38) * step(0.45, ax);
+          sm = max(sm, max(groove(abs(z - 1.55) - 0.45, 0.005) * step(abs(y - 1.75), 0.33), groove(abs(y - 1.75) - 0.33, 0.005) * step(abs(z - 1.55), 0.45)) * step(0.3, ax));
+          sm = max(sm, max(groove(z - 2.78, 0.006), groove(z - 5.2, 0.006))); alb *= 1.0 - 0.75 * sm * det; gl *= 1.0 - 0.6 * sm;
+          // tirador, matrícula y polvo de nieve en los bajos
+          alb = mix(alb, vec3(0.02), ED(0.012 - abs(y - 1.42)) * ED(0.07 - abs(z + 0.62)) * step(0.5, ax));
+          float dirt = smoothstep(1.35, 0.85, y) * smoothstep(0.35, 0.7, n1 * 0.6 + n2 * 0.5); alb = mix(alb, vec3(0.50, 0.52, 0.55), dirt * 0.55); gl *= 1.0 - 0.7 * dirt; spec *= 1.0 - 0.8 * dirt;
+          alb *= 0.93 + 0.12 * n1;
+        } else if (vM == 16) { // capó de moto: rojo mate, zonas negras y vinilo
+          float y = L.y, z = L.z, ax = abs(L.x), px = fwidth(y) + fwidth(z) * 0.5;
+          alb = vec3(0.36, 0.020, 0.012); gl = 0.42; spec = 0.03;
+          float dk = max(ED(0.475 + 0.10 * smoothstep(-1.2, -0.3, z) - y), ED(0.10 - abs(y - 0.60 - (z + 0.75) * 0.22)) * ED(z + 0.92) * step(0.2, ax));
+          alb = mix(alb, vec3(0.022), dk); gl = mix(gl, 0.10, dk); spec *= 1.0 - dk;
+          float ln2 = ED(0.012 - abs(y - 0.715 - (z + 0.75) * 0.22)) * step(0.2, ax) * ED(z + 1.0); alb = mix(alb, vec3(0.62), ln2);
+          float vt = step(0.5, fract((z - y * 0.6) * 22.0)) * ED(0.055 - abs(y - 0.60 - (z + 0.75) * 0.22)) * ED(0.17 - abs(z + 0.62)) * step(0.25, ax); alb = mix(alb, vec3(0.003), vt);
+          float sm = max(groove(ax - 0.10 - (z + 1.2) * 0.05, 0.004) * step(0.6, y), groove(z + 0.98 + (y - 0.5) * 0.8, 0.004)); alb *= 1.0 - 0.7 * sm * det;
+          float dirt = smoothstep(0.60, 0.36, y) * smoothstep(0.38, 0.66, n1 * 0.6 + n2 * 0.5); alb = mix(alb, vec3(0.55, 0.57, 0.60), dirt * 0.7); gl *= 1.0 - 0.8 * dirt;
+          alb *= 0.90 + 0.16 * n2;
+        }
         if (vM == 6) { gl_FragColor = vec4(grade(applyFog(vC * 5.5, vW)), 1.0); return; }
 
         float occ = 1.0;

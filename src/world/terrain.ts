@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AREA, heightAt, iceAt, PADS, pisteAt, trailAt, trailExists, type Surface } from './layout';
 import { clamp, clamp01, smoothstep } from '../core/math';
+import { YARD } from './yard';
 import { COMMON, G, SHADOWS, SNOW, shader } from '../shaders';
 
 /** Rejilla de alturas a 1 m. La física y la malla leen exactamente los mismos datos. */
@@ -81,8 +82,8 @@ export class Terrain {
   /** multiplicador de distancias de LOD según calidad */
   lodScale = 1;
 
-  constructor(readonly field: HeightField, snowDetail: THREE.Texture, density: Uint8Array) {
-    this.material = terrainMaterial(this.bakeNormals(density), snowDetail, surfTexture(field));
+  constructor(readonly field: HeightField, snowDetail: THREE.Texture, density: Uint8Array, yard: THREE.Texture) {
+    this.material = terrainMaterial(this.bakeNormals(density), snowDetail, surfTexture(field), yard);
     for (let z = AREA.z0; z < AREA.z0 + AREA.d; z += CHUNK)
       for (let x = AREA.x0; x < AREA.x0 + AREA.w; x += CHUNK) {
         const mesh = new THREE.Mesh(undefined, this.material);
@@ -211,16 +212,16 @@ function surfTexture(f: HeightField) {
   return t;
 }
 
-function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture, surf: THREE.Texture) {
+function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture, surf: THREE.Texture, yard: THREE.Texture) {
   return shader({
-    uniforms: { uNorm: { value: normals }, uDetail: { value: detail }, uSurf: { value: surf } },
+    uniforms: { uYard: { value: yard }, uNorm: { value: normals }, uDetail: { value: detail }, uSurf: { value: surf } },
     vertex: /* glsl */ `
       attribute float aLat;
       varying vec3 vW; varying float vLat;
       void main(){ vW = position; vLat = aLat; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragment: SHADOWS + SNOW + /* glsl */ `
       varying vec3 vW; varying float vLat;
-      uniform sampler2D uNorm, uDetail, uSurf;
+      uniform sampler2D uNorm, uDetail, uSurf, uYard;
       void main(){
         vec2 uv = (vW.xz - uArea.xy) / uArea.zw;
         vec4 t = texture2D(uNorm, (uv * uArea.zw + 0.5) / (uArea.zw + 1.0));
@@ -235,7 +236,9 @@ function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture, surf: TH
         vec2 d2 = texture2D(uDetail, vW.zx * 0.41 + 0.3).rg - 0.5;
         vec2 d3 = texture2D(uDetail, vW.xz * 0.019).rg - 0.5;
         float f1 = 1.0 - smoothstep(60.0, 240.0, dist), f2 = 1.0 - smoothstep(8.0, 45.0, dist);
-        vec2 wild = d1 * 0.62 * f1 + d2 * 0.42 * f2 + d3 * 0.5;
+        // dunas de viento: crestas largas que asoman a contraluz
+        vec2 dune = texture2D(uDetail, vec2(vW.x * 0.031 + vW.z * 0.012, vW.z * 0.021)).rg - 0.5;
+        vec2 wild = d1 * 0.78 * f1 + d2 * 0.50 * f2 + d3 * 0.55 + dune * 0.65 * (1.0 - smoothstep(180.0, 600.0, dist));
 
         // --- pista pisada: canales de la pisapistas siguiendo el trazado
         float pitch = 118.0;
@@ -261,6 +264,17 @@ function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture, surf: TH
         packed = mix(packed, scr * vec2(0.5, 0.2) + d3 * 0.12, ice);
         vec2 dn = mix(wild, packed, groom) + clod * rim * f1;
 
+        // explanada de la base: caminos, huellas y roderas con relieve propio
+        float used = 0.0, dip = 0.0;
+        vec2 yu = (vW.xz - vec2(${YARD.x.toFixed(1)}, ${YARD.z.toFixed(1)})) / ${YARD.s.toFixed(1)}; vec2 ye = min(yu, 1.0 - yu);
+        float yk = smoothstep(0.0, 0.06, min(ye.x, ye.y));
+        if (yk > 0.0) {
+          float e = max(1.0 / 2048.0, fwidth(yu.x) * 0.7);
+          vec4 y0 = texture2D(uYard, yu); float hx = texture2D(uYard, yu + vec2(e, 0.0)).r - y0.r, hz = texture2D(uYard, yu + vec2(0.0, e)).r - y0.r;
+          float fy = yk * (1.0 - smoothstep(35.0, 110.0, dist));
+          used = y0.g * yk; dip = clamp((0.5 - y0.r) * 3.0, -0.6, 1.0) * fy;
+          dn = mix(dn, dn * 0.6, used) - vec2(hx, hz) * (0.30 / (e * ${YARD.s.toFixed(1)})) * fy;
+        }
         N = normalize(N + vec3(dn.x, 0.0, dn.y));
         float cav = texture2D(uDetail, vW.xz * 0.085).b;
         ao *= mix(1.0, 0.86 + 0.28 * cav, f1 * (1.0 - groom * 0.7));
@@ -270,6 +284,7 @@ function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture, surf: TH
         float f0 = 1.0 - smoothstep(3.0, 22.0, dist);
         ao *= 1.0 + (mic - 0.42) * (0.34 * f0 + 0.12 * f1) * (1.0 - ice * 0.8);
 
+        ao *= 1.0 - 0.34 * dip;
         float sh = min(treeShadow(vW, 0.0016), skierShadow(vW, 0.002));
         vec3 c = snowLight(N, V, vW, sh, ao, dist);
         // tono: polvo claro y seco, pisada más densa y fría, hielo azul grisáceo
@@ -277,6 +292,7 @@ function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture, surf: TH
         vec3 tone = mix(vec3(1.0, 0.997, 0.99), vec3(0.925, 0.950, 0.985), groom);
         tone *= 0.93 + 0.10 * big + 0.05 * midv;
         tone = mix(tone, vec3(0.86, 0.885, 0.92), sf.g * (0.45 + 0.55 * midv));
+        tone = mix(tone, vec3(0.80, 0.815, 0.835), used * 0.55);
         c *= tone;
         if (ice > 0.01) {
           float fr = 0.03 + 0.6 * pow(1.0 - max(dot(N, V), 0.0), 5.0);

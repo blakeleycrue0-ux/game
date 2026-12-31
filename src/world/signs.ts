@@ -4,11 +4,15 @@ import { AID, AREA, BASE, FINISH_Z, LIFT_BOT, LIFT_TOP, pisteAt, TRAIL, trailAt 
 import type { HeightField } from './terrain';
 
 type R = [number, number, number, number];
-const N = 1024;
-const uv = (x: number, y: number, w: number, h: number): R => [x / N, 1 - (y + h) / N, (x + w) / N, 1 - y / N];
+/** el lienzo mide 2048 × 1024: la mitad derecha lleva carteles, pantallas y papeles */
+const N = 1024, NX = 2048;
+const uv = (x: number, y: number, w: number, h: number): R => [x / NX, 1 - (y + h) / N, (x + w) / NX, 1 - y / N];
 export const SIGN = {
-  map: uv(4, 4, 1016, 520), base: uv(0, 532, 760, 84), h: uv(772, 532, 244, 244), aid: uv(0, 624, 512, 72), garage: uv(0, 704, 380, 56), ops: uv(392, 704, 370, 56),
+  map: uv(4, 4, 1016, 520), base: uv(0, 532, 760, 84), h: uv(780, 540, 228, 228), aid: uv(0, 624, 512, 72), garage: uv(0, 704, 380, 56), ops: uv(392, 704, 370, 56),
   info: uv(0, 768, 250, 250), blue: uv(258, 784, 380, 60), slow: uv(646, 784, 370, 60), lift: uv(258, 852, 380, 60), risk: uv(646, 852, 370, 60), nurse: uv(258, 920, 380, 48), rest: uv(646, 920, 370, 48), screen: uv(258, 972, 180, 50), screen2: uv(446, 972, 180, 50), cross: uv(640, 972, 48, 48), num: uv(700, 972, 320, 48),
+  poster1: uv(1028, 4, 248, 348), poster2: uv(1284, 4, 248, 348), poster3: uv(1540, 4, 248, 348), board: uv(1028, 360, 336, 252), radar: uv(1372, 360, 336, 190), cams: uv(1712, 360, 332, 190),
+  paper1: uv(1796, 4, 80, 113), paper2: uv(1880, 4, 80, 113), paper3: uv(1964, 4, 80, 113), photo1: uv(1796, 124, 122, 84), photo2: uv(1922, 124, 122, 84), photo3: uv(1796, 212, 248, 140),
+  heliSign: uv(1372, 556, 224, 165), clock: uv(1604, 556, 120, 120), ext: uv(1732, 556, 90, 90), aed: uv(1828, 556, 90, 90), exit: uv(1924, 556, 120, 45), keys: uv(1604, 682, 256, 80),
 };
 /** Rectángulo del mundo que cubre el plano. El plano va girado: cima a la izquierda. */
 export const MAPW = { z0: 110, z1: -1376, x0: -380, x1: 380 };
@@ -40,9 +44,9 @@ export function drawMap(f: HeightField, w = 1016, h = 520, labels = true) {
 }
 
 export function makeSigns(f: HeightField) {
-  const c = document.createElement('canvas'); c.width = c.height = N;
+  const c = document.createElement('canvas'); c.width = NX; c.height = N;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#fff'; g.fillRect(0, 0, N, N);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, NX, N);
   mapCanvas = drawMap(f);
   g.drawImage(mapCanvas, 4, 4);
   g.textBaseline = 'middle';
@@ -62,6 +66,35 @@ export function makeSigns(f: HeightField) {
   for (const [x, col] of [[258, '#39c07a'], [446, '#5aa7e8']] as const) { g.fillStyle = '#0b1118'; g.fillRect(x, 972, 180, 50); g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 170; i++) { const y = 998 + (x === 258 ? (i % 42 === 20 ? -18 : i % 42 === 23 ? 12 : Math.sin(i * 0.4) * 1.5) : Math.sin(i * 0.11) * 12 * Math.sin(i * 0.031)); i ? g.lineTo(x + 5 + i, y) : g.moveTo(x + 5, y); } g.stroke(); }
   g.fillStyle = '#fff'; g.fillRect(640, 972, 48, 50); cross(640, 972, 48, '#b0170f');
   for (let i = 0; i < 6; i++) sign(700 + i * 53, 972, 53, 48, '#f1efe9', '#16191e', String(i + 1), 28);
+  extras(g, F, cross);
   const t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8;
   return t;
+}
+
+/** Carteles, pantallas, papeles y fotos: dibujados aquí, sin marcas ni imágenes de terceros. */
+function extras(g: CanvasRenderingContext2D, F: string, cross: (x: number, y: number, s: number, bg: string) => void) {
+  const box = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const txt = (t: string, x: number, y: number, s: number, c: string, w = 600, al: CanvasTextAlign = 'left', max = 400) => { g.font = `${w} ${s}px ${F}`; g.fillStyle = c; g.textAlign = al; g.fillText(t, x, y, max); };
+  const clip = (x: number, y: number, w: number, h: number, f: () => void) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); f(); g.restore(); };
+  const peaks = (x: number, y: number, w: number, h: number, seed: number, sky: [string, string], cols: string[]) => clip(x, y, w, h, () => { const q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, sky[0]); q.addColorStop(1, sky[1]); g.fillStyle = q; g.fillRect(x, y, w, h); cols.forEach((c, j) => { g.fillStyle = c; g.beginPath(); g.moveTo(x, y + h); for (let i = 0; i <= 24; i++) g.lineTo(x + (w * i) / 24, y + h * (0.30 + j * 0.2) + Math.sin(i * 0.9 + seed + j * 2) * h * 0.10 + Math.sin(i * 2.3 + seed * 3) * h * 0.05); g.lineTo(x + w, y + h); g.fill(); }); });
+  // 1: aludes; 2: señales de rescate; 3: valoración inicial
+  peaks(1028, 4, 248, 348, 1, ['#20344c', '#8fa9c0'], ['#dfe7ee', '#b8c8d6', '#5d7488']); box(1028, 4, 248, 62, '#f3c21b'); txt('Peligro de aludes', 1042, 36, 25, '#16191e'); for (let i = 0; i < 5; i++) { box(1042 + i * 44, 292, 40, 28, ['#8cc152', '#f3d33b', '#ee8f1f', '#d4311f', '#16191e'][i]); txt(String(i + 1), 1062 + i * 44, 307, 20, i === 4 ? '#fff' : '#16191e', 600, 'center'); } g.strokeStyle = '#16191e'; g.lineWidth = 4; g.strokeRect(1084, 290, 44, 32); txt('Hoy: nivel 2', 1042, 272, 21, '#fff');
+  box(1284, 4, 248, 348, '#f1efe9'); box(1284, 4, 248, 52, '#24282d'); txt('Señales al helicóptero', 1296, 31, 20, '#fff'); for (const [i, t] of ['Sí, necesitamos ayuda', 'No necesitamos nada'].entries()) { const y = 128 + i * 144; g.strokeStyle = i ? '#24282d' : '#b0170f'; g.lineWidth = 13; g.lineCap = 'round'; g.beginPath(); g.arc(1350, y - 36, 12, 0, 7); g.stroke(); g.beginPath(); g.moveTo(1350, y); g.lineTo(1350, y + 40); g.moveTo(1350, y); g.lineTo(1312, y - 46); g.moveTo(1350, y); i ? g.lineTo(1388, y + 36) : g.lineTo(1388, y - 46); g.stroke(); txt(t.split(' ').slice(0, 2).join(' '), 1412, y - 8, 18, '#16191e', 600, 'left', 112); txt(t.split(' ').slice(2).join(' '), 1412, y + 16, 18, '#16191e', 400, 'left', 112); }
+  box(1540, 4, 248, 348, '#f7f6f2'); cross(1552, 14, 40, '#b0170f'); txt('Primera valoración', 1602, 35, 19, '#16191e', 600, 'left', 178); ['Zona segura', 'Consciencia', 'Respiración', 'Hemorragias', 'Frío y abrigo', 'Traslado'].forEach((t, i) => { box(1552, 72 + i * 45, 34, 34, i < 4 ? '#24282d' : '#5d7488'); txt(String(i + 1), 1569, 90 + i * 45, 20, '#fff', 600, 'center'); txt(t, 1598, 90 + i * 45, 20, '#16191e', 400); });
+  // tablón de turnos
+  box(1028, 360, 336, 252, '#fbfbf9'); txt('Turno de hoy', 1042, 382, 22, '#16191e'); g.strokeStyle = '#8a8f94'; g.lineWidth = 1.5; for (let i = 0; i < 7; i++) { g.beginPath(); g.moveTo(1040, 404 + i * 30); g.lineTo(1352, 404 + i * 30); g.stroke(); } for (const x of [1130, 1236]) { g.beginPath(); g.moveTo(x, 404); g.lineTo(x, 584); g.stroke(); } [['Cima', '08:30', 'listo'], ['Pista azul', '09:00', 'en pista'], ['Pista roja', '09:00', 'en pista'], ['Garaje', '10:15', 'revisión'], ['Valle', '08:45', 'listo'], ['Vuelo', 'aviso', 'en base']].forEach((r, i) => r.forEach((t, k) => txt(t, [1044, 1140, 1246][k], 420 + i * 30, 17, k === 2 ? '#1d5fae' : '#2a2d31', 400))); txt('Revisar radios antes de salir', 1044, 599, 16, '#b0170f', 600);
+  // radar y cámaras
+  box(1372, 360, 336, 190, '#0c141c'); clip(1372, 360, 336, 190, () => { g.strokeStyle = '#25445a'; g.lineWidth = 1.5; for (const r of [30, 60, 90, 120]) { g.beginPath(); g.arc(1480, 455, r, 0, 7); g.stroke(); } for (let i = 0; i < 46; i++) { const a = i * 2.4, r = 14 + ((i * 37) % 88); g.fillStyle = ['#1f7a8a', '#2fa07a', '#c9b23a'][i % 3] + '99'; g.beginPath(); g.ellipse(1480 + Math.cos(a) * r, 455 + Math.sin(a) * r * 0.8, 9 + (i % 5) * 3, 6 + (i % 4) * 2, a, 0, 7); g.fill(); } }); txt('Meteo', 1612, 384, 18, '#dfe7ee'); ['Viento 18', 'Raf. 31', '−6 °C', 'Nieve 0'].forEach((t, i) => txt(t, 1612, 416 + i * 30, 17, '#9fc3d8', 400));
+  box(1712, 360, 332, 190, '#0a0d10'); for (let i = 0; i < 4; i++) { const x = 1715 + (i % 2) * 165, y = 363 + (i >> 1) * 94; peaks(x, y, 161, 90, i * 2.1 + 0.7, ['#7f9db8', '#c3d2de'], ['#eef2f5', '#cfdbe5', i % 2 ? '#3c4f49' : '#dfe8ef']); txt(['Cima', 'Muro', 'Bosque', 'Valle'][i], x + 6, y + 80, 13, '#16191e'); }
+  // papeles
+  for (const [k, x] of [1796, 1880, 1964].entries()) { box(x, 4, 80, 113, '#f7f6f1'); box(x + 8, 12, 40, 6, '#33383e'); g.fillStyle = '#9a9ea2'; for (let i = 0; i < 13; i++) g.fillRect(x + 8, 26 + i * 6.4, 30 + ((i * 17 + k * 11) % 36), 2.2); if (k === 2) box(x + 8, 78, 64, 30, '#c3d2de'); if (k === 1) { g.strokeStyle = '#1d5fae'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + 44, 104); g.quadraticCurveTo(x + 52, 92, x + 60, 104); g.lineTo(x + 70, 98); g.stroke(); } }
+  // fotos enmarcadas
+  peaks(1796, 124, 122, 84, 2.2, ['#e0a878', '#f1d9b8'], ['#8fa0b4', '#5d7088', '#39485a']); peaks(1922, 124, 122, 84, 5.1, ['#4f7ba6', '#b8d0e2'], ['#f0f4f7', '#d4e0e9', '#3b5048']); peaks(1796, 212, 248, 140, 8.4, ['#37618c', '#a9c6dc'], ['#eef3f7', '#cddbe6', '#e6edf3']);
+  for (let i = 0; i < 6; i++) { const x = 1848 + i * 28, y = 318 + (i % 2) * 5; g.fillStyle = '#a3170f'; g.beginPath(); g.roundRect(x - 8, y - 14, 16, 24, 5); g.fill(); g.fillStyle = '#1c2024'; g.fillRect(x - 7, y + 10, 6, 15); g.fillRect(x + 1, y + 10, 6, 15); g.fillStyle = '#f1efe9'; g.beginPath(); g.arc(x, y - 20, 6.5, 0, 7); g.fill(); }
+  // señales pequeñas
+  box(1372, 556, 224, 165, '#f1efe9'); box(1372, 556, 224, 44, '#b0170f'); txt('Helipuerto', 1384, 579, 24, '#fff'); txt('No pasar', 1384, 624, 26, '#16191e'); txt('Rotor en marcha: espera', 1384, 658, 18, '#33383e', 400, 'left', 200); txt('la señal del piloto', 1384, 682, 18, '#33383e', 400, 'left', 200);
+  g.fillStyle = '#f7f6f2'; g.fillRect(1604, 556, 120, 120); g.strokeStyle = '#16191e'; g.lineWidth = 3; for (let i = 0; i < 12; i++) { const a = i * 0.5236; g.beginPath(); g.moveTo(1664 + Math.cos(a) * 46, 616 + Math.sin(a) * 46); g.lineTo(1664 + Math.cos(a) * 54, 616 + Math.sin(a) * 54); g.stroke(); } g.lineWidth = 5; g.beginPath(); g.moveTo(1636, 602); g.lineTo(1664, 616); g.lineTo(1676, 574); g.stroke();
+  box(1732, 556, 90, 90, '#b0170f'); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(1764, 588, 24, 44, 6); g.fill(); g.fillRect(1771, 574, 10, 14); g.fillRect(1756, 574, 20, 6); box(1828, 556, 90, 90, '#1f7a4a'); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(1873, 628); g.bezierCurveTo(1830, 600, 1846, 568, 1873, 588); g.bezierCurveTo(1900, 568, 1916, 600, 1873, 628); g.fill(); g.fillStyle = '#1f7a4a'; g.beginPath(); g.moveTo(1878, 588); g.lineTo(1864, 606); g.lineTo(1874, 606); g.lineTo(1868, 620); g.lineTo(1884, 601); g.lineTo(1874, 601); g.fill();
+  box(1924, 556, 120, 45, '#1f7a4a'); txt('SALIDA', 1984, 580, 27, '#fff', 600, 'center');
+  box(1604, 682, 256, 80, '#16181b'); g.fillStyle = '#33373c'; for (let j = 0; j < 5; j++) for (let i = 0; i < 16; i++) if (!(j === 4 && i > 4 && i < 10)) g.fillRect(1608 + i * 15.8, 686 + j * 15, 13, 12); g.fillRect(1608 + 5 * 15.8, 746, 76, 12);
 }

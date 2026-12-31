@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Builder, M, structMaterial, type Aabb, type P3 } from './build';
 import { AID, BASE, LIFT_BOT, LIFT_TOP, liftX } from './layout';
 import { SIGN } from './signs';
+import { furnish } from './furnish';
 import { G } from '../shaders';
 import type { HeightField } from './terrain';
 
@@ -130,7 +131,7 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   for (let i = 0; i < 6; i++) {
     const x = -54.75 + i * 0.56, z = R.z1; b.box(x, fl + 0.06, z - 0.52, x + 0.54, fl + 2.0, z, M.paint, i === 3 ? C.red : 0x5a626b); b.box(x + 0.012, fl + 0.08, z - 0.535, x + 0.528, fl + 1.98, z - 0.52, M.paint, i === 3 ? 0xb01d12 : 0x68717b, false, 's');
     for (let k = 0; k < 4; k++) b.box(x + 0.16, fl + 1.70 + k * 0.045, z - 0.54, x + 0.38, fl + 1.715 + k * 0.045, z - 0.533, M.paint, C.black); b.box(x + 0.44, fl + 1.0, z - 0.56, x + 0.465, fl + 1.16, z - 0.535, M.metal, C.steel);
-    b.quad([x + 0.35, fl + 1.44, z - 0.537], [x + 0.19, fl + 1.44, z - 0.537], [x + 0.19, fl + 1.60, z - 0.537], [x + 0.35, fl + 1.60, z - 0.537], M.sign, 0xffffff, [SIGN.num[0] + i * 53 / 1024, SIGN.num[1], SIGN.num[0] + (i + 1) * 53 / 1024, SIGN.num[3]]);
+    b.quad([x + 0.35, fl + 1.44, z - 0.537], [x + 0.19, fl + 1.44, z - 0.537], [x + 0.19, fl + 1.60, z - 0.537], [x + 0.35, fl + 1.60, z - 0.537], M.sign, 0xffffff, [SIGN.num[0] + i * 53 / 2048, SIGN.num[1], SIGN.num[0] + (i + 1) * 53 / 2048, SIGN.num[3]]);
   }
   b.solid.push({ x0: -54.8, x1: -51.4, z0: R.z1 - 0.55, z1: R.z1, y0: 0, y1: 2.1 });
   // estantería de material: cajas, férulas, mantas, cuerdas, camilla de cuchara
@@ -205,6 +206,7 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   // banco
   b.box(px + 0.35, 0.44, 43.1 - 0.9 + 0.0, px + 0.36, 0.45, 43.1 - 0.89, M.planks, C.pine);
 
+  furnish(b, g);
   const mat = structMaterial(sign), glass = structMaterial(sign, { glass: true }), group = new THREE.Group();
   const add = (bb: Builder, m: THREE.Material, y: number, order = 0) => { const o = new THREE.Mesh(bb.geometry(), m); o.position.y = y; o.updateMatrixWorld(); o.matrixAutoUpdate = false; o.renderOrder = order; group.add(o); return o; };
   const house = add(b, mat, BASE.y); add(g, glass, BASE.y, 60);

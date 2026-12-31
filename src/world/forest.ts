@@ -165,8 +165,8 @@ float clearView(vec3 wp){
   float t = dot(a, d);
   float r = length(a - d * t);
   // también justo alrededor del esquiador, por si roza una copa
-  float cone = (t > 0.0 && t < L + 1.2) ? smoothstep(2.1, 0.8, r) : 0.0;
-  return max(cone * 0.93, smoothstep(2.6, 1.0, length(a)));
+  float cone = (t > 0.0 && t < L + 1.2) ? smoothstep(2.3, 1.1, r) : 0.0;
+  return max(cone, smoothstep(3.1, 2.3, length(a)));
 }`;
 
 export class Forest {
@@ -268,7 +268,7 @@ export class Forest {
           float n = ign(gl_FragCoord.xy);
           if (vDist > uRange.z && n < (vDist - uRange.z) / (uRange.w - uRange.z)) discard;
           if (vDist < uRange.y && n > (vDist - uRange.x) / (uRange.y - uRange.x)) discard;
-          if (clearView(vW) > n) discard;
+          float gone = clearView(vW); if (gone > 0.97) discard;
           vec3 V = normalize(cameraPosition - vW), N = normalize(vN);
           float alpha = 1.0, snow = 0.0, ao = vD.x, leaf = 1.0;
           // bosque cerrado: menos luz abajo
@@ -309,6 +309,8 @@ export class Forest {
             N = normalize(N - cross(vec3(0.0,1.0,0.0), N) * fx * 2.6 * (1.0 - snow));
             leaf = 0.0;
           } else { alb = vec3(0.92, 0.945, 0.975); snow = 1.0; leaf = 0.0; deep = 1.0; }
+          if (gone > 0.0) { // se abre por manojos de ramas, con borde limpio
+            float m = 0.5 + (texture2D(uNoise, vLocal.xz * 0.23 + vLocal.y * vec2(0.19, 0.11)).r - 0.5) * 1.5; alpha = min(alpha, clamp((m - gone * 1.35 + 0.18) / max(fwidth(m) * 1.5, 0.02), 0.0, 1.0)); if (alpha < 0.05) discard; }
           float sh = treeShadow(vW + N * 0.12 + uSunDir * 0.35, 0.003);
           vec3 c = treeLight(alb, N, V, ao * deep, snow, sh, leaf);
           gl_FragColor = vec4(grade(applyFog(c, vW)), alpha);

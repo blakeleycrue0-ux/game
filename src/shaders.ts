@@ -6,8 +6,8 @@ export const SUN_DIR = new THREE.Vector3(0.78, 0.50, 0.26).normalize();
 export const G = {
   uTime: { value: 0 },
   uSunDir: { value: SUN_DIR },
-  uSunCol: { value: new THREE.Color(3.15, 2.72, 2.16) },
-  uSkyCol: { value: new THREE.Color(0.36, 0.54, 0.92) },
+  uSunCol: { value: new THREE.Color(3.55, 2.98, 2.26) },
+  uSkyCol: { value: new THREE.Color(0.38, 0.55, 0.92) },
   uBounce: { value: new THREE.Color(0.42, 0.48, 0.60) },
   uFogCol: { value: new THREE.Color(0.47, 0.62, 0.88) },
   uNoise: { value: null as THREE.Texture | null },
@@ -21,7 +21,7 @@ export const G = {
   uFocus: { value: new THREE.Vector3() },
   /** densidad de la bruma: 1 = día claro */
   uHaze: { value: 1 },
-  uExpo: { value: 0.345 },
+  uExpo: { value: 0.40 },
   /** ventisca 0..1 y desplazamiento acumulado del viento */
   uStorm: { value: 0 },
   uWind: { value: new THREE.Vector3() },
@@ -68,7 +68,7 @@ vec3 grade(vec3 x){
   x *= uExpo;
   x = (x*(1.42*x + 0.10)) / (x*(1.32*x + 0.62) + 0.10);
   float l = dot(x, vec3(0.2126,0.7152,0.0722));
-  x = mix(vec3(l), x, 1.06);
+  x = mix(vec3(l), x, 1.09);
   x = clamp(x, 0.0, 1.0);
   return mix(x*12.92, 1.055*pow(x, vec3(1.0/2.4)) - 0.055, step(0.0031308, x));
 }
@@ -79,9 +79,11 @@ float indoors(vec3 p){
 }
 vec3 lampLight(vec3 p, vec3 N){
   vec2 g = abs(fract((p.xz - uInMin.xz) / vec2(4.4, 3.6)) - 0.5) * vec2(4.4, 3.6);
-  float h = max(uInMax.y - p.y, 0.15), r2 = dot(g, g);
+  p = clamp(p, uInMin, uInMax); float h = max(uInMax.y - p.y, 0.15), r2 = dot(g, g);
   float d = (0.42 + 0.58 * max(N.y, 0.0)) * (3.6 / (3.0 + r2 * 0.55 + h * 0.35));
-  return vec3(1.95, 1.62, 1.22) * d * 0.62 + vec3(0.50, 0.45, 0.40) * (0.75 + 0.25 * N.y);
+  // claridad de día que entra por la fachada y las ventanas del fondo
+  float day = 0.5 * exp(-(uInMax.x - p.x) * 0.22) * (0.45 + 0.55 * max(N.x, 0.0)) + 0.32 * exp(-(p.z - uInMin.z) * 0.45) * (0.4 + 0.6 * max(-N.z, 0.0)) + 0.3 * exp(-(p.x - uInMin.x) * 0.45) * (0.4 + 0.6 * max(-N.x, 0.0));
+  return vec3(2.05, 1.78, 1.42) * d * 0.80 + vec3(0.62, 0.58, 0.54) * (0.78 + 0.22 * N.y) + vec3(0.95, 1.12, 1.40) * day * 1.5;
 }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 `;

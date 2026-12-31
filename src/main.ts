@@ -12,6 +12,8 @@ import { placeRocks, Rocks } from './world/rocks';
 import { makePoles } from './world/props';
 import { buildBase } from './world/base';
 import { makeSigns } from './world/signs';
+import { makeYard } from './world/yard';
+import { Post } from './core/post';
 import { World } from './world/ground';
 import { Game } from './game/game';
 import { PadScreen } from './ui/pads';
@@ -56,7 +58,7 @@ async function boot() {
   const planted = { trees: [] as Tree[], density: new Uint8Array(field.nx * field.nz) };
   await run(plantForest(field, planted), 40, 48);
   const rocks = placeRocks(field, planted.trees);
-  const terrain = new Terrain(field, makeSnowDetail(), planted.density);
+  const terrain = new Terrain(field, makeSnowDetail(), planted.density, makeYard(tier.shadow > 1600 ? 2048 : 1024));
   await run((function* () { yield 1; })(), 48, 58);
   const backdrop = new Backdrop();
   await run(backdrop.build(), 58, 78);
@@ -191,7 +193,7 @@ async function boot() {
   };
   const advance = (dt: number) => { input.poll(); game.advance(dt, state === 'done' ? { steer: 0, brake: 1, tuck: 0, jump: false } : auto ? pilot() : null); };
 
-  let heliHome = true;
+  let heliHome = true, post: Post | null = null;
   const heliCaster = new THREE.Mesh((game.heli.root.children[0] as THREE.Mesh).geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   heliCaster.position.copy(game.heli.pos); heliCaster.rotation.y = Math.PI / 2; shadows.addStatic(heliCaster);
   const focus = new THREE.Vector3();
@@ -218,7 +220,7 @@ async function boot() {
     const home = game.heli.atBase; heliCaster.visible = home;
     shadows.updateTrees(ahead, home !== heliHome); heliHome = home;
     shadows.updateNear(game.casters(), focus);
-    renderer.render(scene, cam);
+    if (tier.post && !params.has('nopost')) (post ??= new Post(renderer)).render(scene, cam); else renderer.render(scene, cam);
     hud.update(dt);
   };
 
