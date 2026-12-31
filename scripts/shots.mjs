@@ -88,7 +88,16 @@ const SHOTS = {
   rocas: async () => { await at(-300, 0, 0, 0); await cam([-20, 2.2, 12], [-34, 1, 30], 55); },
 };
 await page.evaluate(async () => { const m = await import('/src/world/layout.ts'); game.lines = { p: m.pisteAt, t: m.trailAt }; game._cu = game.chase.update; });
-for (const n of names.length ? names : Object.keys(SHOTS)) {
+if (arg('film', '')) { // tira de fotogramas: --film=z,desvío,velocidad,cada,n
+  const [z, dx, v, every, n] = arg('film', '').split(',').map(Number);
+  await at(z, dx, v, 0);
+  await page.evaluate(() => game.auto(true));
+  for (let i = 0; i < n; i++) {
+    await page.evaluate((e) => { game.auto(true); game.sim(e); game.present(1 / 600); }, every);
+    await page.screenshot({ path: `${out}/film${String(i).padStart(2, '0')}.png`, clip: { x: w * 0.25, y: h * 0.18, width: w * 0.5, height: h * 0.82 } });
+  }
+}
+for (const n of names.length ? names : arg('film', '') ? [] : Object.keys(SHOTS)) {
   await page.evaluate(() => { game.chase.update = game._cu; });
   await SHOTS[n]();
   if (n !== 'menu') await page.evaluate(() => { game.cam.near = 0.12; });

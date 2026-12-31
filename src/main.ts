@@ -15,7 +15,7 @@ import { SkierPhysics, type Controls, type Obstacle } from './player/physics';
 import { SkierModel } from './player/skier';
 import { Rig } from './player/rig';
 import { ChaseCamera } from './player/camera';
-import { Spray, Tracks } from './player/snowfx';
+import { makeFlakes, Spray, Tracks } from './player/snowfx';
 import { Input } from './core/input';
 import { Sound } from './core/audio';
 import { detectTier, TIERS } from './core/quality';
@@ -66,7 +66,7 @@ async function boot() {
   const scene = new THREE.Scene(), rockSet = new Rocks(rocks), poles = makePoles(field);
   const model = new SkierModel(), rig = new Rig(model, field), chase = new ChaseCamera(field), tracks = new Tracks(field);
   const spray = new Spray(tier.spray, field);
-  scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh);
+  scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray >> 1));
   const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
   const applyTier = () => {
     forest.setQuality(tier.d0, tier.d1);
@@ -74,7 +74,7 @@ async function boot() {
   };
   applyTier();
 
-  const obstacles: Obstacle[] = planted.trees.map((t) => ({ x: t.x, y: t.y, z: t.z, r: Math.max(0.1, protos[t.kind].trunk * t.s), h: protos[t.kind].height * t.s }));
+  const obstacles: Obstacle[] = planted.trees.map((t) => ({ x: t.x, y: t.y, z: t.z, r: Math.max(0.1, protos[t.kind].trunk * t.s), h: protos[t.kind].height * t.s, brush: protos[t.kind].radius * t.s * (t.kind === 5 ? 0 : 0.5) }));
   for (const r of rocks) if (r.r > 0.45) obstacles.push({ x: r.x, y: r.y, z: r.z, r: r.r * 0.78, h: r.r * r.sy * 0.85 });
   const phys = new SkierPhysics(field, obstacles.filter((o) => !(o.r === 0.1 && o.h < 1.6)));
 
@@ -124,7 +124,8 @@ async function boot() {
     state = 'done';
     const rec = !best || time < best;
     if (rec) { best = time; store.set(best); }
-    const len = 1320;
+    const len = 1300;
+    $('menu').classList.add('dim');
     menu(rec ? 'Mejor bajada' : 'Abajo', '', 'Otra vez', [['Tiempo', fmt(time)], ['Punta', `${Math.round(top * 3.6)} km/h`], ['Media', `${Math.round((len / time) * 3.6)} km/h`], ['Caídas', String(falls)]]);
     $('hud').hidden = true;
   };

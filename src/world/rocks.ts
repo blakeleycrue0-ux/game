@@ -14,7 +14,7 @@ export function placeRocks(f: HeightField, trees: Tree[]): Rock[] {
     if (x < AREA.x0 + 5 || x > -AREA.x0 - 5 || z < AREA.z0 + 5 || z > AREA.z0 + AREA.d - 5) return;
     if (f.edgeAt(x, z) < 2.2 + s) return;
     for (const o of out) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + s) ** 2 * 0.35) return;
-    out.push({ x, z, y: f.height(x, z) - s * 0.22, r: s, sy: lerp(0.62, 1.05, r()), rot: r() * 6.283, kind: (r() * 4) | 0 });
+    out.push({ x, z, y: f.height(x, z) - s * 0.12, r: s, sy: lerp(0.62, 1.05, r()), rot: r() * 6.283, kind: (r() * 4) | 0 });
   };
   const cluster = (x: number, z: number, n: number, s: number, spread: number) => {
     for (let i = 0; i < n; i++) {
@@ -23,7 +23,7 @@ export function placeRocks(f: HeightField, trees: Tree[]): Rock[] {
     }
   };
   // crestón de la cima y miradores
-  cluster(-34, 30, 9, 3.4, 10); cluster(38, 18, 8, 2.8, 9); cluster(-46, -58, 7, 2.6, 8); cluster(-8, 78, 10, 4.2, 14);
+  cluster(-34, 34, 14, 4.4, 13); cluster(36, 40, 12, 3.6, 12); cluster(-58, 8, 9, 3.2, 10); cluster(44, -14, 7, 2.4, 8); cluster(-46, -58, 7, 2.6, 8); cluster(-8, 78, 10, 4.2, 14);
   cluster(66, -120, 7, 2.9, 8);
   // hitos repartidos por la bajada
   for (const z of [-205, -300, -455, -575, -700, -800, -905, -1010, -1105]) {

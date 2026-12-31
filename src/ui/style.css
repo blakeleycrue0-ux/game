@@ -19,6 +19,7 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .clock b { display: block; font-size: 26px; line-height: 1.1; }
 .clock span { font-size: 14px; opacity: .85; }
 .speed { position: absolute; left: calc(24px + var(--l)); bottom: calc(20px + var(--b)); display: flex; align-items: baseline; gap: 8px; }
+.speed { color: #16202e; text-shadow: 0 0 16px rgb(255 255 255 / .7); }
 .speed b { font-size: 64px; line-height: .9; font-weight: 400; letter-spacing: -.045em; }
 .descent { position: absolute; right: calc(28px + var(--r)); top: 27%; height: 38%; width: 2px; background: rgb(255 255 255 / .35); }
 .descent i { position: absolute; left: -5px; top: 0; width: 12px; height: 2px; background: #fff; }
@@ -29,7 +30,7 @@ nav button { width: 44px; height: 44px; pointer-events: auto; display: grid; pla
 nav svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .touch { display: none; }
 .has-touch .touch { display: block; }
-.touch button { position: absolute; pointer-events: auto; border-radius: 50%; font-size: 14px; font-weight: 500; background: rgb(18 28 46 / .34); border: 1.5px solid rgb(255 255 255 / .6); text-shadow: none; transition: background .1s, color .1s; }
+.touch button { position: absolute; pointer-events: auto; border-radius: 50%; font-size: 14px; font-weight: 500; background: rgb(18 28 46 / .34); border: 1.5px solid rgb(255 255 255 / .6); color: #fff; text-shadow: none; transition: background .1s, color .1s; }
 .touch button.on { background: rgb(255 255 255 / .9); color: #131a26; }
 #bBrake { width: 92px; height: 92px; right: calc(22px + var(--r)); bottom: calc(24px + var(--b)); }
 #bJump { width: 70px; height: 70px; right: calc(122px + var(--r)); bottom: calc(20px + var(--b)); }
@@ -39,6 +40,7 @@ nav svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 1.9
   padding: calc(9vh + var(--t)) calc(6vw + var(--r)) calc(28px + var(--b)) calc(6vw + var(--l)); transition: opacity .45s; }
 #menu.off { opacity: 0; pointer-events: none; }
 #menu.dim { background: rgb(16 26 44 / .42); }
+#menu:not(.dim) #mute { color: #1c2636; text-shadow: none; }
 h1 { font-weight: 500; font-size: clamp(46px, 8.4vw, 112px); line-height: .96; letter-spacing: -.045em; text-shadow: 0 2px 40px rgb(12 34 74 / .35); }
 #ms { margin-top: 14px; font-size: 18px; max-width: 34em; text-shadow: 0 1px 12px rgb(12 34 74 / .6); }
 #go { position: relative; overflow: hidden; margin-top: 28px; min-width: 216px; height: 56px; padding: 0 30px; border-radius: 4px; background: #fff; color: #10151d; font-size: 17px; font-weight: 600; text-align: left; transition: background .2s; }
@@ -46,10 +48,13 @@ h1 { font-weight: 500; font-size: clamp(46px, 8.4vw, 112px); line-height: .96; l
 #go:not(:disabled):hover { background: #dfe5ee; }
 #bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #10151d; }
 .plain { display: block; margin-top: 10px; height: 44px; font-size: 15px; text-shadow: 0 1px 8px rgb(12 34 74 / .7); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgb(255 255 255 / .5); }
-#help { display: flex; flex-wrap: wrap; gap: 8px 26px; font-size: 15px; text-shadow: 0 1px 8px rgb(12 28 56 / .75); }
+#help { display: flex; flex-wrap: wrap; gap: 8px 26px; font-size: 15px; color: #1a2534; text-shadow: 0 0 12px rgb(255 255 255 / .8); }
+.dim #help { color: #fff; text-shadow: none; }
 #help b { font-weight: 600; margin-right: 7px; }
 dl { display: flex; flex-wrap: wrap; gap: 10px 44px; margin-top: 22px; text-shadow: 0 1px 12px rgb(12 34 74 / .6); }
 dt { font-size: 15px; } dd { font-size: 34px; font-weight: 500; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
-@media (max-height: 460px) { #menu { padding-top: calc(16px + var(--t)); } #go { margin-top: 14px; height: 48px; } h1 { font-size: 46px; } .speed b { font-size: 46px; } #ms { margin-top: 6px; font-size: 16px; } dl { margin-top: 8px; } dd { font-size: 26px; } }
-@media (orientation: portrait) and (pointer: coarse) { .speed { bottom: auto; top: calc(74px + var(--t)); } .speed b { font-size: 46px; } }
+@media (max-height: 460px) { #menu { padding-top: calc(16px + var(--t)); } #go { margin-top: 14px; height: 48px; } h1 { font-size: 46px; } .speed { color: #16202e; text-shadow: 0 0 16px rgb(255 255 255 / .7); }
+.speed b { font-size: 46px; } #ms { margin-top: 6px; font-size: 16px; } dl { margin-top: 8px; } dd { font-size: 26px; } }
+@media (orientation: portrait) and (pointer: coarse) { .speed { bottom: auto; top: calc(74px + var(--t)); } .speed { color: #16202e; text-shadow: 0 0 16px rgb(255 255 255 / .7); }
+.speed b { font-size: 46px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

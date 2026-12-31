@@ -31,7 +31,7 @@ export function* plantForest(f: HeightField, out: { trees: Tree[]; density: Uint
       let p = 0.40 + stand * 0.75 + fine * 0.16;
       // zona alta: límite del bosque, árboles sueltos y claros abiertos
       const alt = smoothstep(-20, -330, pz);
-      p = p * lerp(0.42, 1, alt) - (1 - alt) * 0.13;
+      p = p * lerp(0.46, 1, alt) - (1 - alt) * 0.10;
       // pala abierta fuera de pista a la izquierda, con árboles sueltos
       const bowl = Math.exp(-(((px - (cx - 62)) / 30) ** 2)) * smoothstep(-150, -215, pz) * smoothstep(-470, -400, pz);
       p *= 1 - bowl * 0.9;
@@ -123,7 +123,7 @@ vec3 treeLight(vec3 alb, vec3 N, vec3 V, float ao, float snow, float sh, float l
 }
 vec3 leafColor(vec3 c, float hue, float ao){
   c = pow(c, vec3(2.2));
-  c *= mix(vec3(0.90, 0.97, 1.04), vec3(1.22, 1.06, 0.80), hue);
+  c *= mix(vec3(0.90, 0.97, 1.04), vec3(1.12, 1.03, 0.86), hue);
   return c * 1.30;
 }
 `;
@@ -155,8 +155,9 @@ float clearView(vec3 wp){
   float L = length(d); d /= L;
   float t = dot(a, d);
   float r = length(a - d * t);
-  float cone = (t > 0.0 && t < L - 0.8) ? smoothstep(1.5, 0.5, r) : 0.0;
-  return max(cone * 0.85, smoothstep(2.6, 1.0, length(a)));
+  // también justo alrededor del esquiador, por si roza una copa
+  float cone = (t > 0.0 && t < L + 1.2) ? smoothstep(2.1, 0.8, r) : 0.0;
+  return max(cone * 0.93, smoothstep(2.6, 1.0, length(a)));
 }`;
 
 export class Forest {

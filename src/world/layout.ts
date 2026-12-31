@@ -7,7 +7,7 @@ import { fbm2, noise2, ridged2 } from '../core/noise';
 
 /** Zona jugable de alta resolución. */
 export const AREA = { x0: -384, z0: -1376, w: 768, d: 1472 };
-export const START = { x: 0, z: 6 };
+export const START = { x: 0, z: 25 };
 export const FINISH_Z = -1232;
 
 type P = [z: number, x: number, half: number];
@@ -108,12 +108,12 @@ function macro(x: number, z: number) {
 }
 
 export const KICKERS = [
-  { x: 48, z: -292, h: 0.95, len: 7, w: 9 },
-  { x: -34, z: -566, h: 1.2, len: 7.5, w: 9 },
-  { x: -48, z: -824, h: 1.0, len: 6.5, w: 8 },
-  { x: 34, z: -1016, h: 1.25, len: 8, w: 9 },
-  { x: 119, z: -640, h: 0.85, len: 5.5, w: 6 },
-  { x: -8, z: -356, h: 1.3, len: 7, w: 10 },
+  { x: 48, z: -292, h: 0.9, len: 9, w: 5 },
+  { x: -34, z: -566, h: 1.15, len: 10, w: 5.5 },
+  { x: -48, z: -824, h: 0.95, len: 9, w: 5 },
+  { x: 34, z: -1016, h: 1.2, len: 10, w: 6 },
+  { x: 119, z: -640, h: 0.7, len: 7, w: 4 },
+  { x: -8, z: -356, h: 1.2, len: 9, w: 6 },
 ];
 
 export function heightAt(x: number, z: number, s: Surface): number {
@@ -133,8 +133,11 @@ export function heightAt(x: number, z: number, s: Surface): number {
   y += noise2(x * 0.17, z * 0.17) * lerp(0.03, 0.17, 1 - s.groom);
   // resaltes para saltar, siempre en un lado: se pueden esquivar
   for (const k of KICKERS) {
-    const dz = (z - k.z) / k.len, dx = (x - k.x) / k.w;
-    if (dz * dz < 9 && dx * dx < 4) y += k.h * Math.exp(-dz * dz) * smoothstep(1, 0.55, Math.abs(dx));
+    // rampa cóncava de entrada, labio en k.z y recepción a favor de pendiente
+    const u = k.z - z, dx = Math.abs(x - k.x) / k.w;
+    if (u < -k.len || u > 5 || dx > 1) continue;
+    const t = (u + k.len) / k.len;
+    y += k.h * (u < 0 ? t * t : 1 - smoothstep(0, 5, u)) * smoothstep(1, 0.6, dx);
   }
   // nieve virgen algo más alta y cordón removido en el borde
   const b = s.edge - 0.7;

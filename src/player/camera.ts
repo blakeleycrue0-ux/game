@@ -14,6 +14,7 @@ export class ChaseCamera {
   private pitchH = 2;
   private slope = 0;
   private shake = 0;
+  private follow = 11;
   private n = new THREE.Vector3();
 
   constructor(private field: HeightField) {}
@@ -36,7 +37,8 @@ export class ChaseCamera {
     // seguimiento: pegado en horizontal, amortiguado en vertical
     this.focus.x = damp(this.focus.x, p.pos.x, 16, dt);
     this.focus.z = damp(this.focus.z, p.pos.z, 16, dt);
-    this.focus.y = damp(this.focus.y, p.pos.y + 1.02, p.mode === 'air' ? 5.5 : 11, dt);
+    this.follow = damp(this.follow, p.mode === 'air' ? 6 : 11, 5, dt);
+    this.focus.y = damp(this.focus.y, p.pos.y + 1.02, this.follow, dt);
     const sx = Math.sin(this.yaw), sz = -Math.cos(this.yaw);
     // inclinación media del terreno por delante: baja la mirada en las palas
     const look = 7 + v * 0.7;

@@ -6,7 +6,7 @@ export interface Ground {
   normal(x: number, z: number, out: { x: number; y: number; z: number; set(x: number, y: number, z: number): any; normalize(): any }, r?: number): any;
   groomAt(x: number, z: number): number;
 }
-export interface Obstacle { x: number; y: number; z: number; r: number; h: number }
+export interface Obstacle { x: number; y: number; z: number; r: number; h: number; /** radio de ramas bajas: frena sin derribar */ brush?: number }
 export interface Controls { steer: number; brake: number; tuck: number; jump: boolean }
 
 export type Mode = 'ski' | 'air' | 'fall' | 'getup';
@@ -33,7 +33,7 @@ export class SkierPhysics {
   modeT = 0;
   /** señales para animación, sonido y partículas */
   steer = 0; brake = 0; tuck = 0;
-  yawRate = 0; latAcc = 0; slip = 0; skid = 0; groom = 1; airT = 0; impact = 0; crouch = 0; push = 0;
+  yawRate = 0; latAcc = 0; slip = 0; skid = 0; groom = 1; airT = 0; impact = 0; crouch = 0; push = 0; brush = 0;
   /** lado de la frenada: hacia dónde se cruzan los esquís */
   stopSide = 1;
   landed = 0; crashed = 0;
@@ -43,8 +43,8 @@ export class SkierPhysics {
 
   constructor(private g: Ground, obstacles: Obstacle[]) {
     for (const o of obstacles)
-      for (let i = Math.floor((o.x - o.r - 1) / 8); i <= Math.floor((o.x + o.r + 1) / 8); i++)
-        for (let j = Math.floor((o.z - o.r - 1) / 8); j <= Math.floor((o.z + o.r + 1) / 8); j++) {
+      for (let i = Math.floor((o.x - (o.brush ?? o.r) - 1) / 8); i <= Math.floor((o.x + (o.brush ?? o.r) + 1) / 8); i++)
+        for (let j = Math.floor((o.z - (o.brush ?? o.r) - 1) / 8); j <= Math.floor((o.z + (o.brush ?? o.r) + 1) / 8); j++) {
           const k = i * 65536 + j;
           (this.grid.get(k) ?? this.grid.set(k, []).get(k)!).push(o);
         }
@@ -104,11 +104,16 @@ export class SkierPhysics {
       // apurar el giro cruza el esquí más de lo que el canto agarra: derrapa y frena
       w *= 1 + 0.85 * smoothstep(0.72, 1, as) + 0.55 * this.brake;
       w *= 1 - 0.45 * this.tuck;
+      // un esquiador no gira sobre sí mismo: el esquí se cruza hasta cierto punto y no más…
+      const tilt = Math.hypot(n.x, n.z), downhill = tilt > 0.04 ? Math.atan2(n.x, -n.z) : 0;
+      const over = v > 1 ? wrapAngle(this.heading - this.course) * Math.sign(this.steer) : 0;
+      w *= 1 - smoothstep(0.3, 0.75, over);
+      // …y al pasar de la media ladera la pendiente lo para, nunca queda mirando cuesta arriba
+      w *= 1 - smoothstep(1.35, 1.95, wrapAngle(this.heading - downhill) * Math.sign(this.steer));
       // autoalineación suave: el esquí quiere ir hacia donde va el cuerpo
       const course = this.course;
       const slip = v > 1 ? wrapAngle(this.heading - course) : 0;
       const align = -slip * lerp(0.4, 3.4, clamp01(1 - as * 1.1)) * smoothstep(1, 5, v);
-      const downhill = Math.atan2(n.x, -n.z), tilt = Math.hypot(n.x, n.z);
       const seek = as < 0.08 && v > 1.5 ? wrapAngle(downhill - this.heading) * tilt * 0.32 : 0;
       this.yawRate = damp(this.yawRate, w + align + seek, 11, dt);
       this.heading = wrapAngle(this.heading + this.yawRate * dt);
@@ -193,8 +198,16 @@ export class SkierPhysics {
       }
     } else if (!fall) {
       // las piernas absorben hasta cierto punto; pasado un cambio de rasante, se vuela
-      const sep = vel.y - this.slopeRate();
-      if (gap > 0.05 && sep > 0.95) return this.takeoff();
+      // (aceleración vertical que exigiría seguir el suelo, medida sobre la trayectoria)
+      if (v > 5.5) {
+        const e = 0.1, h0 = this.g.height(pos.x, pos.z), back = this.g.height(pos.x - vel.x * e, pos.z - vel.z * e);
+        const acc = (this.g.height(pos.x + vel.x * e, pos.z + vel.z * e) - 2 * h0 + back) / (e * e);
+        if (acc < -15) {
+          vel.y = (h0 - back) / e;
+          pos.y = gy + 0.02;
+          return this.takeoff();
+        }
+      }
       pos.y = gy + Math.max(0, gap - 0.05) * 0.4;
       const vn = vel.dot(n);
       vel.add(n, -vn);
@@ -212,10 +225,6 @@ export class SkierPhysics {
     }
   }
 
-  private slopeRate() {
-    const { pos, vel } = this, e = 0.02;
-    return (this.g.height(pos.x + vel.x * e, pos.z + vel.z * e) - this.g.height(pos.x, pos.z)) / e;
-  }
   private takeoff() {
     this.mode = 'air'; this.modeT = 0; this.airT = 0; this.crouch = 0; this.push = 0;
   }
@@ -256,10 +265,16 @@ export class SkierPhysics {
 
   private collide() {
     const { pos, vel } = this;
+    this.brush = 0;
     const list = this.near(pos.x, pos.z);
     if (!list) return;
     for (const o of list) {
       const dx = pos.x - o.x, dz = pos.z - o.z, R = o.r + 0.27, d2 = dx * dx + dz * dz;
+      if (o.brush && d2 < o.brush * o.brush && pos.y < o.y + o.h * 0.5) {
+        const b = 1 - Math.sqrt(d2) / o.brush;
+        this.brush = Math.max(this.brush, b);
+        vel.scale(1 - Math.min(0.05, (0.5 + 1.3 * b) / HZ));
+      }
       if (d2 >= R * R || pos.y > o.y + o.h) continue;
       const d = Math.sqrt(d2) || 1e-3, nx = dx / d, nz = dz / d;
       pos.x = o.x + nx * R; pos.z = o.z + nz * R;

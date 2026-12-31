@@ -100,11 +100,11 @@ export class Tracks {
 
   /** Huellas de otros esquiadores: la montaña ya está vivida. */
   private older(mat: THREE.Material) {
-    const r = rng(71), rib = new Ribbon(15000, mat, false), f = this.f;
+    const r = rng(71), rib = new Ribbon(24000, mat, false), f = this.f;
     for (let k = 0; k < 30; k++) {
       const wild = k > 21;
       let z = wild ? lerp(-20, -900, r()) : lerp(8, -1000, r());
-      const end = Math.max(FINISH_Z - 30, z - lerp(150, 380, r())), amp = wild ? lerp(3, 7, r()) : lerp(2, 8, r()), wl = lerp(17, 44, r());
+      const end = Math.max(FINISH_Z - 30, z - lerp(150, 380, r())), wl = lerp(20, 46, r()), amp = wl * lerp(0.07, wild ? 0.14 : 0.17, r());
       const o0 = (r() - 0.5) * 1.3, side = r() < 0.5 ? -1 : 1, ph = r() * 6;
       const line = (q: number) => {
         const [c, h] = pisteAt(q);
@@ -112,9 +112,11 @@ export class Tracks {
       };
       const prev: (Edge | null)[] = [null, null];
       let d = 0;
-      for (; z > end; z -= 1.1) {
+      let step = 0.8;
+      for (; z > end; z -= step) {
         const x = line(z), tx = line(z - 0.6) - line(z + 0.6), l = Math.hypot(tx, 1.2), dx = 1.2 / l, dz = tx / l;
-        d += (1.1 * l) / 1.2;
+        d += (step * l) / 1.2;
+        step = 0.96 / l; // paso constante a lo largo del arco: curvas sin esquinas
         const tr = Math.abs(tx) / l, g = f.groomAt(x, z);
         if (f.edgeAt(x, z) > 16) { prev[0] = prev[1] = null; continue; }
         for (const i of [0, 1]) {
@@ -229,6 +231,11 @@ export class Spray {
     const v = p.speed, on = p.mode === 'ski' && v > 1.2;
     if (p.landed > 1.2) this.burst(p.pos.x, p.pos.y, p.pos.z, p.vel, p.landed * 1.2);
     if (p.crashed) this.burst(p.pos.x, p.pos.y, p.pos.z, p.vel, p.crashed);
+    if (p.brush > 0.05 && v > 2 && Math.random() < dt * 30) {
+      // nieve que cae de las ramas al rozarlas
+      for (let i = 0; i < 5; i++) this.emit(p.pos.x + (Math.random() - 0.5) * 1.4, p.pos.y + 0.8 + Math.random() * 1.6, p.pos.z + (Math.random() - 0.5) * 1.4,
+        p.vel.x * 0.3, -0.2, p.vel.z * 0.3, 0.14 + Math.random() * 0.22, 0.6 + Math.random() * 0.7, 0.4, Math.random() < 0.3 ? 1 : 0);
+    }
     if (on || (p.mode === 'fall' && v > 1.5)) {
       const powder = 1 - p.groom, carve = Math.abs(rig.edgeAngle) * smoothstep(5, 14, v);
       const rate = p.mode === 'fall' ? 130 : 700 * p.skid * smoothstep(1, 10, v) + 330 * carve + powder * 210 * smoothstep(3, 14, v) + 9 * smoothstep(7, 18, v);
@@ -260,4 +267,39 @@ export class Spray {
     }
     this.iP.needsUpdate = this.iA.needsUpdate = true;
   }
+}
+
+/** Polvo de diamante: copos diminutos que dan referencia de velocidad. Todo en GPU. */
+export function makeFlakes(n: number) {
+  const g = new THREE.InstancedBufferGeometry(), r = rng(9), s = new Float32Array(n * 4).map(() => r());
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('iS', new THREE.InstancedBufferAttribute(s, 4));
+  g.instanceCount = n;
+  const m = new THREE.Mesh(g, shader({
+    transparent: true, depthWrite: false,
+    vertex: /* glsl */ `
+      attribute vec4 iS; uniform float uTime; varying vec2 vQ; varying float vA; varying vec3 vW;
+      void main(){
+        vec3 box = vec3(26.0, 12.0, 26.0);
+        vec3 p = iS.xyz * box + vec3(uTime * 0.5 + sin(uTime * 0.7 + iS.w * 40.0) * 0.4, -uTime * (0.35 + iS.w * 0.4), uTime * 0.25);
+        p = mod(p - cameraPosition, box) - box * 0.5 + cameraPosition;
+        vec4 mv = viewMatrix * vec4(p, 1.0);
+        float d = -mv.z;
+        vA = smoothstep(0.8, 2.5, d) * smoothstep(13.0, 6.0, length(p - cameraPosition)) * (0.35 + 0.65 * fract(iS.w * 7.0 + uTime * 0.6));
+        vQ = position.xy; vW = p;
+        mv.xy += position.xy * (0.006 + 0.008 * iS.w);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragment: SHADOWS + /* glsl */ `
+      varying vec2 vQ; varying float vA; varying vec3 vW;
+      void main(){
+        float a = vA * smoothstep(1.0, 0.2, length(vQ)) * 0.8 * (0.35 + 0.65 * treeShadow(vW, 0.003));
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(1.0, 1.0, 1.0, a);
+      }`,
+  }));
+  m.frustumCulled = false;
+  m.renderOrder = 61;
+  return m;
 }
