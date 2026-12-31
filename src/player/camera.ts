@@ -66,6 +66,17 @@ export class ChaseCamera {
     c.updateMatrixWorld();
   }
 
+  /** Sentado en la cabina: mirada libre desde los ojos; el rumbo acompaña a la cabina. */
+  private cy = 0;
+  snapCabin(yaw: number, face = yaw) { this.cy = yaw; this.yaw = face; this.tilt = 0.10; this.blend = 0; this.from.copy(this.cam.position); }
+  private blend = 1; private from = new THREE.Vector3();
+  cabin(dt: number, x: number, y: number, z: number, yaw: number) {
+    const c = this.cam; this.yaw = wrapAngle(this.yaw + wrapAngle(yaw - this.cy)); this.cy = yaw; this.blend = Math.min(1, this.blend + dt / 0.9);
+    const k = smoothstep(0, 1, this.blend), t = clamp(this.tilt, -0.9, 0.9), fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw); this.n.set(x, y, z); c.position.lerpVectors(this.from, this.n, k); c.up.set(0, 1, 0);
+    c.lookAt(c.position.x + fx * Math.cos(t), c.position.y - Math.sin(t), c.position.z + fz * Math.cos(t));
+    const base = c.aspect < 1 ? 78 : 68; if (Math.abs(c.fov - base) > 0.05) { c.fov = damp(c.fov, base, 6, dt); c.updateProjectionMatrix(); } this.fov = base; c.updateMatrixWorld();
+  }
+
   /** A bordo: órbita exterior amplia que sigue al helicóptero y anticipa hacia dónde va. */
   snapHeli(h: { pos: THREE.Vector3; heading: number }) { this.yaw = wrapAngle(h.heading + 0.75); this.tilt = 0.13; this.idle = 0; this.dist = 1; this.focus.copy(h.pos); this.focus.y += 1.9; this.roll.set(0); }
   heli(dt: number, h: { pos: THREE.Vector3; vel: THREE.Vector3; heading: number; speed: number; load: number; onGround: boolean }) {

@@ -15,7 +15,7 @@ const play = async (id) => {
     const G = window.game, g = G.g, I = G.input, log = []; G.manual(true); G.begin();
     const { MISSIONS } = await import('/src/game/missions.ts'), { pisteAt } = await import('/src/world/layout.ts'), { inRoom, inGarage, DOOR } = await import('/src/world/base.ts');
     const m = MISSIONS.find((q) => q.id === id), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), cl = (v, a, b) => Math.max(a, Math.min(b, v));
-    G.g.skiers.on = false; I.poll = () => {}; g.begin(m);
+    G.g.crowd = false; I.poll = () => {}; g.begin(m);
     const set = (o) => Object.assign(I, { steer: 0, brake: 0, tuck: 0, jump: false, gas: 0, x: 0, y: 0, act: false, run: false }, o);
     let last = '', prev = '', wp = 0, wq = 0, t = 0, stuck = 0, old = { x: 0, z: 0 }, turn = 0, hold = 0;
     for (; t < 640; t += 1 / 30) {

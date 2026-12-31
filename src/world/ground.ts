@@ -9,6 +9,8 @@ import { GAR, PAD_H, ROOM } from './base';
 export class World implements Ground {
   /** obstáculos que se mueven (helicóptero posado) */
   readonly capsules: { x0: number; z0: number; x1: number; z1: number; r: number; y0: number; y1: number }[] = [];
+  /** cabinas dentro de las estaciones */
+  cabins: World['capsules'] = [];
   onPad(x: number, z: number) { return Math.hypot(x - PAD_H.x, z - PAD_H.z) < PAD_H.r; }
   private logs = new Map<number, Log[]>();
   constructor(readonly field: HeightField, readonly solids: Aabb[], logs: Log[] = []) {
@@ -30,7 +32,7 @@ export class World implements Ground {
       if (x > GAR.x0 && x < GAR.x1 + 0.3 && z > GAR.z0 && z < GAR.z1) return BASE.y + 0.05;
       if (Math.hypot(x - PAD_H.x, z - PAD_H.z) < PAD_H.r) return Math.max(h, BASE.y + 0.07);
     }
-    for (const p of [LIFT_TOP, LIFT_BOT]) if (Math.abs(x - p.x) < 5.6 && Math.abs(z - p.z) < 6) return Math.max(h, p.y + 0.12);
+    for (const p of [LIFT_TOP, LIFT_BOT]) if (Math.abs(x - p.x) < 8.4 && Math.abs(z - p.z) < 9.4) return Math.max(h, p.y + 0.12);
     void AID;
     return h;
   }
@@ -53,7 +55,7 @@ export class World implements Ground {
       p.x += nx * (r - d); p.z += nz * (r - d);
       if (v) { const vn = v.x * nx + v.z * nz; if (vn < 0) { v.x -= vn * nx; v.z -= vn * nz; hit = Math.max(hit, -vn); } }
     }
-    for (const b of this.capsules) {
+    for (const set of [this.capsules, this.cabins]) for (const b of set) {
       if (p.y + h < b.y0 || p.y + 0.35 > b.y1) continue;
       const ex = b.x1 - b.x0, ez = b.z1 - b.z0, t = Math.max(0, Math.min(1, ((p.x - b.x0) * ex + (p.z - b.z0) * ez) / (ex * ex + ez * ez))), qx = p.x - b.x0 - ex * t, qz = p.z - b.z0 - ez * t, d = Math.hypot(qx, qz) || 1e-4, R = r + b.r;
       if (d >= R) continue; const nx = qx / d, nz = qz / d; p.x += nx * (R - d); p.z += nz * (R - d);

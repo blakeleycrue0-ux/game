@@ -80,6 +80,7 @@ async function boot() {
   let craft: Craft; try { if (params.get('heli') === 'antiguo') throw null; craft = await loadSmurd(tier.heli); } catch (e) { if (e) console.error('Helicóptero:', e); craft = oldCraft(base.mat); }
   scene.add(base.group);
   const world = new World(field, base.solids, logs);
+  world.cabins = base.lift.caps;
   const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
   const spray = new Spray(tier.spray, world);
   scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray * 2));
@@ -111,7 +112,7 @@ async function boot() {
     recover: () => { if (playing()) game.recover(); },
     center: () => { if (playing()) game.center(); },
   });
-  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft });
+  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, people: tier.people });
   document.body.classList.toggle('has-touch', touch);
   $('bRadio').onclick = () => { if (playing()) game.radio(); };
   $('bMap').onclick = () => { if (playing()) game.map(); };
@@ -208,6 +209,7 @@ async function boot() {
     G.uTime.value += dt;
     game.present(dt, state !== 'menu');
     if (state === 'menu') {
+      base.lift.update(dt);
       // portada: el patrullero en la explanada, con la base y el macizo detrás
       const a = Math.sin(G.uTime.value * 0.05) * 0.05, tall = cam.aspect < 1, q = game.walk.pos;
       cam.position.set(q.x + (tall ? 4.9 : 4.4), q.y + 1.45, q.z + (tall ? 0.5 : 1.9) + a * 6);
