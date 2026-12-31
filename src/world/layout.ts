@@ -82,6 +82,8 @@ const padDist = (p: Pad, x: number, z: number) => {
   const a = Math.abs(x - p.x) - p.hx, b = Math.abs(z - p.z) - p.hz;
   return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
 };
+/** Rellano natural en la ladera oeste, lejos de la pista: cabe un helicóptero y se conserva algo de pendiente. */
+export const LEDGE = { x: -106, z: -924, r: 9, blend: 13, clear: 16, y: 0, gx: 0, gz: 0 };
 /** Línea de la telecabina: recta entre estaciones, cruza la pista por encima. */
 export const liftX = (z: number) => lerp(LIFT_TOP.x, LIFT_BOT.x, (LIFT_TOP.z - z) / (LIFT_TOP.z - LIFT_BOT.z));
 
@@ -145,6 +147,7 @@ export function heightAt(x: number, z: number, s: Surface): number {
     const d = padDist(p, x, z);
     if (d < p.blend) y = lerp(p.y, y, smoothstep(0, p.blend, d));
   }
+  const L = LEDGE, d = Math.hypot(x - L.x, z - L.z) - L.r; if (d < L.blend) y = lerp(L.y + (x - L.x) * L.gx + (z - L.z) * L.gz + noise2(x * 0.5, z * 0.5) * 0.02, y, smoothstep(0, L.blend, d));
   return y;
 }
 
@@ -190,3 +193,4 @@ export const areaDist = (x: number, z: number) =>
   Math.hypot(Math.max(0, AREA.x0 - x, x - AREA.x0 - AREA.w), Math.max(0, z - AREA.z0 - AREA.d, AREA.z0 - z));
 const tmp: Surface = { groom: 0, edge: 0 };
 for (const p of PADS) p.y = naturalHeight(p.ax, p.az, tmp);
+{ const L = LEDGE, h = (a: number, b: number) => naturalHeight(L.x + a, L.z + b, tmp), gx = (h(9, 0) - h(-9, 0)) / 18, gz = (h(0, 9) - h(0, -9)) / 18, k = Math.min(1, 0.085 / Math.hypot(gx, gz)); L.gx = gx * k; L.gz = gz * k; L.y = (h(0, 0) * 2 + h(9, 0) + h(-9, 0) + h(0, 9) + h(0, -9)) / 6; }

@@ -1,6 +1,6 @@
 /** Distribución del bosque, LODs, impostores y sombra horneada. */
 import * as THREE from 'three';
-import { AREA, FINISH_Z, liftX, pisteAt, trailAt, trailExists } from './layout';
+import { AREA, FINISH_Z, liftX, pisteAt, trailAt, trailExists, LEDGE } from './layout';
 import type { HeightField } from './terrain';
 import { fbm2, noise2 } from '../core/noise';
 import { clamp01, lerp, rng, smoothstep } from '../core/math';
@@ -25,7 +25,7 @@ export function* plantForest(f: HeightField, out: { trees: Tree[]; density: Uint
       const a = r(), b = r(), c = r(), d = r(), e = r(), g = r();
       const px = x + (a - 0.5) * step * 0.95, pz = z + (b - 0.5) * step * 0.95;
       const edge = f.edgeAt(px, pz);
-      if (edge < 2.4 || Math.abs(px - liftX(pz)) < 6.5) continue; // la línea de la telecabina va talada
+      if (edge < 2.4 || Math.abs(px - liftX(pz)) < 6.5 || Math.hypot(px - LEDGE.x, pz - LEDGE.z) < LEDGE.clear) continue; // la línea de la telecabina va talada
       const stand = fbm2(px * 0.011 + 3, pz * 0.011, 3); // rodales y claros
       const fine = noise2(px * 0.06, pz * 0.06 + 20);
       let p = 0.40 + stand * 0.75 + fine * 0.16;

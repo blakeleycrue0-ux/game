@@ -15,6 +15,7 @@ import { buildBase } from './world/base';
 import { makeSigns } from './world/signs';
 import { makeYard } from './world/yard';
 import { Post } from './core/post';
+import { loadSmurd, oldCraft, type Craft } from './world/smurd';
 import { World } from './world/ground';
 import { Game } from './game/game';
 import { PadScreen } from './ui/pads';
@@ -75,6 +76,8 @@ async function boot() {
   const scene = new THREE.Scene(), rockSet = new Rocks(rocks), poles = makePoles(field);
   const under = new Under(field, logs); scene.add(under.group);
   const signs = makeSigns(field), base = buildBase(field, signs);
+  // helicóptero: si el modelo no se puede leer, el juego sigue con el anterior
+  let craft: Craft; try { if (params.get('heli') === 'antiguo') throw null; craft = await loadSmurd(tier.heli); } catch (e) { if (e) console.error('Helicóptero:', e); craft = oldCraft(base.mat); }
   scene.add(base.group);
   const world = new World(field, base.solids, logs);
   const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
@@ -108,7 +111,7 @@ async function boot() {
     recover: () => { if (playing()) game.recover(); },
     center: () => { if (playing()) game.center(); },
   });
-  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base });
+  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft });
   document.body.classList.toggle('has-touch', touch);
   $('bRadio').onclick = () => { if (playing()) game.radio(); };
   $('bMap').onclick = () => { if (playing()) game.map(); };
@@ -119,7 +122,7 @@ async function boot() {
   ).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
   const mute = () => { sound.setMuted(!sound.muted); $('mute').textContent = sound.muted ? 'Sonido apagado' : 'Sonido activado'; };
   const menu = (title: string, text: string, go: string, alt: string) => {
-    $('mt').textContent = title; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('alt').textContent = alt; $('alt').hidden = !alt;
+    $('mt').textContent = title; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('alt').textContent = alt; $('alt').hidden = !alt; $('fly').hidden = true;
     $('menu').classList.remove('off');
   };
   const enter = () => { state = 'run'; $('menu').classList.add('off'); $('menu').classList.remove('dim'); $('hud').hidden = false; (document.activeElement as HTMLElement | null)?.blur(); hud.close(true); };
@@ -127,6 +130,7 @@ async function boot() {
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (state === 'run') sound.start(); });
   const begin = () => { game.startShift(); enter(); };
   const free = () => { game.startFree(); enter(); hud.note(input.device === 'pad' ? 'Aprieta R2 para arrancar' : touch ? 'Mantén Bola para arrancar' : 'Mantén ↑ para arrancar', 3); };
+  const flight = () => { game.startFlight(); enter(); };
   const pads = new PadScreen(input.pad, touch);
   const pause = () => {
     if (state === 'run') { state = 'pause'; input.release(); $('menu').classList.add('dim'); menu('Pausa', 'Las situaciones médicas son una simulación simplificada para jugar, no una guía de primeros auxilios.', 'Seguir', game.free ? 'Volver a la base' : 'Bajada libre'); $('again').hidden = !game.free; if (input.device === 'pad') $('go').focus({ preventScroll: true }); sound.suspend(true); }
@@ -144,6 +148,7 @@ async function boot() {
   $('again').onclick = () => { sound.suspend(false); free(); };
   $('padBtn').onclick = () => pads.show(true);
   $('alt').onclick = () => { sound.start(); sound.suspend(false); state === 'pause' && !game.free ? free() : begin(); };
+  $('fly').onclick = () => { sound.start(); sound.suspend(false); flight(); };
   $('mute').onclick = mute;
   $('stop').onclick = pause;
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'run') pause(); });
@@ -197,8 +202,7 @@ async function boot() {
   const advance = (dt: number) => { input.poll(); game.advance(dt, state === 'done' ? { steer: 0, brake: 1, tuck: 0, jump: false } : auto ? pilot() : null); };
 
   let heliHome = true, post: Post | null = null;
-  const heliCaster = new THREE.Mesh((game.heli.root.children[0] as THREE.Mesh).geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  heliCaster.position.copy(game.heli.pos); heliCaster.rotation.y = Math.PI / 2; shadows.addStatic(heliCaster);
+  const heliCaster = craft.caster; heliCaster.position.copy(game.heli.pos); heliCaster.rotation.set(0, -game.heli.heading, 0); shadows.addStatic(heliCaster);
   const focus = new THREE.Vector3();
   const present = (dt: number) => {
     G.uTime.value += dt;
@@ -224,6 +228,7 @@ async function boot() {
     const home = game.heli.atBase; heliCaster.visible = home;
     shadows.updateTrees(ahead, home !== heliHome); heliHome = home;
     shadows.updateNear(game.casters(), focus);
+    game.heli.fx.render(renderer);
     if (tier.post && !params.has('nopost')) (post ??= new Post(renderer)).render(scene, cam); else renderer.render(scene, cam);
     hud.update(dt);
   };
@@ -257,7 +262,7 @@ async function boot() {
   state = 'menu';
   bar.style.width = '100%';
   $<HTMLButtonElement>('go').disabled = false;
-  $('goT').textContent = 'Esquiar'; $('alt').hidden = false;
+  $('goT').textContent = 'Esquiar'; $('alt').hidden = false; $('fly').hidden = false;
   setTimeout(() => (bar.style.opacity = '0'), 300);
 
   let last = performance.now(), manual = false;
@@ -280,7 +285,7 @@ async function boot() {
   // ganchos de prueba (scripts/)
   if (params.has('dev')) Object.assign(window, {
     game: {
-      THREE, renderer, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads,
+      THREE, renderer, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads,
       get state() { return state; },
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },

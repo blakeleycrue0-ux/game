@@ -222,6 +222,7 @@ export class Spray {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 60;
   }
+  get size() { return this.n; }
   clear() { this.a.fill(0); this.iA.needsUpdate = true; }
 
   private emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, alpha: number, grain: number) {

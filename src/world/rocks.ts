@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AREA, FINISH_Z, PADS, pisteAt, TRAIL } from './layout';
+import { AREA, FINISH_Z, PADS, pisteAt, TRAIL, LEDGE } from './layout';
 import type { HeightField } from './terrain';
 import type { Tree } from './forest';
 import { noise2 } from '../core/noise';
@@ -46,7 +46,7 @@ export function placeRocks(f: HeightField, trees: Tree[]): Rock[] {
     const t = trees[i];
     if (out.some((o) => o.r > 0.8 && (o.x - t.x) ** 2 + (o.z - t.z) ** 2 < (o.r * 0.9) ** 2)) trees.splice(i, 1);
   }
-  return out;
+  return out.filter((o) => Math.hypot(o.x - LEDGE.x, o.z - LEDGE.z) > LEDGE.clear);
 }
 
 /** Bloque: esfera recortada por planos aleatorios (fracturas) + rugosidad. */

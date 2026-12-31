@@ -1,5 +1,5 @@
-/** Los seis avisos. Situaciones simplificadas para jugar: no son instrucciones médicas. */
-import { liftX, pisteAt, trailAt } from '../world/layout';
+/** Los avisos. Situaciones simplificadas para jugar: no son instrucciones médicas. */
+import { LEDGE, liftX, pisteAt, trailAt } from '../world/layout';
 
 export type Kit = 'ferula' | 'collarin' | 'manta' | 'vendaje';
 export const KIT: Record<Kit, string> = { ferula: 'Férula de pierna', collarin: 'Collarín', manta: 'Manta térmica', vendaje: 'Vendaje compresivo' };
@@ -8,7 +8,9 @@ export interface Mission {
   x: number; z: number;
   /** radio de búsqueda: el punto exacto no se conoce */
   search?: number;
-  evac: 'camilla' | 'heli' | 'cuerda';
+  evac: 'camilla' | 'heli' | 'cuerda' | 'vuelo';
+  /** punto de toma del helicóptero */
+  lz?: [number, number];
   moto?: boolean; storm?: number; friend?: boolean;
   finding: string; need: Kit; wrong: string; after: string; outfit: number;
 }
@@ -32,4 +34,7 @@ export const MISSIONS: Mission[] = [
   { id: 'telecabina', title: 'Telecabina parada', place: 'Línea de la telecabina, tramo alto', brief: 'Dos personas dentro de una cabina. Descenso con cuerda.', x: liftX(-205), z: -205, evac: 'cuerda', outfit: 2,
     call: ['Patrulla, aquí Central. La telecabina se ha parado por una avería.', 'Hay dos personas en una cabina del tramo alto. Coge las cuerdas del almacén: hay que bajarlas.'],
     finding: '', need: 'manta', wrong: '', after: '' },
+  { id: 'vuelo', title: 'Vuelo de rescate', place: 'Ladera oeste, bosque alto', brief: 'Lejos de la pista. Vas a bordo del helicóptero.', x: LEDGE.x + 10.5, z: LEDGE.z + 6.5, lz: [LEDGE.x, LEDGE.z], evac: 'vuelo', outfit: 3,
+    call: ['Patrulla, aquí Central. Esquiador lesionado en la ladera oeste, lejos de la pista.', 'Por tierra tardaríais demasiado. El helicóptero os espera en la base.'],
+    finding: 'Me he torcido la rodilla contra un tocón. No puedo bajar.', need: 'ferula', wrong: '', after: 'Qué alivio. No sabía si me veríais.' },
 ];

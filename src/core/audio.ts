@@ -1,7 +1,7 @@
 /** Sonido sintetizado: viento, deslizamiento y derrape. Sin archivos. */
 import { clamp01, smoothstep } from './math';
 
-export interface Heard { mode: 'walk' | 'ski' | 'drive'; speed: number; groom: number; steer: number; skid: number; landed: number; crashed: number; inside: boolean; gas: number; engine: number; heli: number; storm: number; motion: boolean }
+export interface Heard { mode: 'walk' | 'ski' | 'drive'; speed: number; groom: number; steer: number; skid: number; landed: number; crashed: number; inside: boolean; gas: number; engine: number; heli: { state: string; touch: boolean; rpm: number; engine: number; load: number; dist: number; away: number }; storm: number; motion: boolean }
 
 export class Sound {
   private c?: AudioContext;
@@ -11,7 +11,8 @@ export class Sound {
   private skid!: { g: GainNode; f: BiquadFilterNode };
   private noise!: AudioBuffer;
   private motor!: { g: GainNode; o: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode };
-  private blades!: { g: GainNode; am: GainNode };
+  private heli!: { out: GainNode; air: BiquadFilterNode; slap: GainNode; am: GainNode; depth: GainNode; lfo: OscillatorNode; whine: GainNode; o1: OscillatorNode; o2: OscillatorNode; jet: GainNode; jf: BiquadFilterNode; tail: GainNode; to: OscillatorNode };
+  private tick = 0; private touched = false;
   muted = false;
 
   /** Debe llamarse desde un gesto del usuario (requisito de iOS). */
@@ -39,10 +40,15 @@ export class Sound {
       const mg = c.createGain(), mf = c.createBiquadFilter(), o = c.createOscillator(), o2 = c.createOscillator();
       mg.gain.value = 0; mf.type = 'lowpass'; mf.frequency.value = 500; o.type = 'sawtooth'; o2.type = 'square'; o.connect(mf); o2.connect(mf); mf.connect(mg).connect(this.out); o.start(); o2.start();
       this.motor = { g: mg, o, o2, f: mf };
-      // palas: ruido grave cortado a 22 Hz
-      const hs = c.createBufferSource(), hf = c.createBiquadFilter(), am = c.createGain(), hg = c.createGain(), lfo = c.createOscillator(), ld = c.createGain();
-      hs.buffer = b; hs.loop = true; hf.type = 'lowpass'; hf.frequency.value = 420; am.gain.value = 0.5; lfo.frequency.value = 21; ld.gain.value = 0.5; lfo.connect(ld).connect(am.gain); hg.gain.value = 0; hs.connect(hf).connect(am).connect(hg).connect(this.out); hs.start(); lfo.start();
-      this.blades = { g: hg, am };
+      // helicóptero, sintetizado por capas: palas, turbinas, soplido de escape y rotor de cola. Un filtro común hace de aire: de lejos solo llegan los graves
+      const H = c.createGain(), air = c.createBiquadFilter(); H.gain.value = 0; air.type = 'lowpass'; air.frequency.value = 6000; air.connect(H).connect(this.out);
+      const hs = c.createBufferSource(), hf = c.createBiquadFilter(), am = c.createGain(), slap = c.createGain(), lfo = c.createOscillator(), depth = c.createGain(), shape = c.createWaveShaper();
+      const cv = new Float32Array(257); for (let i = 0; i < 257; i++) cv[i] = Math.pow(i / 256, 3) * 2 - 0.6; shape.curve = cv; // golpe seco de pala, no un seno
+      hs.buffer = b; hs.loop = true; hs.playbackRate.value = 0.8; hf.type = 'lowpass'; hf.frequency.value = 480; am.gain.value = 0.45; depth.gain.value = 0.5; lfo.frequency.value = 1; lfo.connect(shape).connect(depth).connect(am.gain); slap.gain.value = 0; hs.connect(hf).connect(am).connect(slap).connect(air); hs.start(); lfo.start();
+      const o1 = c.createOscillator(), o2b = c.createOscillator(), whine = c.createGain(); o1.type = 'triangle'; o2b.type = 'sine'; whine.gain.value = 0; o1.connect(whine); o2b.connect(whine); whine.connect(air); o1.start(); o2b.start();
+      const js = c.createBufferSource(), jf = c.createBiquadFilter(), jet = c.createGain(); js.buffer = b; js.loop = true; js.playbackRate.value = 1.6; jf.type = 'bandpass'; jf.Q.value = 0.8; jet.gain.value = 0; js.connect(jf).connect(jet).connect(air); js.start();
+      const to = c.createOscillator(), tf = c.createBiquadFilter(), tail = c.createGain(); to.type = 'sawtooth'; tf.type = 'bandpass'; tf.frequency.value = 620; tf.Q.value = 1.4; tail.gain.value = 0; to.connect(tf).connect(tail).connect(air); to.start();
+      this.heli = { out: H, air, slap, am, depth, lfo, whine, o1, o2: o2b, jet, jf, tail, to };
     } catch { this.c = undefined; }
   }
   setMuted(m: boolean) { this.muted = m; if (this.c) this.out.gain.setTargetAtTime(m ? 0 : 0.8, this.c.currentTime, 0.05); }
@@ -58,9 +64,23 @@ export class Sound {
     s(this.skid.g.gain, on * clamp01(p.skid) * smoothstep(1.5, 12, v) * 0.55, 0.04); s(this.skid.f.frequency, 1300 + 1500 * p.groom + v * 30);
     const rev = 46 + p.gas * 34 + v * 5.2;
     s(this.motor.g.gain, p.engine * (0.055 + 0.075 * p.gas), 0.12); s(this.motor.o.frequency, rev, 0.12); s(this.motor.o2.frequency, rev * 0.502, 0.12); s(this.motor.f.frequency, 260 + rev * 6 + p.gas * 500, 0.12);
-    s(this.blades.g.gain, p.heli * wall * 0.9, 0.2);
+    const h = p.heli, H = this.heli, on2 = h.state !== 'apagado' && h.dist < 1600, far = Math.max(0, h.dist - 8), dop = 1 / (1 + h.away / 340), e = h.engine, n = h.rpm;
+    s(H.out.gain, on2 ? 1.5 * wall / (1 + far / 26) * smoothstep(1600, 900, h.dist) : 0, 0.15); s(H.air.frequency, (p.inside ? 420 : 9000 / (1 + far / 45) + 260), 0.2);
+    if (on2) {
+      // 4 palas a 395 rpm: 26 golpes por segundo; al arrancar se oyen de una en una
+      s(H.lfo.frequency, Math.max(0.05, n * 26.3 * dop), 0.1); s(H.slap.gain, 0.75 * smoothstep(0.01, 0.35, n) * (0.55 + 0.6 * h.load), 0.12); s(H.depth.gain, 0.42 + 0.28 * h.load, 0.2);
+      s(H.whine.gain, 0.030 * smoothstep(0.02, 0.3, e), 0.2); s(H.o1.frequency, (240 + 2500 * e) * dop, 0.12); s(H.o2.frequency, (352 + 3730 * e) * dop, 0.12);
+      s(H.jet.gain, 0.20 * smoothstep(0.05, 0.6, e) * (0.7 + 0.4 * h.load), 0.2); s(H.jf.frequency, 500 + 1700 * e, 0.2);
+      s(H.tail.gain, 0.040 * smoothstep(0.15, 0.9, n), 0.2); s(H.to.frequency, Math.max(1, 597 * n * dop), 0.1);
+      if (h.state === 'arrancando' && e < 0.3 && h.dist < 60 && t > this.tick) { this.tick = t + 0.11; this.click(0.10 / (1 + far / 12)); } // chispa de encendido
+      if (h.touch && !this.touched && h.dist < 90) this.thump(0.5 / (1 + far / 20)); this.touched = h.touch;
+    }
     if (p.landed > 1) this.thump(clamp01(p.landed / 8));
     if (p.crashed) this.thump(1);
+  }
+  private click(k: number) {
+    const c = this.c!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = this.noise; f.type = 'highpass'; f.frequency.value = 2600;
+    g.gain.setValueAtTime(k, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.02); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random() * 2, 0.03);
   }
   /** Pisada en nieve o en suelo. */
   step(run: boolean, inside: boolean) {

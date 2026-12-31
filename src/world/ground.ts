@@ -7,6 +7,9 @@ import { AID, BASE, LIFT_BOT, LIFT_TOP } from './layout';
 import { GAR, PAD_H, ROOM } from './base';
 
 export class World implements Ground {
+  /** obstáculos que se mueven (helicóptero posado) */
+  readonly capsules: { x0: number; z0: number; x1: number; z1: number; r: number; y0: number; y1: number }[] = [];
+  onPad(x: number, z: number) { return Math.hypot(x - PAD_H.x, z - PAD_H.z) < PAD_H.r; }
   private logs = new Map<number, Log[]>();
   constructor(readonly field: HeightField, readonly solids: Aabb[], logs: Log[] = []) {
     for (const l of logs) for (let i = Math.floor((l.x - 4) / 8); i <= Math.floor((l.x + 4) / 8); i++) for (let j = Math.floor((l.z - 4) / 8); j <= Math.floor((l.z + 4) / 8); j++) { const k = i * 65536 + j; (this.logs.get(k) ?? this.logs.set(k, []).get(k)!).push(l); }
@@ -50,10 +53,16 @@ export class World implements Ground {
       p.x += nx * (r - d); p.z += nz * (r - d);
       if (v) { const vn = v.x * nx + v.z * nz; if (vn < 0) { v.x -= vn * nx; v.z -= vn * nz; hit = Math.max(hit, -vn); } }
     }
+    for (const b of this.capsules) {
+      if (p.y + h < b.y0 || p.y + 0.35 > b.y1) continue;
+      const ex = b.x1 - b.x0, ez = b.z1 - b.z0, t = Math.max(0, Math.min(1, ((p.x - b.x0) * ex + (p.z - b.z0) * ez) / (ex * ex + ez * ez))), qx = p.x - b.x0 - ex * t, qz = p.z - b.z0 - ez * t, d = Math.hypot(qx, qz) || 1e-4, R = r + b.r;
+      if (d >= R) continue; const nx = qx / d, nz = qz / d; p.x += nx * (R - d); p.z += nz * (R - d);
+      if (v) { const vn = v.x * nx + v.z * nz; if (vn < 0) { v.x -= vn * nx; v.z -= vn * nz; hit = Math.max(hit, -vn); } }
+    }
     return hit;
   }
   /** Primer choque de un segmento con las cajas, 0..1 (1 = libre). */
-  ray(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, pad = 0.18) {
+  ray(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, pad = 0.18, movable = true) {
     let best = 1;
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     for (const s of this.solids) {
@@ -64,6 +73,11 @@ export class World implements Ground {
       };
       ax(a.x, dx, s.x0 - pad, s.x1 + pad); ax(a.y, dy, s.y0 - pad, s.y1 + pad); ax(a.z, dz, s.z0 - pad, s.z1 + pad);
       if (t0 < t1 && t0 > 0) best = t0;
+    }
+    if (movable) for (const c of this.capsules) for (let i = 1; i <= 14; i++) {
+      const t = i / 14; if (t >= best) break; const x = a.x + dx * t, y = a.y + dy * t, z = a.z + dz * t; if (y < c.y0 || y > c.y1 + pad) continue;
+      const ex = c.x1 - c.x0, ez = c.z1 - c.z0, q = Math.max(0, Math.min(1, ((x - c.x0) * ex + (z - c.z0) * ez) / (ex * ex + ez * ez)));
+      if (Math.hypot(x - c.x0 - ex * q, z - c.z0 - ez * q) < c.r + pad + 0.1) { best = Math.max(0.05, t - 1 / 14); break; }
     }
     return best;
   }
