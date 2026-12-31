@@ -6,7 +6,58 @@ Las tareas terminadas no se borran: cambian de estado.
 
 ## Resumen
 
-Primera vertical slice completa: se baja la montaña entera, de la cima a la meta, con teclado o táctil. **Falta probarla en un iPhone y un Mac reales.** Todo se ha comprobado en un contenedor sin tarjeta gráfica, así que no hay medida real de fotogramas por segundo.
+El juego es ahora **Mountain Rescue**: base transitable, patrullero nuevo y seis misiones que se completan de principio a fin. **Falta probarlo en un iPhone real**: todo se ha comprobado en un contenedor sin tarjeta gráfica, así que no hay medida de fotogramas por segundo.
+
+## Mountain Rescue · A. Imagen
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Relieve lejano con datos reales de los Alpes | Probado | Capturas |
+| Pista pisada, nieve polvo, hielo, rocas, carteles | Probado | Capturas |
+| Telecabina en marcha con estaciones y cabinas | Probado | Capturas |
+| Pista de servicio | Falta pulido | Es sencilla |
+| Fundido de árboles cercanos | Falta pulido | Punteado visible a pocos metros |
+| Interior de la base | Falta pulido | Algo oscuro y con mobiliario sencillo |
+
+## Mountain Rescue · B. Patrullero
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Uniforme, casco, mochila, radio, botas y esquís | Probado | Capturas |
+| Andar, correr, esquiar, frenar, saltar, caer, arrodillarse, radio, remolcar | Falta pulido | Funcionan; falta juzgar el movimiento en vivo |
+
+## Mountain Rescue · C. Base y primera misión
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Operaciones, taquillas, material, enfermería y descanso con uso | Probado | La taquilla, con teclado simulado; el resto, dentro de las misiones o sin prueba propia |
+| Esquiador herido, completa | Probado | 3:03 con el robot de pruebas |
+| Resultado, siguiente aviso, volver o repetir | Probado | "Repetir" está Hecho, sin prueba propia |
+
+## Mountain Rescue · D. Ampliación
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Persona perdida, zona aislada, helicóptero, tormenta y telecabina | Probado | El robot completa las cinco |
+| Moto de nieve y camilla remolcada | Probado | Conducción sin juzgar en vivo |
+| Helicóptero automático | Probado | No se pilota |
+| Tormenta | Probado | Niebla, viento y copos; sin aludes |
+| Esquiadores, compañeros y personal | Hecho | Tres esquiadores activos y unas diez personas |
+| Máquina pisapistas | Pendiente | |
+| Ampliar el mapa | Pendiente | |
+
+## Mountain Rescue · Rendimiento
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Medidor `?fps` | Hecho | |
+| Carga de dibujo | Probado | Hasta 441 llamadas y 837.000 triángulos en las capturas |
+| Lógica por fotograma | Probado | 0,05 ms en el contenedor, en la base |
+| Fotogramas por segundo en iPhone | Pendiente | Necesita el aparato |
+
+---
+
+Lo que sigue es la primera versión, solo de esquí. Se conserva en `jugar/anteriores/vertiente-v0.1.html`.
 
 ## Fase 1 · Base
 
@@ -74,16 +125,19 @@ Primera vertical slice completa: se baja la montaña entera, de la cima a la met
 | Árboles lejanos azul oscuro | Corregido |
 | Velocidad y "Sonido activado" ilegibles sobre la nieve | Corregido |
 | La prueba de choque elegía un árbol fuera de los límites | Corregido (fallaba la prueba, no el juego) |
+| Ventanas de la base invisibles | Corregido |
+| Un pico asomaba bajo las personas vistas de lejos | Corregido |
+| Un toque muy corto en el botón de acción se perdía | Corregido |
+| El plano salía deformado en vertical | Corregido |
+| La entrega con la moto exigía acercarse demasiado | Corregido |
 | Primer fotograma con un pico de 8 ms de lógica | Abierto, sin efecto visible |
 
 ## Siguiente paso recomendado
 
-Bajar dos o tres veces en un iPhone real y apuntar tres cosas: si va fluido, si el giro táctil resulta brusco o lento, y si la cámara marea.
+Jugar "Esquiador herido" en un iPhone con `?fps` y apuntar fotogramas, comodidad de la palanca y mareo de la cámara. Después, por orden:
 
-Después, por orden:
-
-1. Ajustar giro, cámara y calidad con esas notas.
-2. Mejorar ramas y corteza a menos de 3 m, y suavizar el fundido de los árboles.
-3. Escuchar y equilibrar el sonido.
-4. Dar más carácter al fuera de pista: nieve profunda visible y más rocas y cortados.
-5. Solo entonces, sistemas nuevos: retos, remontes, señales.
+1. Ajustar calidad, giro y cámara con esas notas.
+2. Escuchar y equilibrar el sonido: nadie lo ha oído todavía.
+3. Pulir animaciones, interior de la base y fundido de los árboles.
+4. Pisapistas y más esquiadores.
+5. Ampliar el mapa.
