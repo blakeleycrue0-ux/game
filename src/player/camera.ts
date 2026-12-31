@@ -26,6 +26,9 @@ export class ChaseCamera {
 
   /** Arrastre de cámara en píxeles. */
   drag(dx: number, dy: number, walking: boolean) { if (!dx && !dy) return; this.idle = 0; if (walking) this.yaw += dx * 0.0052; else this.off = clamp(this.off + dx * 0.0052, -3, 3); this.tilt = clamp(this.tilt + dy * 0.0042, -0.35, 1.05); }
+  /** Vuelve detrás con suavidad. */
+  center() { this.back = 0.7; this.idle = 9; }
+  private back = 0;
   get heading() { return this.yaw; }
   snapWalk(w: { pos: { x: number; y: number; z: number }; heading: number }, yaw = w.heading) { this.yaw = yaw; this.tilt = 0.16; this.idle = 9; this.dist = 3; this.roll.set(0); this.focus.set(w.pos.x, w.pos.y + 1.45, w.pos.z); this.walk(1, { ...w, speed: 0 }, false); }
 
@@ -41,6 +44,7 @@ export class ChaseCamera {
       if (Math.abs(d) < 2.5) this.yaw += d * (1 - Math.exp(-1.15 * dt)); // de cara a la cámara no gira: se podría andar en círculos
       this.tilt = damp(this.tilt, inside ? 0.18 : 0.15, 0.8, dt);
     }
+    if (this.back > 0) { this.back -= dt; this.yaw += wrapAngle(w.heading - this.yaw) * (1 - Math.exp(-9 * dt)); this.tilt = damp(this.tilt, 0.16, 9, dt); }
     this.yaw = wrapAngle(this.yaw);
     this.focus.x = damp(this.focus.x, w.pos.x, 18, dt); this.focus.z = damp(this.focus.z, w.pos.z, 18, dt);
     this.focus.y = damp(this.focus.y, w.pos.y + (inside ? 1.5 : 1.42) - low * 0.65, 9, dt);
@@ -68,7 +72,7 @@ export class ChaseCamera {
     this.yaw = p.heading;
     this.focus.set(p.pos.x, p.pos.y + 1.1, p.pos.z);
     this.roll.set(0);
-    this.off = 0; this.fov = 58; this.dist = 3.1 + this.extra; this.pitchH = 1.1; this.shake = 0;
+    this.off = 0; this.tilt = 0.16; this.back = 0; this.fov = 58; this.dist = 3.1 + this.extra; this.pitchH = 1.1; this.shake = 0;
     this.slope = 0;
     this.update(1, p);
   }
@@ -80,7 +84,9 @@ export class ChaseCamera {
     const k = p.mode === 'fall' || p.mode === 'getup' ? 0.8 : lerp(1.6, 3.5, smoothstep(1, 12, v));
     this.yaw += wrapAngle(target + clamp(p.yawRate, -1, 1) * 0.10 - this.yaw) * (1 - Math.exp(-k * dt));
     this.idle += dt;
-    if (this.idle > 0.7) this.off = damp(this.off, 0, 2.6, dt);
+    if (this.back > 0) { this.back -= dt; this.off = damp(this.off, 0, 9, dt); this.tilt = damp(this.tilt, 0.16, 9, dt); }
+    if (this.idle > 0.7) { this.off = damp(this.off, 0, 2.6, dt); this.tilt = damp(this.tilt, 0.16, 2.6, dt); }
+    const pit = this.tilt - 0.16;
     // seguimiento: pegado en horizontal, amortiguado en vertical
     this.focus.x = damp(this.focus.x, p.pos.x, 16, dt);
     this.focus.z = damp(this.focus.z, p.pos.z, 16, dt);
@@ -96,7 +102,7 @@ export class ChaseCamera {
     this.pitchH = damp(this.pitchH, lerp(0.95, 0.80, fast) + this.extra * 0.28 - this.slope * 1.7 * 1.0 - p.tuck * 0.18, 2.2, dt);
     const portrait = clamp(1 / c.aspect - 0.8, 0, 1.4);
     const d = this.dist * (1 + portrait * 0.06);
-    const pos = c.position.set(this.focus.x - sx * d, this.focus.y + this.pitchH - this.slope * d * 0.55, this.focus.z - sz * d);
+    const pos = c.position.set(this.focus.x - sx * d, this.focus.y + this.pitchH - this.slope * d * 0.55 + Math.sin(pit) * d, this.focus.z - sz * d);
     const ground = this.field.height(pos.x, pos.z) + 0.75;
     if (pos.y < ground) pos.y = ground;
     this.head.set(this.focus.x, this.focus.y + 0.3, this.focus.z);
@@ -107,7 +113,7 @@ export class ChaseCamera {
     const t = performance.now() * 0.001, a = 0.006 * smoothstep(17, 30, v) + this.shake * 0.05;
     pos.x += Math.sin(t * 31) * a; pos.y += Math.sin(t * 37 + 1) * a;
     const ahead = 5.5 + v * 0.22;
-    this.n.set(this.focus.x + sx * ahead, this.focus.y + 0.28 + this.slope * ahead * 0.92, this.focus.z + sz * ahead);
+    this.n.set(this.focus.x + sx * ahead, this.focus.y + 0.28 + this.slope * ahead * 0.92 - Math.sin(pit) * ahead * 0.75, this.focus.z + sz * ahead);
     c.up.set(0, 1, 0);
     c.lookAt(this.n);
     c.rotateZ(-this.roll.step(clamp(p.latAcc / 9.81, -1.2, 1.2) * 0.045, dt));

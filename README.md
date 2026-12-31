@@ -22,18 +22,47 @@ npm run dev
 
 ## Controles
 
-| Acción | Teclado | Táctil |
-|---|---|---|
-| Andar, girar | WASD o flechas | Pulgar izquierdo |
-| Correr | Mayús | Palanca a fondo |
-| Mirar | Arrastrar con el ratón | Arrastrar a la derecha |
-| Usar, coger, atender (a veces hay que mantener) | E | Botón con texto |
-| Poner o quitar esquís, bajar de la moto | F | Botón redondo |
-| Esquí: remar o agacharse, frenar, saltar | ↑, ↓, Espacio | Bola, Freno, Salto |
-| Moto: gas, freno | ↑, ↓ | Gas, Freno |
-| Radio, plano | R, M | Iconos de arriba |
-| Pausa, sonido | P, N | Icono, botón del menú |
-| Repetir bajada libre | T | Desde el final |
+| Acción | Mando (DualSense) | Teclado | Táctil |
+|---|---|---|---|
+| Girar, andar | Stick izquierdo | WASD o flechas | Pulgar izquierdo |
+| Cámara | Stick derecho | Arrastrar con el ratón | Arrastrar a la derecha |
+| Recentrar cámara | R3 | V | Vuelve sola al esquiar |
+| Bola; remar si vas despacio | R2 | ↑ | Bola |
+| Frenar y derrapar | L2 | ↓ | Freno |
+| Saltar: mantener y soltar | ✕ | Espacio | Salto |
+| Levantarse tras caer | ○ | C | Botón Levantarse |
+| Reiniciar la bajada libre | ○ mantenido | T | Menú de pausa |
+| Usar lo que tienes cerca | △ | E | Botón con texto |
+| Poner o quitar esquís, bajar de la moto | □ | F | Botón redondo |
+| Moto: gas, freno | R2, L2 | ↑, ↓ | Gas, Freno |
+| Correr | Stick a fondo | Mayús | Palanca a fondo |
+| Radio, plano | L1, Create | R, M | Iconos de arriba |
+| Pausa | Options | P | Icono |
+
+En los menús: cruceta para moverse, ✕ para aceptar y ○ para volver.
+
+## Probar con el mando de PS5 en el Mac
+
+Hace falta [Node 22 o posterior](https://nodejs.org).
+
+```bash
+git clone -b claude/mando-dualsense https://github.com/blakeleycrue0-ux/game.git
+```
+
+```bash
+cd game && npm install
+```
+
+```bash
+npm run dev
+```
+
+1. Abre http://localhost:5173 en Chrome o Safari.
+2. Conecta el mando por USB, o por Bluetooth: con el mando apagado, mantén Create y PS hasta que la luz parpadee y elígelo en los ajustes de Bluetooth del Mac.
+3. **Pulsa cualquier botón.** El navegador no muestra el mando hasta esa primera pulsación. El menú pasará a decir "DualSense conectado".
+4. Pulsa ✕ en "Esquiar" y aprieta R2 para arrancar.
+
+La línea del mando en el menú abre una pantalla con lo que se está pulsando, las zonas muertas, la velocidad de la cámara y la vibración. Si algo no responde, mira ahí primero. El mando no funciona si el juego se abre dentro de otra página que no lo permita.
 
 Un giro suave conserva velocidad; uno fuerte derrapa y frena.
 

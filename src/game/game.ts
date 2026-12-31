@@ -128,6 +128,9 @@ export class Game {
     const p = up ? LIFT_TOP : LIFT_BOT;
     this.go(() => { this.walk.place(p.x - 3.4, p.z + (up ? -4.4 : 4.4), up ? -1.3 : 0.9); this.set('walk'); this.d.chase.snapWalk(this.walk); this.d.hud.note(up ? 'Estación superior' : 'Estación del valle'); });
   }
+  /** Botón de levantarse tras una caída. */
+  recover() { return this.mode === 'ski' && this.d.phys.recover(); }
+  center() { this.d.chase.center(); }
   radio() {
     const { hud, sound } = this.d;
     if (this.free || hud.open) return;
@@ -335,6 +338,7 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
 
   /** Acciones disponibles ahora mismo. */
   private gather() {
+    if (this.mode === 'ski' && this.d.phys.mode === 'fall') return this.d.input.device === 'touch' ? { x: this.pos.x, z: this.pos.z, r: 1, label: 'Levantarse', run: () => this.recover() } : null;
     const a: Action[] = [...this.stepActs], m = this.mode, p = this.pos;
     if (m === 'walk') {
       for (const s of SPOTS) if (this.dist(s.x, s.z) < s.r + 0.6) {
@@ -394,12 +398,13 @@ yield* this.act({ x: this.sled.pos.x, z: this.sled.pos.z, r: 5.5, label: 'Atende
       let landed = 0, crashed = 0;
       for (let i = 0; i < n; i++) { phys.step(dt / n, c); landed = Math.max(landed, phys.landed); crashed = Math.max(crashed, phys.crashed); }
       phys.landed = landed; phys.crashed = crashed;
-      if (crashed) { this.falls++; if (this.free) this.free.falls++; hud.note('Al suelo'); this.hurt(34); }
+      if (crashed) { this.falls++; if (this.free) this.free.falls++; hud.note(`Al suelo. ${input.device === 'pad' ? '○' : input.device === 'keys' ? 'C' : 'Botón Levantarse'} para levantarte`, 3); input.pad.rumble(0.9, 0.7, 320); this.hurt(34); }
+      if (landed > 1.5) input.pad.rumble(landed / 12, landed / 9, 90 + landed * 12);
       if (landed > 4) this.hurt((landed - 3) * 4);
       if (this.sled.loaded && this.sled.by) { if (phys.speed > 12.5) this.hurt((phys.speed - 12.5) * 1.6 * dt); if (phys.impact > 0.5) this.hurt(14 * dt); }
     } else if (this.mode === 'drive') {
       const hit = this.moto.step(dt, lock ? { steer: 0, brake: 0.4, gas: 0 } : input); this.moto.load = this.sled.by === 'moto' ? (this.sled.loaded ? 1 : 0.5) : 0;
-      if (hit > 2.5) { hud.note('Cuidado'); this.hurt(hit * 5); }
+      if (hit > 2.5) { input.pad.rumble(0.7, 0.5, 200); hud.note('Cuidado'); this.hurt(hit * 5); }
       if (this.sled.loaded && this.sled.by && this.moto.speed > 11.5) this.hurt((this.moto.speed - 11.5) * 1.8 * dt);
     } else {
       const w = this.walk; w.act = this.busy ?? (this.radioT > 0 ? 'radio' : 'stand');

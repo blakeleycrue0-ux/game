@@ -79,7 +79,7 @@ export class SkierPhysics {
     // el cuerpo tarda en meter el canto: entra progresivo, suelta algo más rápido
     this.steer = damp(this.steer, st, Math.abs(st) > Math.abs(this.steer) ? 5.2 : 7.5, dt);
     this.brake = damp(this.brake, active ? c.brake : 0, c.brake > this.brake ? 6 : 8, dt);
-    this.tuck = damp(this.tuck, active && !c.brake ? c.tuck : 0, 4, dt);
+    this.tuck = damp(this.tuck, active ? c.tuck * (1 - c.brake) : 0, 4, dt);
     this.groom = damp(this.groom, this.g.groomAt(this.pos.x, this.pos.z), 10, dt);
     this.ice = damp(this.ice, this.g.iceAt?.(this.pos.x, this.pos.z) ?? 0, 8, dt);
     if (this.mode === 'air') this.air(dt, c);
@@ -169,7 +169,7 @@ export class SkierPhysics {
       const down = -f.y; // >0 si apunta cuesta abajo
       if (down < 0.17) {
         this.push = 1 - smoothstep(4.6, 6.2, v);
-        vf += 2.7 * this.push * dt;
+        vf += 2.7 * this.push * smoothstep(0.3, 1, c.tuck) * dt;
       }
     }
     // cruzado a la pendiente y parado: el canto aguanta
@@ -261,6 +261,12 @@ export class SkierPhysics {
     this.mode = 'ski'; this.modeT = 0;
     if (-vn > 11.5 || (off > 1.15 && vel.len() > 7 && this.airT > 0.35)) this.crash();
     else vel.scale(1 - 0.025 * Math.max(0, -vn - 2));
+  }
+
+  /** Levantarse sin esperar. Hace falta haber dejado de rodar deprisa. */
+  recover() {
+    if (this.mode !== 'fall' || this.modeT < 0.45 || this.speed > 5) return false;
+    this.modeT = 99; return true;
   }
 
   crash() {

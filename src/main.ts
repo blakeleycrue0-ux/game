@@ -14,6 +14,7 @@ import { buildBase } from './world/base';
 import { makeSigns } from './world/signs';
 import { World } from './world/ground';
 import { Game } from './game/game';
+import { PadScreen } from './ui/pads';
 import { Hud, mmss } from './ui/hud';
 import { Shadows } from './world/shadows';
 import { SkierPhysics, type Controls, type Obstacle } from './player/physics';
@@ -98,7 +99,9 @@ async function boot() {
     map: () => { if (hud.open) { if (hud.closable) hud.close(); } else if (state === 'run') game.map(); },
     radio: () => { if (playing()) game.radio(); },
     swap: () => { if (playing()) game.swap(); },
-    restart: () => { if (playing() && game.free) game.startFree(); },
+    restart: () => { if (playing() && game.free) free(); },
+    recover: () => { if (playing()) game.recover(); },
+    center: () => { if (playing()) game.center(); },
   });
   const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base });
   document.body.classList.toggle('has-touch', touch);
@@ -107,18 +110,21 @@ async function boot() {
   $('bSwap').onclick = () => { if (playing()) game.swap(); };
   $('help').innerHTML = (touch
     ? [['Pulgar izquierdo', 'andar o girar'], ['Arrastrar a la derecha', 'mover la cámara'], ['Botón con texto', 'lo que puedes hacer ahí']]
-    : [['WASD o flechas', 'moverse'], ['Mayús', 'correr'], ['Ratón', 'arrastra para mirar'], ['E', 'usar'], ['F', 'esquís'], ['Espacio', 'saltar'], ['R', 'radio'], ['M', 'plano'], ['P', 'pausa']]
+    : [['WASD o flechas', 'moverse'], ['Mayús', 'correr'], ['Ratón', 'arrastra para mirar'], ['E', 'usar'], ['F', 'esquís'], ['Espacio', 'saltar'], ['C', 'levantarte'], ['V', 'centrar cámara'], ['R', 'radio'], ['M', 'plano'], ['P', 'pausa']]
   ).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
   const mute = () => { sound.setMuted(!sound.muted); $('mute').textContent = sound.muted ? 'Sonido apagado' : 'Sonido activado'; };
   const menu = (title: string, text: string, go: string, alt: string) => {
     $('mt').textContent = title; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('alt').textContent = alt; $('alt').hidden = !alt;
     $('menu').classList.remove('off');
   };
-  const enter = () => { state = 'run'; $('menu').classList.add('off'); $('menu').classList.remove('dim'); $('hud').hidden = false; ($('go') as HTMLButtonElement).blur(); hud.close(true); };
+  const enter = () => { state = 'run'; $('menu').classList.add('off'); $('menu').classList.remove('dim'); $('hud').hidden = false; (document.activeElement as HTMLElement | null)?.blur(); hud.close(true); };
+  // si se empezó con el mando, algunos navegadores callan el sonido hasta el primer clic o tecla
+  for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (state === 'run') sound.start(); });
   const begin = () => { game.startShift(); enter(); };
-  const free = () => { game.startFree(); enter(); hud.note(touch ? 'Mantén Bola para arrancar' : 'Mantén ↑ para arrancar', 3); };
+  const free = () => { game.startFree(); enter(); hud.note(input.device === 'pad' ? 'Aprieta R2 para arrancar' : touch ? 'Mantén Bola para arrancar' : 'Mantén ↑ para arrancar', 3); };
+  const pads = new PadScreen(input.pad, touch);
   const pause = () => {
-    if (state === 'run') { state = 'pause'; input.release(); $('menu').classList.add('dim'); menu('Pausa', 'Las situaciones médicas son una simulación simplificada para jugar, no una guía de primeros auxilios.', 'Seguir', game.free ? 'Volver a la base' : 'Bajada libre'); sound.suspend(true); }
+    if (state === 'run') { state = 'pause'; input.release(); $('menu').classList.add('dim'); menu('Pausa', 'Las situaciones médicas son una simulación simplificada para jugar, no una guía de primeros auxilios.', 'Seguir', game.free ? 'Volver a la base' : 'Bajada libre'); $('again').hidden = !game.free; if (input.device === 'pad') $('go').focus({ preventScroll: true }); sound.suspend(true); }
     else if (state === 'pause') { state = 'run'; $('menu').classList.add('off'); sound.suspend(false); }
   };
   game.onFinish = () => {
@@ -129,12 +135,40 @@ async function boot() {
     input.release();
     hud.sheet(rec ? 'Mejor bajada' : 'Abajo', '', [{ label: 'Otra bajada', run: free }, { label: 'Ir a la base', run: begin }], { stats: [['Tiempo', mmss(f.t)], ['Punta', `${Math.round(f.top * 3.6)} km/h`], ['Caídas', String(f.falls)]], close: null });
   };
-  $('go').onclick = () => { sound.start(); state === 'pause' ? pause() : begin(); };
-  $('alt').onclick = () => { sound.start(); sound.suspend(false); state === 'pause' && game.free ? begin() : free(); };
+  $('go').onclick = () => { sound.start(); state === 'pause' ? pause() : free(); };
+  $('again').onclick = () => { sound.suspend(false); free(); };
+  $('padBtn').onclick = () => pads.show(true);
+  $('alt').onclick = () => { sound.start(); sound.suspend(false); state === 'pause' && !game.free ? free() : begin(); };
   $('mute').onclick = mute;
   $('stop').onclick = pause;
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'run') pause(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setTimeout(() => location.reload(), 400); });
+
+  // ---------- mando: menús, botones sueltos y cámara. Se lee siempre, también en pausa
+  input.pad.onChange = (on) => {
+    if (on) { if (state === 'run') hud.note(`${input.pad.name} conectado`); return; }
+    input.release(); if (state === 'run') { pause(); $('ms').textContent = 'El mando se ha desconectado. Vuelve a conectarlo y pulsa un botón, o sigue con el teclado.'; }
+  };
+  let redo = 0;
+  const padFrame = (dt: number) => {
+    const p = input.pad; p.poll(); pads.update();
+    if (p.active) input.device = 'pad';
+    const on = input.device === 'pad'; if ((document.body.dataset.pad !== undefined) !== on) { if (on) document.body.dataset.pad = ''; else delete document.body.dataset.pad; document.querySelector('#act kbd')!.textContent = on ? '△' : 'E'; }
+    if (!p.connected) return;
+    if (pads.open) { if (p.hit('circle')) { p.eat(); pads.show(false); } else pads.nav($('pads'), dt); return; }
+    if (state === 'menu' || state === 'pause') { if (state === 'pause' && (p.hit('options') || p.hit('circle'))) { p.eat(); pause(); } else pads.nav($('menu'), dt); return; }
+    if (hud.open) { if (hud.closable && (p.hit('circle') || p.hit('options') || p.hit('create'))) { p.eat(); hud.close(); } else pads.nav($('sheet'), dt); return; }
+    if (state !== 'run') return;
+    if (p.hit('options')) { pause(); return; }
+    if (p.hit('circle')) game.recover();
+    // mantenido en la bajada libre: vuelve a la salida
+    redo = game.free && p.held('circle') ? redo + dt : 0; if (redo > 0.9) { redo = 0; p.eat(); free(); return; }
+    if (p.hit('square')) game.swap();
+    if (p.hit('l1')) game.radio();
+    if (p.hit('create') || p.hit('touch')) { p.eat(); game.map(); }
+    if (p.hit('r3')) game.center();
+    const k = 520 * p.set.look * dt; input.dx += p.rx * k; input.dy += p.ry * k * (p.set.invert ? -1 : 1) * 0.7;
+  };
 
   const resize = () => {
     renderer.setPixelRatio(ratio);
@@ -217,7 +251,7 @@ async function boot() {
   state = 'menu';
   bar.style.width = '100%';
   $<HTMLButtonElement>('go').disabled = false;
-  $('goT').textContent = 'Empezar turno'; $('alt').hidden = false;
+  $('goT').textContent = 'Esquiar'; $('alt').hidden = false;
   setTimeout(() => (bar.style.opacity = '0'), 300);
 
   let last = performance.now(), manual = false;
@@ -226,8 +260,9 @@ async function boot() {
     if (manual) return;
     const ms = now - last;
     last = now;
-    if (state === 'pause') return;
     const dt = Math.min(ms / 1000, 0.05);
+    padFrame(dt);
+    if (state === 'pause') return;
     const c0 = performance.now();
     if (state !== 'menu') advance(dt);
     present(dt);
@@ -239,8 +274,10 @@ async function boot() {
   // ganchos de prueba (scripts/)
   if (params.has('dev')) Object.assign(window, {
     game: {
-      THREE, renderer, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, present, advance, shadows, terrain, backdrop, base, g: game, hud, input,
+      THREE, renderer, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads,
       get state() { return state; },
+      /** Fotogramas completos (mando incluido) sin dibujar. */
+      step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },
       manual(v: boolean) { manual = v; }, auto(v: boolean) { auto = v; },
       sim(sec: number, c?: Partial<Controls> & { x?: number; y?: number; gas?: number; act?: boolean; run?: boolean }) {
         const k = Math.round(sec * 60);
