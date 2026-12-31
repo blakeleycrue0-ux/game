@@ -236,7 +236,14 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   wall(v, vg, 'z', X1, T, Z0, Z1, 0, 3.2, [], sk(1), 1); wall(v, vg, 'x', Z0 - T, T, X0 - T, X1 + T, 0, 3.2, [win(ax + 3, ax + 5)], sk(0), 0); wall(v, vg, 'x', Z1, T, X0 - T, X1 + T, 0, 3.2, [win(ax + 3, ax + 5)], sk(1), 1);
   v.quad([X0, 0.05, Z1], [X1, 0.05, Z1], [X1, 0.05, Z0], [X0, 0.05, Z0], M.floor, C.floor); v.quad([X0, 3.2, Z0], [X1, 3.2, Z0], [X1, 3.2, Z1], [X0, 3.2, Z1], M.planks, C.pine); gable(v, X0 - T, X1 + T, Z0 - T, Z1 + T, 3.2, 2.5, 1.2, 0.42);
   // marquesina para la camilla y puertas opacas batientes
-  for (const s of [-1, 1]) v.box(X0 - 0.22, 0.05, A.z + (s < 0 ? -1.28 : 0.02), X0 - 0.12, 2.48, A.z + (s < 0 ? -0.02 : 1.28), M.paint, 0xd8d5cd, true); for (const s of [-1, 1]) v.quad([X0 - 0.225, 1.35, A.z + s * 0.62 - 0.28], [X0 - 0.225, 1.35, A.z + s * 0.62 + 0.28], [X0 - 0.225, 1.95, A.z + s * 0.62 + 0.28], [X0 - 0.225, 1.95, A.z + s * 0.62 - 0.28], M.sign, 0xffffff, SIGN.cross);
+  const flaps = [-1, 1].map((s) => { const d = new Builder(), y0 = 0.05, w = 1.26; d.box(-0.05, y0, s < 0 ? 0 : -w, 0.05, 2.48, s < 0 ? w : 0, M.paint, 0xd8d5cd); const c = s < 0 ? w / 2 + 0.03 : -w / 2 - 0.03; d.quad([-0.055, 1.35, c - 0.28], [-0.055, 1.35, c + 0.28], [-0.055, 1.95, c + 0.28], [-0.055, 1.95, c - 0.28], M.sign, 0xffffff, SIGN.cross); d.box(-0.07, 0.95, s < 0 ? w - 0.16 : -w + 0.10, -0.05, 1.12, s < 0 ? w - 0.10 : -w + 0.16, M.metal, 0x9aa0a6); d.box(-0.058, y0, s < 0 ? 0 : -w, 0.058, 0.30, s < 0 ? w : 0, M.metal, 0x8f959b); const o = new THREE.Mesh(d.geometry(), mat); o.position.set(X0 - 0.17, A.y, A.z + s * 1.28); group.add(o); return o; });
+  v.solid.push({ x0: X0 - 0.22, x1: X0, z0: A.z - 1.28, z1: A.z + 1.28, y0: 0.05, y1: 2.48 });
+  // sala de recepción: lo que se ve al abrir
+  v.box(X0 + 0.5, 3.12, A.z - 1.6, X0 + 8, 3.18, A.z - 1.3, M.light, 0xfff2dc); v.box(X0 + 0.5, 3.12, A.z + 1.3, X0 + 8, 3.18, A.z + 1.6, M.light, 0xfff2dc);
+  v.box(X0 + 7.6, 0.05, Z0 + 0.1, X0 + 7.75, 3.2, A.z - 0.9, M.plaster, C.plaster); v.box(X0 + 7.6, 0.05, A.z + 0.9, X0 + 7.75, 3.2, Z1 - 0.1, M.plaster, C.plaster); v.box(X0 + 7.55, 0.05, A.z - 0.9, X0 + 7.6, 2.3, A.z + 0.9, M.paint, 0x8aa0a6);
+  v.box(X0 + 1.2, 0.05, Z0 + 0.12, X0 + 4.6, 0.95, Z0 + 0.75, M.paint, 0xdfe1df); v.box(X0 + 1.15, 0.95, Z0 + 0.1, X0 + 4.65, 1.0, Z0 + 0.8, M.gloss, 0x59636b); v.box(X0 + 1.2, 1.5, Z0 + 0.12, X0 + 4.6, 2.3, Z0 + 0.45, M.paint, 0xc9cecd);
+  for (const [x, h] of [[5.2, 1.7], [5.75, 1.7]] as const) v.box(X0 + x, 0.05, Z1 - 0.6, X0 + x + 0.5, h, Z1 - 0.1, M.paint, 0xb9bfbe); v.rbox(X0 + 1.4, 0.55, Z1 - 1.0, X0 + 3.4, 0.72, Z1 - 0.25, 0.05, M.fabric, 0x31586b); for (const x of [1.6, 3.2]) v.tube([X0 + x, 0.05, Z1 - 0.62], [X0 + x, 0.55, Z1 - 0.62], 0.03, M.metal, 0x9aa0a6, 8);
+  v.box(X0 + 0.02, 0.05, A.z - 1.3, X0 + 7.5, 0.055, A.z - 1.24, M.paint, 0xb3150f); v.box(X0 + 0.02, 0.05, A.z + 1.24, X0 + 7.5, 0.055, A.z + 1.3, M.paint, 0xb3150f);
   v.box(X0 - 3.4, 2.75, A.z - 2.6, X0 - T, 2.90, A.z + 2.6, M.planks, C.dark); v.drift(X0 - 3.5, A.z - 2.7, X0 - T, A.z + 2.7, () => 2.88, 0.28, 6, 8); for (const z of [A.z - 2.4, A.z + 2.4]) v.box(X0 - 3.25, 0, z - 0.1, X0 - 3.05, 2.75, z + 0.1, M.planks, C.dark, true);
   v.box(X0 - 3.52, 2.60, A.z - 2.2, X0 - 3.42, 3.10, A.z + 2.2, M.paint, C.black); v.quad([X0 - 3.525, 2.62, A.z - 1.75], [X0 - 3.525, 2.62, A.z + 1.75], [X0 - 3.525, 3.08, A.z + 1.75], [X0 - 3.525, 3.08, A.z - 1.75], M.sign, 0xffffff, SIGN.aid);
   v.box(X0 - 2.2, 2.68, A.z - 0.7, X0 - 1.9, 2.75, A.z + 0.7, M.light, 0xffe6c0); v.solid.push({ x0: X0, x1: X1, z0: Z0, z1: Z1, y0: 0, y1: 5.6 });
@@ -249,6 +256,7 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   const solids = [...lifted(b.solid, BASE.y), ...lifted(v.solid, A.y), ...lift.solids];
   return {
     group, mat, solids, house, aid, lift,
+    /** puertas del puesto médico: pedido y apertura real */ clinic: { want: 0, open: 0 },
     /** farolas, apliques de la entrada, garaje, helipuerto y marquesina del puesto médico */
     lamps: [...posts, { x: DOOR.x + 1.6, y: BASE.y + 3.6, z: 40, p: 8, day: 0 }, { x: GAR.x1 + 1.2, y: BASE.y + 3.0, z: (GAR.z0 + GAR.z1) / 2, p: 6, day: 0 }, { x: PAD_H.x, y: BASE.y + 3.4, z: PAD_H.z, p: 6, day: 0 }, { x: X0 - 2, y: A.y + 2.6, z: A.z, p: 7, day: 0 }],
     /** solo lo que da sombra */
@@ -256,6 +264,7 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
     update(dt: number, px: number, pz: number) {
       const want = Math.hypot(px - DOOR.x, pz - DOOR.z) < 3.4 ? 1 : 0;
       open += (want - open) * (1 - Math.exp(-6 * dt));
+      const k = this.clinic; const e = k.open * k.open * (3 - 2 * k.open); flaps[0].rotation.y = -e * 1.75; flaps[1].rotation.y = e * 1.75;
       leaves[0].position.z = -open * 0.98; leaves[1].position.z = open * 0.98;
     },
   };

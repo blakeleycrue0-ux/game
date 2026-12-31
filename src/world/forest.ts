@@ -60,15 +60,28 @@ export function* plantForest(f: HeightField, out: { trees: Tree[]; density: Uint
       else if (h < 0.058) kind = 10;
       else if (h < (alt < 0.8 ? 0.20 : Math.abs(zone) < 0.14 ? 0.26 : 0.09)) kind = 8;
       const s = (kind === 11 ? lerp(0.55, 1.35, g) : kind === 10 ? lerp(0.7, 1.35, g) : kind === 7 ? lerp(0.5, 1.45, g * g + 0.1) : lerp(0.55, 1.22, Math.pow(g, 0.8))) * lerp(0.62, 1, alt) * lerp(0.86, 1.06, clamp01(edge / 40));
-      const y = f.height(px, pz) - 0.05;
+      const y = f.height(px, pz) - 0.05, tall = (c * 211.7 + d * 47.3) % 1, S = kind < 7 ? s * (tall > 0.9 ? 1.24 : tall < 0.24 ? 0.68 : 1) : s; // algunos asoman sobre el resto y otros se quedan bajo el dosel
       trees.push({
-        x: px, y, z: pz, s, rot: r() * 6.283, snow: clamp01(lerp(0.96, 0.70, alt) + noise2(px * 0.02, pz * 0.02 + 9) * 0.3 + (g - 0.5) * 0.4),
-        hue: r(), dens: 0, kind,
+        x: px, y, z: pz, s: S, rot: ((c * 53.17 + a * 19.3) % 1) * 6.283, snow: clamp01(lerp(0.96, 0.70, alt) + noise2(px * 0.02, pz * 0.02 + 9) * 0.3 + (g - 0.5) * 0.4),
+        hue: (b * 71.9 + e * 13.7) % 1, dens: 0, kind, // de los mismos dados: talar en un sitio no recoloca el resto
       });
       const i = Math.round(px - AREA.x0), j = Math.round(pz - AREA.z0);
       raw[j * f.nx + i] += kind === 7 || kind > 9 ? 0.2 : kind > 7 ? s * 0.35 : s;
     }
     if (row++ % 24 === 0) yield (AREA.z0 - z) / -AREA.d;
+  }
+  yield 0.97;
+  { // regeneración: corros de árboles jóvenes y matas en los claros y al borde del bosque
+    const q = rng(4711); let left = 420;
+    for (let k = 0; k < 6000 && left > 0; k++) {
+      const x = lerp(AREA.x0 + 8, AREA.x0 + AREA.w - 8, q()), z = lerp(AREA.z0 + 8, 40, q()), [cx] = pisteAt(z), n = 2 + Math.floor(q() * 5), big = q();
+      if (Math.abs(x - cx) > 150 || f.edgeAt(x, z) < 6 || Math.abs(x - liftX(z)) < 11 || Math.hypot(x - LEDGE.x, z - LEDGE.z) < LEDGE.clear + 4 || f.normal(x, z, tmpN, 2).y < 0.72) continue; left--;
+      for (let i = 0; i < n; i++) {
+        const a = q() * 6.283, d = Math.sqrt(q()) * 3.4, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, g = q(), shrub = q() < 0.22, s = shrub ? lerp(0.5, 1.2, g) : lerp(0.35, 1.0 + big * 1.3, g * g);
+        if (f.edgeAt(px, pz) < 3.5) continue;
+        trees.push({ x: px, y: f.height(px, pz) - 0.04, z: pz, s, rot: q() * 6.283, snow: 0.7 + q() * 0.3, hue: q(), dens: 0, kind: shrub ? 11 : 7 });
+      }
+    }
   }
   // densidad local = media en caja (oclusión de la luz del cielo dentro del bosque)
   boxBlur(raw, f.nx, f.nz, 7);
@@ -124,7 +137,7 @@ vec3 treeLight(vec3 alb, vec3 N, vec3 V, float ao, float snow, float sh, float l
   vec3 sun = uSunCol * sh * (dif * mix(0.55, 1.0, ao) + back * 0.55 * ao);
   float up = N.y * 0.5 + 0.5;
   // cielo azul por arriba, rebote cálido-neutro de la nieve por abajo
-  vec3 amb = mix(uBounce * 1.05, vec3(0.44, 0.56, 0.76) * uDayK * 1.25, up) * (0.12 + 0.88 * ao);
+  vec3 amb = mix(uBounce * 1.55, vec3(0.46, 0.56, 0.72) * uDayK * 1.55, up) * (0.24 + 0.76 * ao);
   return alb * (sun + amb);
 }
 vec3 leafColor(vec3 c, float hue, float ao){
@@ -187,7 +200,7 @@ export class Forest {
   private shadows: typeof this.lods[0] = [];
   private cells = new Map<number, Tree[]>();
   private last = new THREE.Vector3(1e9, 0, 0);
-  private lodRange = [new THREE.Vector4(), new THREE.Vector4()];
+  private lodRange = [new THREE.Vector4(), new THREE.Vector4()]; /** los jóvenes, matas y tocones bajan de detalle a la mitad de distancia */ private lodSmall = [new THREE.Vector4(), new THREE.Vector4()];
   private impRange = { value: new THREE.Vector2() };
 
   constructor(
@@ -266,7 +279,7 @@ export class Forest {
   private material(proto: TreeProto, lod: 0 | 1) {
     return shader({
       side: THREE.DoubleSide, alphaToCoverage: true,
-      uniforms: { uA: { value: this.atlas.color }, uB: { value: this.atlas.aux }, uProtoH: { value: proto.height }, uRange: { value: this.lodRange[lod] } },
+      uniforms: { uA: { value: this.atlas.color }, uB: { value: this.atlas.aux }, uProtoH: { value: proto.height }, uRange: { value: (/joven|mata|tocon/.test(proto.name) ? this.lodSmall : this.lodRange)[lod] } },
       vertex: INST_VERT,
       fragment: SHADOWS + SNOW + FOLIAGE + CLEAR + /* glsl */ `
         uniform sampler2D uA, uB; uniform vec4 uRange;
@@ -294,7 +307,7 @@ export class Forest {
             #ifdef PINE
             sm = texture2D(uB, vUv, 3.0).b; // en los penachos la nieve va en parches, no en puntos
             #endif
-            snow = smoothstep(0.26, 0.54, sm * top * (0.55 + 0.75 * vI.y) + (patchy - 0.5) * 0.6 * top);
+            snow = smoothstep(0.18, 0.46, sm * top * (0.55 + 0.75 * vI.y) + (patchy - 0.5) * 0.6 * top);
             vec3 T = normalize(cross(vec3(0.0, 1.0, 0.001), N)), B = cross(N, T);
             vec2 nm = (b.rg - 0.5) * 1.5 * (1.0 - snow * 0.6);
             N = normalize(N + T * nm.x + B * nm.y + vec3(0.0, snow * 0.35, 0.0));
@@ -390,6 +403,7 @@ export class Forest {
     this.d0 = d0; this.d1 = d1;
     this.lodRange[0].set(-2, -1, d0 * 0.8, d0);
     this.lodRange[1].set(d0 * 0.8, d0, d1 * 0.86, d1);
+    { const e = d0 * 0.45; this.lodSmall[0].copy(this.lodRange[0]); this.lodSmall[0].z = e * 0.8; this.lodSmall[0].w = e; this.lodSmall[1].set(e * 0.8, e, d1 * 0.86, d1); }
     this.impRange.value.set(d1 * 0.86, d1);
     this.last.x = 1e9;
   }
@@ -398,12 +412,13 @@ export class Forest {
   update(cam: THREE.Vector3) {
     if (cam.distanceToSquared(this.last) < 9) return;
     this.last.copy(cam);
-    const pad = 4, a = this.d0 + pad, b0 = this.d0 * 0.8 - pad, b1 = this.d1 + pad;
+    const pad = 4, b1 = this.d1 + pad;
     for (const l of this.lods) for (const o of l) o.n = 0;
     this.near(cam.x, cam.z, b1, (t) => {
       const d = Math.hypot(t.x - cam.x, t.y - cam.y, t.z - cam.z);
-      if (d < a) this.fill(this.lods[0][t.kind], t);
-      if (d > b0 && d < b1) this.fill(this.lods[1][t.kind], t);
+      const m = t.kind === 7 || t.kind > 9 ? 0.45 : 1;
+      if (d < this.d0 * m + pad) this.fill(this.lods[0][t.kind], t);
+      if (d > this.d0 * m * 0.8 - pad && d < b1) this.fill(this.lods[1][t.kind], t);
     });
     for (const l of this.lods) for (const o of l) this.flush(o);
   }
@@ -461,7 +476,7 @@ export class Forest {
           vec2 n = b.rg * 2.0 - 1.0;
           vec3 N = normalize(vX * n.x + vec3(0.0, n.y, 0.0) + vZ * sqrt(max(0.05, 1.0 - dot(n, n))));
           float cl = texture2D(uNoise, vUv * vec2(9.0, 7.0) + vI.x).r;
-          float snow = smoothstep(0.24, 0.58, b.b * (0.55 + 0.75 * vI.y) + (cl - 0.5) * 0.45);
+          float snow = smoothstep(0.17, 0.50, b.b * (0.55 + 0.75 * vI.y) + (cl - 0.5) * 0.45);
           float ao = b.a * mix(1.0, mix(0.52, 1.0, smoothstep(0.0, 0.7, vH)), vI.w);
           vec3 alb = mix(leafColor(a.rgb, vI.z, ao), vec3(0.88, 0.91, 0.96), snow * 0.9);
           N = normalize(N + vec3(0.0, snow * 0.35, 0.0));

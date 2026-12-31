@@ -27,10 +27,11 @@ export class Moto {
     // tracción con curva de potencia; la pendiente resta, pero sube rampas esquiables
     vf += this.gas * (8.2 - 1.0 * this.load) * (1 - smoothstep(vmax * 0.55, vmax * 1.05, vf)) * dt;
     vf -= 9.81 * up * n.y * (this.gas > 0.2 ? 0.62 : 0.8) * dt;
-    vf -= Math.sign(vf) * Math.min(Math.abs(vf), ((1.0 + powder * 0.9) * (1 - this.gas * 0.6) + this.brake * 9 + 0.006 * vf * vf) * dt);
+    const back = this.brake > 0.5 && this.gas < 0.08 && vf < 0.4; // marcha atrás: freno a fondo estando parada
+    vf -= Math.sign(vf) * Math.min(Math.abs(vf), ((1.0 + powder * 0.9) * (1 - this.gas * 0.6) + (back ? 0 : this.brake * 9) + 0.006 * vf * vf) * dt);
     // parada: la oruga engranada no rueda sola
-    if (this.gas < 0.05 && Math.abs(vf) < 0.7) vf = damp(vf, 0, 8, dt);
-    if (this.brake > 0.5 && vf < 0.4 && !this.gas) vf = Math.max(-2.2, vf - 5 * dt); // marcha atrás
+    if (!back && this.gas < 0.05 && Math.abs(vf) < 0.7) vf = damp(vf, 0, 8, dt);
+    if (back) vf = Math.max(-2.2, vf - 6 * dt);
     const w = this.steer * lerp(1.25, 0.95, smoothstep(2, 14, Math.abs(vf))) * smoothstep(0.1, 2.2, Math.abs(vf)) * Math.sign(vf || 1) * (1 - 0.2 * this.load);
     this.yawRate = damp(this.yawRate, w, 8, dt);
     this.heading = wrapAngle(this.heading + this.yawRate * dt);

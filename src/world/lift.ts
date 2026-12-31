@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { smoothstep, wrapAngle } from '../core/math';
-import { shader } from '../shaders';
+import { G, shader } from '../shaders';
 import { Builder, M, structMaterial, type Aabb, type P3 } from './build';
 import { LIFT_BOT, LIFT_TOP, liftX } from './layout';
 import { SIGN } from './signs';
@@ -80,20 +80,21 @@ export function buildLift(f: HeightField, mat: THREE.Material, glass: THREE.Mate
   const wg = wheelGeometry(), wheels = [LIFT_TOP, LIFT_BOT].map((p, st) => { const o = new THREE.Mesh(wg, mat), w = local(st, 0, HUB); o.position.set(w.x, p.y + RAIL, w.z); group.add(o); return o; });
 
   // ---------------------------------------------------------------- cabinas
-  const cg = cabinGeometry(), im = structMaterial(null, { inst: true }), ig = structMaterial(null, { inst: true, glass: true }); im.side = THREE.DoubleSide; ig.side = THREE.DoubleSide;
+  const cg = cabinGeometry(), SEE = 48 ** 2, im = structMaterial(null, { inst: true }), ig = structMaterial(null, { inst: true, glass: true }); im.side = THREE.DoubleSide; ig.side = THREE.DoubleSide;
   const inst = (g: THREE.BufferGeometry, m: THREE.Material, order = 0) => { const o = new THREE.InstancedMesh(g, m, N); o.frustumCulled = false; o.renderOrder = order; group.add(o); return o; };
-  const body = inst(cg.body, im), pane = inst(cg.pane, ig, 58), leaf = [-1, 1].map((s) => [inst(cg.leaf(s), im), inst(cg.leafPane(s), ig, 59)]);
+  const body = inst(cg.body, im), trim = inst(cg.trim, im), pane = inst(cg.pane, ig, 58), leaf = [-1, 1].map((s) => [inst(cg.leaf(s), im), inst(cg.leafPane(s), ig, 59)]);
   const cabs: Cab[] = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, yaw: 0, open: 0, at: -1, k: -1 })), caps: Cap[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Matrix4(), e = new THREE.Euler(); let tau = 0, clock = 0, hold: { tau: number } | null = null;
   const place = () => {
-    caps.length = 0;
+    caps.length = 0; let near = 0; const f = G.uFocus.value as THREE.Vector3;
     for (let i = 0; i < N; i++) {
       const c = sample(tau + (i * total) / N, cabs[i]), sway = c.at < 0 ? Math.sin(clock * 0.9 + i * 2.1) * 0.022 : 0;
-      m.makeRotationFromEuler(e.set(sway, -c.yaw, sway * 0.6, 'YXZ')); m.setPosition(c.x, c.y, c.z); body.setMatrixAt(i, m); pane.setMatrixAt(i, m);
+      m.makeRotationFromEuler(e.set(sway, -c.yaw, sway * 0.6, 'YXZ')); m.setPosition(c.x, c.y, c.z); body.setMatrixAt(i, m); if ((c.x - f.x) ** 2 + (c.y - 3 - f.y) ** 2 + (c.z - f.z) ** 2 < SEE) trim.setMatrixAt(near++, m); pane.setMatrixAt(i, m);
       leaf.forEach((l, j) => { q.makeTranslation(-0.035 * smoothstep(0, 0.2, c.open), 0, (j ? 1 : -1) * 0.44 * c.open).premultiply(m); l[0].setMatrixAt(i, q); l[1].setMatrixAt(i, q); });
       if (c.at >= 0) { const s = Math.sin(c.yaw) * 0.2, k = -Math.cos(c.yaw) * 0.2; caps.push({ x0: c.x + s, z0: c.z + k, x1: c.x - s, z1: c.z - k, r: 0.98, y0: c.y - 4.1, y1: c.y - 1.8 }); }
     }
-    for (const o of [body, pane, ...leaf.flat()]) o.instanceMatrix.needsUpdate = true;
+    trim.count = near; trim.visible = near > 0;
+    for (const o of [body, trim, pane, ...leaf.flat()]) o.instanceMatrix.needsUpdate = true;
   };
   place();
   const out = new THREE.Vector3();
@@ -186,7 +187,7 @@ function hall(st: number, b: Builder, g: Builder, solids: Aabb[]) {
       const i0 = b.vert([-X, E - 0.38, z], [0, 0, d], WOOD, M.boards), i1 = b.vert([X, E - 0.38, z], [0, 0, d], WOOD, M.boards), i2 = b.vert([X, E, z], [0, 0, d], WOOD, M.boards), i3 = b.vert([0, H, z], [0, 0, d], WOOD, M.boards), i4 = b.vert([-X, E, z], [0, 0, d], WOOD, M.boards);
       for (const t of [[i0, i1, i2], [i0, i2, i3], [i0, i3, i4]]) d > 0 ? b.tri(t[0], t[1], t[2]) : b.tri(t[0], t[2], t[1]);
     }
-    b.box(-3.6, E - 0.30, -Z - 0.24, 3.6, E + 0.28, -Z - 0.12, M.paint, 0x15181b); b.quad([3.5, E - 0.27, -Z - 0.245], [-3.5, E - 0.27, -Z - 0.245], [-3.5, E + 0.25, -Z - 0.245], [3.5, E + 0.25, -Z - 0.245], M.sign, 0xffffff, SIGN.lift);
+    b.box(-3.6, E - 0.30, -Z - 0.24, 3.6, E + 0.28, -Z - 0.12, M.paint, 0x15181b); b.quad([1.87, E - 0.27, -Z - 0.245], [-1.87, E - 0.27, -Z - 0.245], [-1.87, E + 0.25, -Z - 0.245], [1.87, E + 0.25, -Z - 0.245], M.sign, 0xffffff, SIGN.tele);
   }
   // cubierta: chapa con juntas alzadas, canto, techo de madera, canalón, bajantes y nieve
   const OV = 0.95, OZ = 0.9, y = (x: number) => H + 0.16 - (Math.abs(x) / X) * (H - E), W = X + OV;
@@ -220,8 +221,53 @@ function hall(st: number, b: Builder, g: Builder, solids: Aabb[]) {
   // papelera, extintor y banco
   b.tube([-6.9, DECK, 2.6], [-6.9, 0.85, 2.6], 0.19, M.metal, 0x565c63, 16); b.tube([-6.9, 0.85, 2.6], [-6.9, 0.88, 2.6], 0.21, M.paint, 0x1d2023, 16); b.tube([7.15, 0.95, 2.6], [7.15, 1.42, 2.6], 0.08, M.gloss, 0xa3170f, 12); b.quad([7.28, 1.6, 2.75], [7.28, 1.6, 2.45], [7.28, 1.9, 2.45], [7.28, 1.9, 2.75], M.sign, 0xffffff, SIGN.ext);
   for (const yy of [0.52]) for (let i = 0; i < 3; i++) b.box(6.75 + i * 0.14, yy, -1.6, 6.87 + i * 0.14, yy + 0.04, 1.4, M.planks, 0x8a6844); for (const z of [-1.3, 1.1]) b.box(6.78, DECK, z - 0.03, 7.12, 0.52, z + 0.03, M.metal, STEEL); sol(6.7, -1.6, 7.2, 1.4, 0, 0.6);
+  apron(st, b, g, at, sol);
   b.at(); g.at();
 }
+
+/** Alrededor de la nave: taquilla de forfaits, esquiero, bancos, plano, farolas y la nieve apartada por la pala. */
+function apron(st: number, b: Builder, g: Builder, at: (x?: number, y?: number, z?: number, r?: number) => void, sol: (x0: number, z0: number, x1: number, z1: number, y0: number, y1: number) => void) {
+  const { x: X, z: Z } = HALL, SKI = [0xb5271c, 0x1f4f86, 0xd9d7d1, 0x23262a, 0x3c7a55, 0xd08a1e];
+  for (const s of [-1, 1]) {
+    // esquiero contra el zócalo: dos travesaños y esquís apoyados por parejas, con huecos
+    const x = s * (X + 0.62), z0 = -2.4, n = 11, st0 = 0.27;
+    for (const z of [z0 - 0.15, z0 + n * st0]) { b.box(x - 0.26, 0, z - 0.03, x + 0.26, 0.05, z + 0.03, M.metal, STEEL); b.box(x - 0.03, 0, z - 0.03, x + 0.03, 1.16, z + 0.03, M.metal, STEEL); }
+    b.box(x - 0.035, 1.08, z0 - 0.15, x + 0.035, 1.15, z0 + n * st0, M.planks, 0x8a6844); b.box(x - 0.035, 0.42, z0 - 0.15, x + 0.035, 0.48, z0 + n * st0, M.planks, 0x8a6844);
+    for (let i = 0; i < n; i++) {
+      const h = Math.abs(Math.sin(i * 12.9 + st * 4.1 + s * 7.7) * 43758.5) % 1; if (h < 0.32) continue; const z = z0 + i * st0, L = 1.52 + h * 0.3, c = SKI[Math.floor(h * 97) % SKI.length], f = (y: number) => x + s * (0.30 - y * 0.20);
+      for (const d of [0, 0.095]) { b.quad([f(0.04) + 0.012, 0.04, z + d], [f(0.04) + 0.012, 0.04, z + d + 0.08], [f(L) + 0.012, L, z + d + 0.08], [f(L) + 0.012, L, z + d], M.gloss, c); b.quad([f(0.04) - 0.012, 0.04, z + d + 0.08], [f(0.04) - 0.012, 0.04, z + d], [f(L) - 0.012, L, z + d], [f(L) - 0.012, L, z + d + 0.08], M.gloss, c);
+        b.box(f(0.75) - 0.045, 0.62, z + d + 0.01, f(0.75) + 0.045, 0.74, z + d + 0.07, M.rubber, 0x191b1d); b.box(f(0.95) - 0.04, 0.90, z + d + 0.012, f(0.95) + 0.04, 0.97, z + d + 0.068, M.rubber, 0x191b1d); }
+      if (h > 0.5) for (const d of [-0.05, 0.22]) { b.tube([f(0) + s * 0.03, 0.02, z + d], [f(1.2), 1.2, z + d], 0.008, M.metal, 0x2a2d30, 5); b.tube([f(1.2), 1.2, z + d], [f(1.32), 1.32, z + d], 0.016, M.rubber, 0x191b1d, 6); }
+    }
+    sol(x - 0.3, z0 - 0.2, x + 0.3, z0 + n * st0 + 0.1, 0, 1.2);
+    // banco y papelera
+    const bx = s * (X + 0.62); for (let i = 0; i < 3; i++) b.box(bx - 0.2 + i * 0.14, 0.44, 1.3, bx - 0.08 + i * 0.14, 0.48, 3.1, M.planks, 0x8a6844); for (const z of [1.55, 2.8]) b.box(bx - 0.18, 0, z - 0.03, bx + 0.18, 0.44, z + 0.03, M.metal, STEEL); sol(bx - 0.25, 1.3, bx + 0.25, 3.1, 0, 0.5);
+    // nieve apartada en el testero
+    b.drift(s > 0 ? 2.2 : -X - 0.6, Z + 0.9, s > 0 ? X + 0.6 : -2.6, Z + 2.9, () => -0.12, 0.95, 14, 8, 0.22);
+    // farola de doble brazo en la esquina de la boca
+    const fx = s * (X + 1.5), fz = -Z - 1.4; b.tube([fx, -0.4, fz], [fx, 4.3, fz], 0.055, M.metal, 0x34383d, 8, 0.04); b.box(fx - 0.10, -0.1, fz - 0.10, fx + 0.10, 0.06, fz + 0.10, M.concrete, CONC); b.box(fx - 0.42, 4.28, fz - 0.07, fx + 0.42, 4.35, fz + 0.07, M.metal, 0x34383d); for (const d of [-0.34, 0.34]) b.box(fx + d - 0.08, 4.255, fz - 0.06, fx + d + 0.08, 4.28, fz + 0.06, M.light, 0xffd9a8); sol(fx - 0.1, fz - 0.1, fx + 0.1, fz + 0.1, 0, 4.3);
+  }
+  // taquilla adosada en el lado de subida: madera sobre zócalo, ventanilla con repisa y alero
+  const k = -1, x0 = k * (X + 2.75), x1 = k * (X + 0.2), z0 = 4.1, z1 = 7.6, H0 = 2.75, H1 = 3.25;
+  b.box(x0, -0.6, z0, x1, 0.55, z1, M.stone, STONE); b.box(x0 - 0.04, 0.55, z0 - 0.04, x1, 0.61, z1 + 0.04, M.concrete, 0x9a968f);
+  const W0 = 1.02, W1 = 2.12, a = z0 + 0.75, c = z1 - 0.75, wall = (xa: number, ya: number, za: number, xb: number, yb: number, zb: number) => b.box(xa, ya, za, xb, yb, zb, M.boards, WOOD);
+  wall(x0, 0.61, z0, x0 + 0.12, W0, z1); wall(x0, W1, z0, x0 + 0.12, H0, z1); wall(x0, W0, z0, x0 + 0.12, W1, a); wall(x0, W0, c, x0 + 0.12, W1, z1); wall(x0, 0.61, z0, x1, H0, z0 + 0.12); wall(x0, 0.61, z1 - 0.12, x1, H0, z1);
+  for (const z of [a, (a + c) / 2, c]) b.box(x0 - 0.03, W0, z - 0.035, x0 + 0.13, W1, z + 0.035, M.paint, 0x24282c); for (const y of [W0, W1]) b.box(x0 - 0.03, y - 0.035, a, x0 + 0.13, y + 0.035, c, M.paint, 0x24282c);
+  g.quad([x0 + 0.03, W0, a], [x0 + 0.03, W0, c], [x0 + 0.03, W1, c], [x0 + 0.03, W1, a], M.glass, 0xffffff); b.box(x0 - 0.30, W0 - 0.09, a - 0.1, x0 + 0.02, W0 - 0.04, c + 0.1, M.metal, 0x8b9299);
+  b.box(x0 + 0.13, 0.61, z0 + 0.12, x1, 0.63, z1 - 0.12, M.rubber, 0x35383b); b.quad([x1 - 0.05, 0.6, z1 - 0.12], [x1 - 0.05, 0.6, z0 + 0.12], [x1 - 0.05, H1, z0 + 0.12], [x1 - 0.05, H1, z1 - 0.12], M.plaster, 0xb9b4a8); b.quad([x0 + 0.12, H0 - 0.03, z0], [x1, H0 - 0.03, z0], [x1, H0 - 0.03, z1], [x0 + 0.12, H0 - 0.03, z1], M.planks, 0x9a7148);
+  b.box(x0 + 0.5, H0 - 0.09, z0 + 1.1, x0 + 0.62, H0 - 0.05, z1 - 1.1, M.light, 0xffd9a8); b.box(x0 + 0.14, W0 - 0.12, a - 0.2, x0 + 0.72, W0 - 0.07, c + 0.2, M.planks, 0x8a6844); // mostrador
+  for (const z of [a + 0.35, c - 0.55]) { b.box(x0 + 0.50, W0 - 0.05, z, x0 + 0.53, W0 + 0.27, z + 0.44, M.paint, 0x15181b); b.box(x0 + 0.54, W0 - 0.06, z + 0.05, x0 + 0.68, W0 - 0.05, z + 0.38, M.rubber, 0x23262a); }
+  const pin = (u: Uv4, z: number, y: number, w: number, h: number) => b.quad([x1 - 0.06, y, z + w], [x1 - 0.06, y, z], [x1 - 0.06, y + h, z], [x1 - 0.06, y + h, z + w], M.sign, 0xffffff, u); pin(SIGN.poster1, z0 + 0.6, 1.3, 0.66, 0.92); pin(SIGN.poster2, z0 + 1.45, 1.3, 0.66, 0.92); pin(SIGN.clock, z1 - 0.95, 1.95, 0.34, 0.34);
+  const ry = (x: number) => H0 + 0.08 + ((x - x0) / (x1 - x0)) * (H1 - H0), rx = x0 - 0.75, RZ = 0.45, q0: P3 = [rx, ry(rx), z0 - RZ], q1: P3 = [rx, ry(rx), z1 + RZ], q2: P3 = [x1, ry(x1), z1 + RZ], q3: P3 = [x1, ry(x1), z0 - RZ], lo = (q: P3): P3 => [q[0], q[1] - 0.14, q[2]];
+  b.quad(q0, q1, q2, q3, M.metal, 0x4b5158); b.quad(lo(q0), lo(q3), lo(q2), lo(q1), M.planks, 0x9a7148); b.quad(lo(q0), lo(q1), q1, q0, M.metal, STEEL); b.quad(lo(q3), lo(q0), q0, q3, M.metal, STEEL); b.quad(lo(q1), lo(q2), q2, q1, M.metal, STEEL);
+  b.drift(rx + 0.1, z0 - RZ + 0.08, x1 - 0.04, z1 + RZ - 0.08, (x) => ry(x), 0.26, 6, 10, 0.08);
+  b.box(x0 - 0.05, 2.24, a - 0.1, x0, 2.62, c + 0.1, M.paint, 0x15181b); { const h = 0.31, m = (a + c) / 2, w = h * 380 / 60 / 2; void w; b.quad([x0 - 0.055, 2.27, m - 0.97], [x0 - 0.055, 2.27, m + 0.97], [x0 - 0.055, 2.27 + h, m + 0.97], [x0 - 0.055, 2.27 + h, m - 0.97], M.sign, 0xffffff, SIGN.pass); }
+  sol(x0, z0, x1, z1, 0, 3.4);
+  // plano grande a pie de nave, del lado por el que se llega
+  at(-X - 3.9, 0, -1.2, -Math.PI / 2); for (const x of [-1.12, 1.12]) b.box(x - 0.06, -0.6, -0.06, x + 0.06, 2.35, 0.06, M.planks, 0x6b4a30); b.box(-1.2, 0.95, -0.03, 1.2, 2.2, 0.03, M.paint, 0x20242a); b.quad([-1.14, 1.0, 0.036], [1.14, 1.0, 0.036], [1.14, 2.15, 0.036], [-1.14, 2.15, 0.036], M.sign, 0xffffff, SIGN.map); b.box(-1.35, 2.35, -0.22, 1.35, 2.41, 0.22, M.planks, 0x6b4a30); b.drift(-1.34, -0.21, 1.34, 0.21, () => 2.41, 0.12, 8, 4, 0.03); at();
+  sol(-X - 4.0, -2.4, -X - 3.8, 0, 0, 2.4);
+}
+type Uv4 = [number, number, number, number];
 
 function wheelGeometry() {
   const b = new Builder(), R = OFF - 0.05, n = 40;
@@ -240,7 +286,7 @@ function cabinGeometry() {
   const wrap = (b: Builder, lv: [number, number][], mat: number, col: number, skip: boolean, t = 0, flip = false) => {
     for (let j = 0; j < lv.length - 1; j++) for (let i = 0; i < pts.length - 1; i++) { if (skip && door(i)) continue; const p = (q: number, l: [number, number]): P3 => [pts[q][0] * l[1] - pts[q][2] * t, l[0], pts[q][1] * l[1] - pts[q][3] * t], a = p(i, lv[j]), c = p(i + 1, lv[j]), d = p(i + 1, lv[j + 1]), e = p(i, lv[j + 1]); flip ? b.quad(a, c, d, e, mat, col) : b.quad(c, a, e, d, mat, col); }
   };
-  const b = new Builder(), g = new Builder(), RED = 0x8e1a12, DARK = 0x1c1f22, LIN = 0xa9a79f;
+  const b = new Builder(), trim = new Builder(), g = new Builder(), RED = 0x8e1a12, DARK = 0x1c1f22, LIN = 0xa9a79f;
   wrap(b, [[-4.03, 0.86], [-3.98, 0.93], [-3.78, 0.975], [-3.22, 1.0]], M.gloss, RED, true); wrap(b, [[-3.22, 1.004], [-3.15, 1.004]], M.paint, DARK, true); wrap(b, [[-2.20, 0.945], [-2.08, 0.93]], M.paint, DARK, false);
   wrap(b, [[-2.08, 0.945], [-1.98, 0.90], [-1.90, 0.70], [-1.875, 0.3], [-1.87, 0.001]], M.gloss, 0xc9c8c2, false); wrap(b, [[-3.98, 0.93], [-3.2, 0.99]], M.plaster, LIN, true, 0.04, true); wrap(b, [[-2.12, 0.92], [-2.08, 0.6], [-2.07, 0.001]], M.plaster, LIN, false, 0.03, true);
   b.quad([-0.84, -4.0, 0.92], [0.84, -4.0, 0.92], [0.84, -4.0, -0.92], [-0.84, -4.0, -0.92], M.rubber, 0x34373a); b.quad([-0.8, -4.03, -0.9], [0.8, -4.03, -0.9], [0.8, -4.03, 0.9], [-0.8, -4.03, 0.9], M.metal, DARK);
@@ -248,17 +294,26 @@ function cabinGeometry() {
   // montantes en las esquinas y junto a la puerta
   for (let i = 0; i < pts.length - 1; i++) if (i === 2 || i === 8 || i === 12 || i === 13 || i === 16 || i === 22) { const q = pts[i]; b.tube([q[0] * 0.998, -3.17, q[1] * 0.998], [q[0] * 0.945, -2.14, q[1] * 0.945], 0.035, M.paint, DARK, 6); }
   for (const z of [D, -D]) b.tube([-HX * 0.95, -4.0, z], [-HX, -3.17, z], 0.03, M.paint, DARK, 6);
-  // bancos, respaldos y asidero
+  // interior y cestas: piezas finas que solo se dibujan de cerca
+  { const b = trim;
   for (const s of [-1, 1]) { b.rbox(-0.72, -3.62, s * 0.76 - 0.2, 0.8, -3.52, s * 0.76 + 0.2, 0.03, M.planks, 0x8a6844); b.box(-0.6, -3.98, s * 0.8 - 0.03, 0.7, -3.62, s * 0.8 + 0.03, M.metal, 0x5d646b); }
   b.tube([0.55, -4.0, 0], [0.55, -2.08, 0], 0.018, M.metal, 0xa8adb2, 8);
+  for (const s of [-1, 1]) { // cojín por plaza, respaldo acolchado y calefactor
+    for (let i = 0; i < 4; i++) { const x = -0.68 + i * 0.365; b.rbox(x, -3.525, s * 0.75 - 0.185, x + 0.345, -3.475, s * 0.75 + 0.185, 0.02, M.fabric, 0x3b4148); b.rbox(x, -3.42, s * 0.955 - 0.03, x + 0.345, -3.18, s * 0.955 + 0.03, 0.02, M.fabric, 0x3b4148); }
+    b.box(-0.5, -3.93, s * 0.76 - 0.01, 0.6, -3.72, s * 0.76 + 0.01, M.metal, 0x6f767c); for (let i = 0; i < 6; i++) b.box(-0.45, -3.91 + i * 0.03, s * 0.745 - 0.004, 0.55, -3.90 + i * 0.03, s * 0.745 + 0.004, M.paint, DARK);
+    b.tube([-0.62, -2.28, s * 0.80], [0.70, -2.28, s * 0.80], 0.014, M.metal, 0xa8adb2, 8); for (const x of [-0.62, 0.70]) b.tube([x, -2.28, s * 0.80], [x, -2.09, s * 0.80], 0.012, M.metal, 0xa8adb2, 6);
+  }
+  for (let i = 0; i < 9; i++) b.box(-0.8, -4.0, -0.42 + i * 0.105, 0.82, -3.992, -0.40 + i * 0.105, M.rubber, 0x1f2224); // suelo ranurado
+  b.box(-0.45, -2.105, -0.05, 0.45, -2.092, 0.05, M.light, 0xffe2bd); b.box(0.80, -3.62, -0.07, 0.915, -3.46, 0.07, M.paint, YEL); b.tube([0.785, -3.54, 0], [0.80, -3.54, 0], 0.03, M.paint, 0xb0261a, 10); // luz y llamada de emergencia
   // cestas de esquís a los lados de la puerta
   for (const s of [-1, 1]) { b.box(-1.17, -3.9, s * 0.72 - 0.16, -0.98, -3.86, s * 0.72 + 0.16, M.metal, DARK); for (const d of [-0.16, 0, 0.16]) b.box(-1.17, -3.9, s * 0.72 + d - 0.01, -1.15, -3.42, s * 0.72 + d + 0.01, M.metal, DARK); b.box(-1.175, -3.44, s * 0.72 - 0.17, -0.98, -3.41, s * 0.72 + 0.17, M.metal, DARK); }
+  }
   // brazo, amortiguador y pinza
   b.box(-0.5, -1.90, -0.09, 0.5, -1.82, 0.09, M.metal, 0x34383d); b.pipe([[0, -1.84, 0], [0.0, -1.5, 0], [0.30, -1.15, 0], [0.34, -0.45, 0], [0.12, -0.12, 0], [0, -0.06, 0]], 0.055, M.metal, 0x4a5057, 10); b.rbox(-0.10, -0.12, -0.30, 0.10, 0.05, 0.30, 0.03, M.metal, 0x34383d); for (const z of [-0.2, 0.2]) b.tube([-0.05, 0.15, z], [0.05, 0.15, z], 0.075, M.rubber, 0x191b1d, 10);
   const leaf = (s: number) => { const d = new Builder(), q = new Builder(), z0 = s < 0 ? -D : 0, z1 = s < 0 ? 0 : D, X = (y: number) => -HX * (y < -3.2 ? 0.95 + (y + 4) * 0.0625 : 1 - (y + 3.2) * 0.055) - 0.022, st = (y0: number, y1: number, a: number, c: number, m: number, col: number, b2: Builder, o = 0) => { b2.quad([X(y0) - o, y0, a], [X(y0) - o, y0, c], [X(y1) - o, y1, c], [X(y1) - o, y1, a], m, col); };
     st(-3.98, -3.2, z0, z1, M.gloss, RED, d); st(-3.2, -3.12, z0, z1, M.paint, DARK, d); st(-2.2, -2.12, z0, z1, M.paint, DARK, d); for (const [a, c] of [[z0, z0 + 0.035], [z1 - 0.035, z1]]) st(-3.98, -2.12, a, c, M.rubber, DARK, d, 0.006); st(-3.12, -2.2, z0, z1, M.glass, 0xffffff, q); return [d.geometry(), q.geometry()]; };
   const L = { [-1]: leaf(-1), 1: leaf(1) } as Record<number, THREE.BufferGeometry[]>;
-  return { body: b.geometry(), pane: g.geometry(), leaf: (s: number) => L[s][0], leafPane: (s: number) => L[s][1] };
+  return { body: b.geometry(), trim: trim.geometry(), pane: g.geometry(), leaf: (s: number) => L[s][0], leafPane: (s: number) => L[s][1] };
 }
 
 const cableMaterial = () => shader({

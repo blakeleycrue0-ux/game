@@ -23,13 +23,13 @@ const desk = async () => {
   const spot = await p.evaluate(() => { const h = game.g; const s = h.spot('locker'); h.walk.place(s.x, s.z, 0); return s.label; });
   await gs(p, 0.3); await p.keyboard.press('KeyE', { delay: 250 }); await gs(p, 0.3); a = await st(p); ok(a.bag, `taquilla: E coge la mochila (${spot})`);
   await p.waitForFunction(() => document.querySelector('#bRadio').classList.contains('ring'), null, { timeout: 60000 }); ok(true, 'la radio suena sola');
-  await p.keyboard.press('KeyR'); await gs(p, 0.4); a = await st(p); ok(a.mission === 'esquiador', 'contestar con R abre el primer aviso');
+  await p.keyboard.press('KeyR'); await gs(p, 0.4); ok(await p.evaluate(() => game.hud.asking), 'R contesta y Central espera respuesta'); await p.keyboard.press('Digit1'); await gs(p, 0.4); a = await st(p); ok(a.mission === 'esquiador', 'la tecla 1 acepta el aviso');
   await p.keyboard.press('KeyM'); await p.waitForSelector('#sheetMap', { state: 'visible', timeout: 5000 }); ok((await st(p)).open, 'M abre el plano'); await p.keyboard.press('KeyM'); await p.waitForTimeout(200); ok(!(await st(p)).open, 'M lo cierra');
   ok(!p.errs.length, 'sin errores (base) ' + p.errs.join('|')); await p.close();
 };
 const ski = async () => {
   const p = await open({ viewport: { width: 200, height: 130 } }); let a, c; await p.evaluate(() => game.begin());
-  await put(p, -39, 30, 0); await p.keyboard.press('KeyF', { delay: 60 }); await gs(p, 0.3); ok((await st(p)).mode === 'ski', 'F pone los esquís');
+  await put(p, -39, 30, 0); await p.keyboard.press('KeyF', { delay: 60 }); await gs(p, 1.3); ok((await st(p)).mode === 'ski', 'F pone los esquís');
   await p.keyboard.down('ArrowUp'); await gs(p, 3); a = await st(p); ok(a.v > 1.5, `↑ arranca (${a.v.toFixed(1)} m/s)`);
   await p.keyboard.up('ArrowUp'); await p.keyboard.down('ArrowRight'); await gs(p, 1.5); c = await st(p); ok(c.h > a.h + 0.05, '→ gira a la derecha'); await p.keyboard.up('ArrowRight');
   await p.keyboard.press('p'); await p.waitForTimeout(300); a = await st(p); await p.waitForTimeout(500); c = await st(p); ok(a.s === 'pause' && a.z === c.z, 'pausa congela');
@@ -54,7 +54,7 @@ const phone = async () => {
   let q = await st(p); ok(q.x < a.x - 1, 'táctil: palanca hacia delante anda');
   const y0 = await p.evaluate(() => game.chase.heading); await ev('touchStart', [{ x: 300, y: 430, id: 3 }]); await ev('touchMove', [{ x: 230, y: 430, id: 3 }]); await gs(p, 0.3); await ev('touchEnd', []);
   ok(Math.abs(await p.evaluate(() => game.chase.heading) - y0) > 0.1, 'táctil: arrastrar a la derecha mueve la cámara');
-  await put(p, -39, 30, 0); await gs(p, 0.3); await tap('#bSwap'); await gs(p, 0.3); ok((await st(p)).mode === 'ski', 'táctil: botón de esquís');
+  await put(p, -39, 30, 0); await gs(p, 0.3); await tap('#bSwap'); await gs(p, 1.3); ok((await st(p)).mode === 'ski', 'táctil: botón de esquís');
   const box = await p.locator('#bTuck').boundingBox(), T = { x: box.x + 30, y: box.y + 30, id: 1 };
   await ev('touchStart', [T]); await gs(p, 3.5); a = await st(p); ok(a.v > 1.2, `táctil: Bola rema (${a.v.toFixed(1)} m/s)`);
   await ev('touchStart', [T, s]); await ev('touchMove', [T, { ...s, x: 30 }]); await gs(p, 1.5);

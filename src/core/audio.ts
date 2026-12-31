@@ -1,7 +1,8 @@
 /** Sonido sintetizado: viento, deslizamiento y derrape. Sin archivos. */
 import { clamp01, smoothstep } from './math';
+import { voiceUrl } from './voices';
 
-export interface Heard { mode: 'walk' | 'ski' | 'drive'; speed: number; groom: number; steer: number; skid: number; landed: number; crashed: number; inside: boolean; gas: number; engine: number; heli: { state: string; touch: boolean; rpm: number; engine: number; load: number; dist: number; away: number }; storm: number; motion: boolean }
+export interface Heard { mode: 'walk' | 'ski' | 'drive'; speed: number; groom: number; steer: number; skid: number; landed: number; crashed: number; inside: boolean; gas: number; engine: number; heli: { state: string; touch: boolean; rpm: number; engine: number; load: number; dist: number; away: number }; storm: number; motion: boolean; van: { dist: number; speed: number; on: boolean } }
 
 export class Sound {
   private c?: AudioContext;
@@ -12,6 +13,7 @@ export class Sound {
   private noise!: AudioBuffer;
   private motor!: { g: GainNode; o: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode };
   private heli!: { out: GainNode; air: BiquadFilterNode; slap: GainNode; am: GainNode; depth: GainNode; lfo: OscillatorNode; whine: GainNode; o1: OscillatorNode; o2: OscillatorNode; jet: GainNode; jf: BiquadFilterNode; tail: GainNode; to: OscillatorNode };
+  private hiss!: { g: GainNode; f: BiquadFilterNode }; private crackle!: GainNode; private diesel!: { g: GainNode; o: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode; am: GainNode; lfo: OscillatorNode };
   private tick = 0; private touched = false;
   muted = false;
 
@@ -36,6 +38,10 @@ export class Sound {
       this.wind = layer('lowpass', 300, 0.6, 0.6);
       this.glide = layer('bandpass', 900, 0.7, 1);
       this.skid = layer('bandpass', 2400, 0.8, 1.15);
+      // radio: siseo muy bajo mientras alguien habla y chasquidos sueltos cuando la señal viene de la montaña
+      this.hiss = layer('bandpass', 1900, 0.9, 1); { const s = c.createBufferSource(), f = c.createBiquadFilter(), k = (this.crackle = c.createGain()), q = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), e = q.getChannelData(0); for (let i = 0; i < 26; i++) { const o = Math.floor(Math.random() * (e.length - 400)), a = Math.random() ** 2; for (let j = 0; j < 260; j++) e[o + j] += (Math.random() * 2 - 1) * a * Math.exp(-j / 45); } s.buffer = q; s.loop = true; f.type = 'bandpass'; f.frequency.value = 2300; f.Q.value = 0.6; k.gain.value = 0; s.connect(f).connect(k).connect(this.out); s.start(); }
+      // diésel de la ambulancia
+      { const g = c.createGain(), f = c.createBiquadFilter(), o = c.createOscillator(), o2 = c.createOscillator(), am = c.createGain(), lfo = c.createOscillator(), d = c.createGain(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 240; o.type = 'sawtooth'; o2.type = 'triangle'; am.gain.value = 0.75; d.gain.value = 0.25; lfo.type = 'square'; lfo.connect(d).connect(am.gain); o.connect(f); o2.connect(f); f.connect(am).connect(g).connect(this.out); o.start(); o2.start(); lfo.start(); this.diesel = { g, o, o2, f, am, lfo }; }
       // motor de dos tiempos: dos sierras desafinadas por un filtro
       const mg = c.createGain(), mf = c.createBiquadFilter(), o = c.createOscillator(), o2 = c.createOscillator();
       mg.gain.value = 0; mf.type = 'lowpass'; mf.frequency.value = 500; o.type = 'sawtooth'; o2.type = 'square'; o.connect(mf); o2.connect(mf); mf.connect(mg).connect(this.out); o.start(); o2.start();
@@ -64,6 +70,7 @@ export class Sound {
     s(this.skid.g.gain, on * clamp01(p.skid) * smoothstep(1.5, 12, v) * 0.55, 0.04); s(this.skid.f.frequency, 1300 + 1500 * p.groom + v * 30);
     const rev = 46 + p.gas * 34 + v * 5.2;
     s(this.motor.g.gain, p.engine * (0.055 + 0.075 * p.gas), 0.12); s(this.motor.o.frequency, rev, 0.12); s(this.motor.o2.frequency, rev * 0.502, 0.12); s(this.motor.f.frequency, 260 + rev * 6 + p.gas * 500, 0.12);
+    { const D = this.diesel, a = p.van, r = 27 + a.speed * 3.4; s(D.g.gain, a.on ? 0.30 * wall / (1 + Math.max(0, a.dist - 4) / 9) * smoothstep(260, 120, a.dist) : 0, 0.2); s(D.o.frequency, r, 0.2); s(D.o2.frequency, r * 2.02, 0.2); s(D.lfo.frequency, r / 2, 0.2); s(D.f.frequency, 190 + a.speed * 26, 0.2); }
     const h = p.heli, H = this.heli, on2 = h.state !== 'apagado' && h.dist < 1600, far = Math.max(0, h.dist - 8), dop = 1 / (1 + h.away / 340), e = h.engine, n = h.rpm;
     s(H.out.gain, on2 ? 1.5 * wall / (1 + far / 26) * smoothstep(1600, 900, h.dist) : 0, 0.15); s(H.air.frequency, (p.inside ? 420 : 9000 / (1 + far / 45) + 260), 0.2);
     if (on2) {
@@ -90,6 +97,21 @@ export class Sound {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime((inside ? 0.5 : 0.17) * (run ? 1.3 : 1), t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + (inside ? 0.09 : 0.17));
     s.connect(f).connect(g).connect(this.out); s.start(t, Math.random() * 2, 0.2);
   }
+  /** Abre el canal y lo cierra al acabar la frase. `field`: quien habla está en la montaña, con peor señal. Devuelve la duración si hay voz grabada. */
+  channel(who: string, text: string, sec: number, field: boolean, own: boolean): void {
+    const c = this.c; if (!c) return; const t = c.currentTime, end = t + sec;
+    this.blip(own ? [[1320, 0, 0.035]] : field ? [[980, 0, 0.03], [980, 0.05, 0.02]] : [[1180, 0, 0.045], [1560, 0.055, 0.045]], own ? 0.035 : 0.05); this.burst(field ? 0.15 : 0.09, field ? 1500 : 1900, field ? 0.22 : 0.12);
+    const bed = own ? 0.006 : field ? 0.030 : 0.012; for (const [g, k] of [[this.hiss.g, bed], [this.crackle, own ? 0 : field ? 0.16 : 0.03]] as const) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(k, t, 0.04); g.gain.setTargetAtTime(0, end, 0.05); }
+    this.hiss.f.frequency.setTargetAtTime(field ? 1500 : 2100, t, 0.05); this.blip([[field ? 760 : 940, sec, 0.05]], 0.03); this.burst(0.07, 1700, 0.09, sec + 0.05);
+    const url = voiceUrl(who, text); if (url) void this.voice(url, field);
+  }
+  /** Voz grabada pasada por el altavoz de un transmisor: banda estrecha y algo de saturación. */
+  private async voice(url: string, field: boolean) {
+    const c = this.c!; try { const b = await c.decodeAudioData(await (await fetch(url)).arrayBuffer()), s = c.createBufferSource(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), ws = c.createWaveShaper(), g = c.createGain(), cv = new Float32Array(257); for (let i = 0; i < 257; i++) cv[i] = Math.tanh((i / 128 - 1) * (field ? 3.2 : 1.8)); s.buffer = b; hp.type = 'highpass'; hp.frequency.value = field ? 480 : 330; lp.type = 'lowpass'; lp.frequency.value = field ? 2500 : 3300; ws.curve = cv; g.gain.value = 0.55; s.connect(hp).connect(ws).connect(lp).connect(g).connect(this.out); s.start(); this.played++; } catch { /* sin voz: queda el texto */ }
+  }
+  /** voces reproducidas (pruebas) */ played = 0;
+  private blip(P: [number, number, number][], k: number) { const c = this.c!, t = c.currentTime; for (const [f, d, l] of P) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(k, t + d + 0.006); g.gain.setValueAtTime(k, t + d + l); g.gain.linearRampToValueAtTime(0, t + d + l + 0.015); o.connect(g).connect(this.out); o.start(t + d); o.stop(t + d + l + 0.04); } }
+  private burst(k: number, f0: number, l: number, d = 0) { const c = this.c!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + d; s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = f0; f.Q.value = 1.1; g.gain.setValueAtTime(k, t); g.gain.linearRampToValueAtTime(0, t + l); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random() * 2, l + 0.05); }
   /** Tonos: `radio` abre canal, `ring` llamada, `beep` localizador, `ok` tarea hecha. */
   tone(k: 'radio' | 'ring' | 'beep' | 'ok' | 'no', level = 1) {
     const c = this.c; if (!c) return;

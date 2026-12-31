@@ -3,13 +3,13 @@ import { clamp } from './math';
 import { Pad } from './pad';
 
 export interface Buttons { brake: HTMLElement; tuck: HTMLElement; jump: HTMLElement; gas: HTMLElement; act: HTMLElement }
-export interface Hooks { pause(): void; mute(): void; map(): void; radio(): void; swap(): void; restart(): void; recover(): void; center(): void }
+export interface Hooks { pause(): void; mute(): void; map(): void; radio(): void; swap(): void; restart(): void; recover(): void; center(): void; /** elige una respuesta de radio; true si había alguna que elegir */ reply(i: number): boolean }
 
 /** Teclado, ratón y táctil. Pulgar izquierdo: palanca. Resto de la pantalla: cámara. Botones según el contexto. */
 export class Input implements Controls {
   steer = 0; brake = 0; tuck = 0; jump = false; gas = 0;
   /** palanca para andar: x derecha, y adelante */
-  x = 0; y = 0; run = false; act = false;
+  x = 0; y = 0; run = false; act = false; /** esprintar y agacharse, a pie */ sprint = false; low = false;
   touch = matchMedia('(pointer: coarse)').matches;
   /** arrastre de cámara acumulado desde la última lectura */
   dx = 0; dy = 0;
@@ -34,6 +34,7 @@ export class Input implements Controls {
       if (k === 'KeyP' || k === 'Escape') on.pause();
       else if (k === 'KeyN') on.mute();
       else if (k === 'KeyM') on.map();
+      else if (/^(Digit|Numpad)[1-6]$/.test(k)) on.reply(Number(k.slice(-1)) - 1);
       else if (k === 'KeyR') on.radio();
       else if (k === 'KeyF') on.swap();
       else if (k === 'KeyT') on.restart();
@@ -104,6 +105,7 @@ export class Input implements Controls {
     this.jump = has('Space') || this.btn.jump || p.held('cross');
     this.act = has('KeyE', 'Enter') || this.btn.act || this.tap || p.held('triangle'); this.tap = false;
     this.run = has('ShiftLeft', 'ShiftRight') || Math.hypot(this.ax, this.ay) > 0.93 || Math.hypot(p.x, p.y) > 0.93;
+    this.sprint = has('ShiftLeft', 'ShiftRight') || p.r2 > 0.5; this.low = has('KeyX', 'ControlLeft') || p.l2 > 0.5;
     const n = Math.max(1, Math.hypot(d, u));
     this.x = d || u ? d / n : this.ax || p.x; this.y = d || u ? u / n : this.ay || p.y;
   }

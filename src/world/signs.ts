@@ -12,7 +12,7 @@ export const SIGN = {
   info: uv(0, 768, 250, 250), blue: uv(258, 784, 380, 60), slow: uv(646, 784, 370, 60), lift: uv(258, 852, 380, 60), risk: uv(646, 852, 370, 60), nurse: uv(258, 920, 380, 48), rest: uv(646, 920, 370, 48), screen: uv(258, 972, 180, 50), screen2: uv(446, 972, 180, 50), cross: uv(640, 972, 48, 48), num: uv(700, 972, 320, 48),
   poster1: uv(1028, 4, 248, 348), poster2: uv(1284, 4, 248, 348), poster3: uv(1540, 4, 248, 348), board: uv(1028, 360, 336, 252), radar: uv(1372, 360, 336, 190), cams: uv(1712, 360, 332, 190),
   paper1: uv(1796, 4, 80, 113), paper2: uv(1880, 4, 80, 113), paper3: uv(1964, 4, 80, 113), photo1: uv(1796, 124, 122, 84), photo2: uv(1922, 124, 122, 84), photo3: uv(1796, 212, 248, 140),
-  heliSign: uv(1372, 556, 224, 165), clock: uv(1604, 556, 120, 120), ext: uv(1732, 556, 90, 90), aed: uv(1828, 556, 90, 90), exit: uv(1924, 556, 120, 45), keys: uv(1604, 682, 256, 80),
+  heliSign: uv(1372, 556, 224, 165), clock: uv(1604, 556, 120, 120), ext: uv(1732, 556, 90, 90), aed: uv(1828, 556, 90, 90), exit: uv(1924, 556, 120, 45), keys: uv(1604, 682, 256, 80), pass: uv(1604, 780, 380, 60), tele: uv(1604, 850, 432, 60),
 };
 /** Rectángulo del mundo que cubre el plano. El plano va girado: cima a la izquierda. */
 export const MAPW = { z0: 110, z1: -1376, x0: -380, x1: 380 };
@@ -61,7 +61,7 @@ export function makeSigns(f: HeightField) {
   g.textAlign = 'left'; g.fillStyle = '#16191e'; g.font = `600 25px ${F}`; g.fillText('Parte de nieve', 18, 800); g.font = `400 21px ${F}`;
   ['Cima: 185 cm', 'Valle: 70 cm', 'Viento: 18 km/h', 'Visibilidad: buena', 'Aludes: nivel 2'].forEach((t, i) => g.fillText(t, 18, 842 + i * 35));
   sign(258, 784, 380, 60, '#1d5fae', '#fff', 'Pista azul  →', 34); sign(646, 784, 370, 60, '#f3c21b', '#16191e', 'DESPACIO', 34);
-  sign(258, 852, 380, 60, '#24282d', '#fff', 'Telecabina  →', 32); sign(646, 852, 370, 60, '#f3c21b', '#16191e', 'Peligro: aludes', 32);
+  sign(258, 852, 380, 60, '#24282d', '#fff', 'Telecabina  →', 32); sign(1604, 780, 380, 60, '#24282d', '#fff', 'Forfaits', 34); sign(1604, 850, 432, 60, '#24282d', '#fff', 'Telecabina', 38); sign(646, 852, 370, 60, '#f3c21b', '#16191e', 'Peligro: aludes', 32);
   sign(258, 920, 380, 48, '#f1efe9', '#1b1e22', 'Enfermería', 30); sign(646, 920, 370, 48, '#f1efe9', '#1b1e22', 'Descanso', 30);
   for (const [x, col] of [[258, '#39c07a'], [446, '#5aa7e8']] as const) { g.fillStyle = '#0b1118'; g.fillRect(x, 972, 180, 50); g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 170; i++) { const y = 998 + (x === 258 ? (i % 42 === 20 ? -18 : i % 42 === 23 ? 12 : Math.sin(i * 0.4) * 1.5) : Math.sin(i * 0.11) * 12 * Math.sin(i * 0.031)); i ? g.lineTo(x + 5 + i, y) : g.moveTo(x + 5, y); } g.stroke(); }
   g.fillStyle = '#fff'; g.fillRect(640, 972, 48, 50); cross(640, 972, 48, '#b0170f');

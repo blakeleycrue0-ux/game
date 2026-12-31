@@ -250,7 +250,7 @@ function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture, surf: TH
         float fresh = smoothstep(0.42, 0.82, wear);
         float cord = cos(vLat * pitch) * 0.40 * vis * fresh;
         // paso de esquiadores: nieve rascada y amontonada
-        vec2 scr = texture2D(uDetail, vec2(vW.x * 0.34, vW.z * 0.07) + d3).rg - 0.5;
+        vec2 scr = texture2D(uDetail, vec2(vW.x * 0.34, vW.z * 0.07) + d3 * 0.16).rg - 0.5;
         vec2 packed = vec2(cord, 0.0) + scr * 0.95 * (1.0 - fresh * 0.6) * f1 + d2 * 0.16 * f2 + d3 * 0.30;
         packed.x += (vLat - (floor(lane + 0.5)) * 5.2) * exp(-seam * seam * 30.0) * 1.4 * f1 * fresh;
         // --- cordón de nieve removida en el borde

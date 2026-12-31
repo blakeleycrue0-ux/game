@@ -8,6 +8,22 @@ Las tareas terminadas no se borran: cambian de estado.
 
 El juego es ahora **Mountain Rescue**: base transitable, patrullero nuevo y seis misiones que se completan de principio a fin. **Falta probarlo en un iPhone real**: todo se ha comprobado en un contenedor sin tarjeta gráfica, así que no hay medida de fotogramas por segundo.
 
+## Prioridades pendientes · pedidas el 31 de diciembre de 2026
+
+Versión estable de partida: `v0.8-rescate` (copia jugable en `jugar/anteriores/mountain-rescue-v0.8.html`). Está en prueba por el usuario: ambulancia, radio, helicóptero, animaciones y mundo abierto. No se empieza ninguna de estas tareas hasta recibir sus notas y las fotografías de Sierra Nevada.
+
+Ninguna se marca como completada por añadir elementos superficiales.
+
+| Orden | Prioridad | Estado | Qué hay hoy en el juego |
+|---|---|---|---|
+| 1 | Animaciones humanas de calidad, no movimientos robóticos | Pendiente | Movimiento hecho por código, sin captura de movimiento |
+| 2 | Tratamientos médicos con equipamiento visible sobre los pacientes | Pendiente | El material se elige y calma al paciente, pero no se ve colocado sobre él |
+| 3 | Ambulancia con interior realista y evacuación animada | Pendiente | Interior básico y evacuación con camilla; faltan detalle realista y animaciones de calidad |
+| 4 | Base de rescate mucho más grande, con dormitorios, garajes y helipuerto elevado | Pendiente | Base pequeña y helipuerto a nivel del suelo |
+| 5 | Restaurante alpino grande, explorable y lleno de NPC | Pendiente | No existe |
+| 6 | Telecabinas realistas y telesillas con operadores y pasajeros | Pendiente | Telecabina en marcha; no hay telesillas |
+| 7 | Mundo abierto con muchos más NPC y rutinas naturales | Pendiente | Pocos NPC, con rutinas sencillas |
+
 ## Prioridad 1 · Mando de PS5
 
 **Pendiente de verificar con un DualSense físico.** "Probado" significa aquí con un mando simulado por programa.
@@ -201,6 +217,31 @@ Punto de restauración anterior: etiqueta `v0.5-helicoptero` y `jugar/anteriores
 | Fotogramas en iPhone y Mac | Pendiente | Necesita los aparatos (`?fps`) |
 | Grabaciones reales (helicóptero, viento, pisadas, telecabina) | Pendiente | BigSoundBank pide que las IA no descarguen sus audios, Freesound veta la búsqueda automática y Wikimedia Commons rechaza las peticiones (429). Hace falta que alguien baje los archivos a mano |
 
+## Operación realismo y rescate · 31 de diciembre de 2026
+
+Punto de restauración anterior: etiqueta `v0.7-antes-rescate` y `jugar/anteriores/mountain-rescue-v0.6.html`. Evidencias: [`Docs/Capturas`](Capturas/README.md).
+
+| Tarea | Estado | Nota |
+|---|---|---|
+| Nieve que levanta el rotor, balizas y focos | Probado | Falta que lo mire el usuario en su pantalla |
+| Radio con respuestas, estado del paciente, apoyo y transporte | Probado | Solo texto y sonidos. No hay voces |
+| Hueco para voces grabadas | Hecho | `Docs/RADIO.md`. Sin probar con una grabación real |
+| Misión de ambulancia, de la llamada a seguir jugando | Probado | El robot la completa entera |
+| Entrega en el puesto médico y al helicóptero con camilla | Probado | Sustituye al fundido anterior |
+| Avisos en cualquier punto, sin volver a la base | Probado | El rescate termina donde estés |
+| Ritmo del día configurable | Probado | En el menú de pausa |
+| Marcha atrás de la moto | Probado | No funcionaba. Corregida |
+| Ponerse y quitarse los esquís con gesto | Probado | Los esquís van a la espalda |
+| Esprintar, agacharse, huellas y derrape | Hecho | Animaciones por código, sin captura de movimiento |
+| Snowboarders y material de los visitantes | Probado | 3 de cada 8 llevan tabla |
+| Taquilla, esquieros, bancos y cabinas amuebladas | Hecho | |
+| Fachada según fotografías de Sierra Nevada | Pendiente | Las fotografías siguen sin llegar |
+| Bosque: alturas, árboles jóvenes, nieve y luz en las copas | Hecho | |
+| Interior de la base e iluminación general | Falta pulido | Sin cambios en esta entrega |
+| Grabaciones reales de sonido | Pendiente | Las páginas permitidas no admiten descarga automática |
+| Fotogramas en iPhone, Mac y Chromebook | Pendiente | Necesita los aparatos (`?fps`) |
+| DualSense real | Pendiente | Solo probado con un mando simulado |
+
 ## Errores detectados
 
 | Error | Estado |
@@ -218,6 +259,11 @@ Punto de restauración anterior: etiqueta `v0.5-helicoptero` y `jugar/anteriores
 | La entrega con la moto exigía acercarse demasiado | Corregido |
 | Los niveles de detalle del helicóptero salían vacíos y desaparecía en vuelo | Corregido |
 | En laderas de unos 37° algún choque con un árbol frenaba sin caída | Corregido |
+| La moto no daba marcha atrás y se quedaba contra los árboles | Corregido |
+| La carretera se hundía en los cruces | Corregido |
+| Añadir la carretera cambiaba de sitio y color el bosque entero | Corregido |
+| El detalle de las cabinas se dibujaba en toda la línea | Corregido |
+| Al frenar fuerte, la nube de nieve tapaba al esquiador | Corregido |
 | Primer fotograma con un pico de 8 ms de lógica | Abierto, sin efecto visible |
 
 ## Siguiente paso recomendado

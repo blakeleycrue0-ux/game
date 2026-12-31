@@ -39,6 +39,6 @@ export class Day {
     let c = 0; for (let i = 0; i < 8; i++) { const l = this.near[i], p = l ? l.p * Math.max(l.day, on) * exp : 0; if (p > 0) L[c++].set(l.x, l.y, l.z, p); }
     for (let i = c; i < 8; i++) L[i].w = 0;
     G.uLampN.value = c; G.uLampK.value = exp;
-    G.uHead.value.set(head.x, head.y, head.z, head.on ? on * 9 * exp : 0); G.uHeadD.value.set(Math.sin(head.yaw) * 0.97, -0.24, -Math.cos(head.yaw) * 0.97).normalize();
+    G.uHead.value.set(head.x, head.y, head.z, head.on ? on * 5.5 * exp : 0); G.uHeadD.value.set(Math.sin(head.yaw) * 0.97, -0.24, -Math.cos(head.yaw) * 0.97).normalize();
   }
 }

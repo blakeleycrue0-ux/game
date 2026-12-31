@@ -6,13 +6,15 @@ import type { HeightField } from '../world/terrain';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const put = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };
 export const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+/** quién habla por radio; 1 = está en la montaña, con peor señal */
+export const ON_AIR = new Map([['Central', 0], ['Ambulancia', 0], ['Piloto', 1], ['Patrulla dos', 1]]);
 export interface Option { label: string; sub?: string; run(): void; off?: boolean }
 
 export class Hud {
-  private noteT = 0; private lines: { who: string; text: string }[] = []; private lineT = 0;
+  private noteT = 0; private lines: { who: string; text: string; own?: boolean }[] = []; private lineT = 0;
   private map?: HTMLCanvasElement;
   open = false;
-  constructor(private f: HeightField, readonly touch: boolean, private onLine: () => void) { $('sheetX').onclick = () => this.close(); }
+  constructor(private f: HeightField, readonly touch: boolean, private onLine: (who: string, text: string, sec: number, radio: boolean, own: boolean) => void) { $('sheetX').onclick = () => this.close(); }
   mode(m: string) { if (document.body.dataset.mode !== m) document.body.dataset.mode = m; }
   goal(t: string) { put($('goal'), t); }
   dist(t: string) { put($('dist'), t); }
@@ -24,14 +26,27 @@ export class Hud {
     $('patientB').style.transform = `scaleX(${Math.max(0.02, v / 100).toFixed(3)})`; p.classList.toggle('bad', v <= 35 || warn);
   }
   note(s: string, sec = 2) { const n = $('note'); n.textContent = s; n.classList.add('on'); this.noteT = sec; }
-  say(who: string, text: string) { this.lines.push({ who, text }); if (this.lineT <= 0) this.next(); }
-  hush() { this.lines = []; this.lineT = 0; $('radio').classList.remove('on'); }
+  /** Frase de alguien. Si llega por radio, abre canal; si está delante, solo se lee. */
+  say(who: string, text: string, own = false) { this.lines.push({ who, text, own }); if (this.lineT <= 0) this.next(); }
+  hush() { this.lines = []; this.lineT = 0; this.drop(); $('radio').classList.remove('on'); }
   get talking() { return this.lineT > 0; }
   private next() {
-    const l = this.lines.shift();
-    if (!l) { $('radio').classList.remove('on'); return; }
-    put($('who'), l.who); put($('says'), l.text); $('radio').classList.add('on'); this.lineT = 1.7 + l.text.length * 0.052; this.onLine();
+    const l = this.lines.shift(), r = $('radio');
+    if (!l) { if (this.q) this.face(this.q.who, this.q.text, 'Espera respuesta', 'wait'); else r.classList.remove('on'); return; }
+    const air = l.own || ON_AIR.has(l.who); this.lineT = 1.7 + l.text.length * 0.052; this.face(l.own ? 'Tú' : l.who, l.text, !air ? '' : l.own ? 'Transmitiendo' : 'Recibiendo', !air ? 'none' : l.own ? 'tx' : 'rx'); this.onLine(l.who, l.text, this.lineT, air, !!l.own);
   }
+  private face(who: string, text: string, state: string, led: string) { const r = $('radio'); put($('who'), who); put($('says'), text); put($('chan'), state); r.dataset.led = led; r.dataset.field = ON_AIR.get(who) ? '1' : ''; r.classList.add('on'); }
+  // ---- respuestas: se eligen sin dejar de esquiar
+  private q: { who: string; text: string; opts: Option[]; i: number; t: number; end?: () => void } | null = null;
+  get asking() { return !!this.q; }
+  ask(who: string, text: string, opts: Option[], o: { sec?: number; end?: () => void } = {}) {
+    this.q = { who, text, opts, i: 0, t: o.sec ?? 1e9, end: o.end }; $('radio').classList.add('ask'); if (this.lineT <= 0 && !this.lines.length) this.next();
+    $('ropts').replaceChildren(...opts.map((q, i) => { const b = document.createElement('button'), k = document.createElement('kbd'), s = document.createElement('span'); k.textContent = String(i + 1); s.textContent = q.label; b.append(k, s); if (q.sub) { const e = document.createElement('small'); e.textContent = q.sub; s.append(e); } b.disabled = !!q.off; b.onclick = () => this.pick(i); return b; })); this.mark();
+  }
+  private mark() { [...$('ropts').children].forEach((b, i) => b.classList.toggle('sel', i === this.q?.i)); }
+  move(d: number) { const q = this.q; if (!q) return; for (let k = 0; k < q.opts.length; k++) { q.i = (q.i + d + q.opts.length) % q.opts.length; if (!q.opts[q.i].off) break; } this.mark(); }
+  pick(i = this.q?.i ?? 0) { const q = this.q, o = q?.opts[i]; if (!o || o.off) return; this.drop(); this.lines = this.lines.filter((l) => l.own); this.lineT = 0; o.run(); if (this.lineT <= 0) this.next(); }
+  drop() { this.q = null; $('radio').classList.remove('ask'); $('ropts').replaceChildren(); if (this.lineT <= 0) $('radio').classList.remove('on'); }
   ring(v: boolean) { $('bRadio').classList.toggle('ring', v); }
   act(label: string | null, hold = 0) {
     const a = $('act'); a.classList.toggle('off', !label); if (label) put($('actT'), label);
@@ -40,12 +55,14 @@ export class Hud {
   swap(label: string | null) { const b = $('bSwap'); b.hidden = !label; if (label) put(b, label); }
   marker(x: number, y: number, text: string | null, edge = 0) {
     const m = $('mark'); m.hidden = text === null; if (text === null) return;
+    const r = $('radio'); if (r.classList.contains('on')) { const b = r.getBoundingClientRect(); m.hidden = x > b.left - 40 && x < b.right + 30 && y > b.top - 12 && y < b.bottom + 34; } // la flecha no tapa la radio
     m.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; put($('markT'), text); m.dataset.edge = edge ? '1' : ''; $('markI').style.transform = `rotate(${edge.toFixed(2)}rad)`;
   }
   fade(v: boolean) { $('fade').classList.toggle('on', v); }
   update(dt: number) {
     if (this.noteT > 0 && (this.noteT -= dt) <= 0) $('note').classList.remove('on');
     if (this.lineT > 0 && (this.lineT -= dt) <= 0) this.next();
+    const q = this.q; if (q && this.lineT <= 0 && !this.lines.length && (q.t -= dt) <= 0) { this.drop(); q.end?.(); }
   }
   dev(t: string | null) { const d = $('dev'); d.hidden = t === null; if (t) d.textContent = t; }
 

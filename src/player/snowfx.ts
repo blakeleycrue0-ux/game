@@ -7,13 +7,15 @@ import type { SkierPhysics } from './physics';
 import type { Rig } from './rig';
 import { FINISH_Z, pisteAt } from '../world/layout';
 
+const SEQ = { uSeq: { value: 0 }, uCap: { value: 1 } };
 const trackMaterial = () => shader({
-  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide,
+  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide, uniforms: SEQ,
   vertex: /* glsl */ `
-    attribute vec4 aT; attribute vec3 aS; varying vec3 vW, vS; varying vec4 vT;
-    void main(){ vW = position; vT = aT; vS = aS; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+    attribute vec4 aT; attribute vec3 aS; uniform float uSeq, uCap; varying vec3 vW, vS; varying vec4 vT; varying float vF;
+    void main(){ vW = position; vT = aT; vS = vec3(aS.x, 0.0, aS.z); vF = aS.y < 0.0 ? 1.0 : smoothstep(uCap, uCap * 0.62, uSeq - aS.y); // las más viejas se borran poco a poco
+      gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
   fragment: SHADOWS + SNOW + /* glsl */ `
-    varying vec3 vW, vS; varying vec4 vT; // u, longitud, profundidad, derrape
+    varying vec3 vW, vS; varying vec4 vT; varying float vF; // u, longitud, profundidad, derrape
     void main(){
       float u = vT.x, au = abs(u);
       float dist = distance(cameraPosition, vW);
@@ -22,18 +24,21 @@ const trackMaterial = () => shader({
       float wall = exp(-pow((au - w) / 0.16, 2.0));
       float rim = exp(-pow((au - 0.86) / 0.10, 2.0));
       float n = texture2D(uNoise, vec2(u * 0.11, vT.y * 0.09)).g - 0.5;
-      float scr = texture2D(uNoise, vec2(u * 0.6 + vT.y * 0.01, vT.y * 0.02)).g - 0.5;
+      float sk = smoothstep(0.30, 0.95, vT.w);
+      // derrape: el canto deja peldaños cruzados y un cordón ancho y deshecho, no un carril
+      float scr = texture2D(uNoise, vec2(u * 0.16 + vT.y * 0.05, vT.y * 0.30)).g - 0.5, lump = texture2D(uNoise, vec2(u * 0.35, vT.y * 0.30)).r - 0.5;
       vec3 S = normalize(vS);
       vec3 dx = dFdx(vW), dy = dFdy(vW);
       vec3 N = normalize(cross(dx, dy)); if (N.y < 0.0) N = -N;
-      float tilt = sign(u) * (-wall * 1.15 + rim * 0.5) * vT.z + (n * 0.9 + scr * vT.w * 1.7) * 0.7;
-      N = normalize(N + S * tilt + cross(N, S) * n * 0.5);
+      float tilt = sign(u) * (-wall * 1.15 + rim * 0.5) * vT.z + n * 0.63;
+      tilt *= 1.0 - 0.75 * sk; float ax = scr * sk * 0.95 * smoothstep(1.0, 0.5, au);
+      N = normalize(N + S * (tilt + lump * sk * 0.55) + cross(N, S) * (n * 0.5 + ax));
       float inside = 1.0 - smoothstep(w - 0.1, w + 0.12, au);
       float ao = 1.0 - inside * 0.36 * vT.z;
       float sh = min(treeShadow(vW, 0.0016), skierShadow(vW, 0.002));
       vec3 c = snowLight(N, normalize(cameraPosition - vW), vW, sh, ao, dist);
       c *= mix(1.0, 0.94, inside * vT.z);
-      float a = (1.0 - smoothstep(0.82, 1.0, au + n * 0.22)) * clamp(vT.z * 1.5, 0.0, 1.0);
+      float a = (1.0 - smoothstep(mix(0.82, 0.55, sk), 1.0, au + n * mix(0.22, 0.9, sk))) * clamp(vT.z * 1.5, 0.0, 1.0) * vF; if (a < 0.01) discard;
       a *= 1.0 - smoothstep(60.0, 190.0, dist) * 0.6;
       gl_FragColor = vec4(grade(applyFog(c, vW)), a);
     }`,
@@ -43,7 +48,7 @@ class Ribbon {
   readonly mesh: THREE.Mesh;
   private pos: THREE.BufferAttribute; private t: THREE.BufferAttribute; private s: THREE.BufferAttribute;
   n = 0;
-  constructor(readonly cap: number, mat: THREE.Material, dynamic: boolean) {
+  constructor(readonly cap: number, mat: THREE.Material, readonly dynamic: boolean) {
     const g = new THREE.BufferGeometry(), u = dynamic ? THREE.DynamicDrawUsage : THREE.StaticDrawUsage;
     // 2 columnas por segmento, 4 filas de vértices: el canal necesita interpolar bien
     this.pos = new THREE.BufferAttribute(new Float32Array(cap * 12), 3).setUsage(u);
@@ -66,12 +71,13 @@ class Ribbon {
       const o = i * 12 + k * 6, q = i * 16 + k * 8;
       P[o] = e.lx; P[o + 1] = e.ly; P[o + 2] = e.lz; P[o + 3] = e.rx; P[o + 4] = e.ry; P[o + 5] = e.rz;
       T.set([-1, e.d, e.depth, e.skid, 1, e.d, e.depth, e.skid], q);
-      S.set([e.sx, 0, e.sz, e.sx, 0, e.sz], o);
+      const q2 = this.dynamic ? this.n : -1; S.set([e.sx, q2, e.sz, e.sx, q2, e.sz], o);
     });
     this.pos.addUpdateRange(i * 12, 12); this.t.addUpdateRange(i * 16, 16); this.s.addUpdateRange(i * 12, 12);
     this.n++;
   }
   flush() {
+    if (this.dynamic) { SEQ.uSeq.value = this.n; SEQ.uCap.value = this.cap; }
     this.pos.needsUpdate = this.t.needsUpdate = this.s.needsUpdate = true;
     this.mesh.geometry.setDrawRange(0, Math.min(this.n, this.cap) * 6);
   }
@@ -94,7 +100,7 @@ export class Tracks {
 
   constructor(private f: HeightField) {
     const mat = trackMaterial();
-    this.rib = new Ribbon(3600, mat, true);
+    this.rib = new Ribbon(11000, mat, true);
     this.group.add(this.rib.mesh, this.older(mat));
   }
 
@@ -145,7 +151,7 @@ export class Tracks {
   /** Pisada suelta de bota. */
   print(x: number, z: number, h: number) {
     const s = Math.sin(h), c = -Math.cos(h), e = (o: number) => edgeAt(this.f, x + s * o, z + c * o, -c, s, 0.085, o, 0.8, 0);
-    this.rib.quad(e(-0.16), e(0.16)); this.rib.flush();
+    this.rib.quad(e(-0.155), e(-0.035)); this.rib.quad(e(-0.02), e(0.165)); this.rib.flush();
   }
 
   update(p: SkierPhysics, rig: Rig) {
@@ -159,10 +165,10 @@ export class Tracks {
       // anchura = proyección del esquí perpendicular a la marcha
       const vx = p.vel.x / p.speed, vz = p.vel.z / p.speed;
       const cross = Math.abs(k.fwd.x * vz - k.fwd.z * vx);
-      const half = lerp(0.145, 0.095, p.groom) + cross * 0.62;
+      const half = lerp(0.150, 0.098, p.groom) * (1 - 0.35 * p.ice) + cross * 0.66;
       this.dist += moved * 0.5;
       const load = clamp01(0.55 + Math.sign(rig.edgeAngle) * (i ? -1 : 1) * Math.abs(rig.edgeAngle) * 0.7);
-      const e = edgeAt(this.f, k.pos.x, k.pos.z, -vz, vx, half, this.dist, lerp(1.0, 0.62, p.groom) * lerp(0.6, 1, load), clamp01(cross * 2));
+      const e = edgeAt(this.f, k.pos.x, k.pos.z, -vz, vx, half, this.dist, lerp(1.0, 0.70, p.groom) * lerp(0.6, 1, load) * (1 - 0.62 * p.ice) * clamp01(0.35 + 0.65 * p.load), clamp01(cross * 2));
       if (this.last[i] && moved < 3) this.rib.quad(this.last[i]!, e);
       this.last[i] = e;
       this.lp[i].copy(k.pos);
@@ -193,12 +199,15 @@ export class Spray {
     this.mesh = new THREE.Mesh(g, shader({
       transparent: true, depthWrite: false,
       vertex: /* glsl */ `
-        attribute vec4 iP, iA; varying vec2 vQ; varying vec4 vA; varying vec3 vW;
+        attribute vec4 iP, iA; varying vec2 vQ; varying vec4 vA; varying vec3 vW; uniform vec3 uFocus;
         void main(){
           vQ = position.xy; vA = iA; vW = iP.xyz;
           float c = cos(iA.y), s = sin(iA.y);
           vec2 q = mat2(c, s, -s, c) * position.xy * iP.w;
           vec4 mv = viewMatrix * vec4(iP.xyz, 1.0);
+          // la nube no tapa al esquiador ni se pega a la cámara: se aclara en el cono de visión
+          if (iA.w < 0.5) { vec3 d = uFocus - cameraPosition, k = iP.xyz - cameraPosition; float L = max(length(d), 0.1), t = dot(k, d) / L, r = length(k - d / L * t);
+            float cone = (1.0 - smoothstep(L - 0.5, L + 0.5, t)) * (1.0 - smoothstep(0.7 + iP.w, 1.9 + iP.w, r)) * step(L, 14.0); vA.x *= (1.0 - cone * mix(0.22, 0.88, smoothstep(-0.75, -0.05, iP.y + iP.w * 0.6 - uFocus.y))) * smoothstep(0.8, 3.2, length(k)); }
           mv.xy += q;
           gl_Position = iA.x <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
         }`,
@@ -215,7 +224,7 @@ export class Spray {
           float back = pow(max(dot(-V, uSunDir), 0.0), 3.0);
           // volumen: canto iluminado hacia el sol, vientre en sombra azul
           float lit = 0.5 + 0.5 * dot(vQ, normalize((viewMatrix * vec4(uSunDir, 0.0)).xy + 1e-3)) + (n - 0.5) * 1.2;
-          vec3 c = vec3(0.95, 0.97, 1.0) * (uSkyCol * 0.72 + uBounce * 0.35 + uSunCol * sh * (mix(0.30, 0.66, clamp(lit, 0.0, 1.0)) + 0.6 * back));
+          lit = clamp(lit, 0.0, 1.0); vec3 c = vec3(0.94, 0.96, 1.0) * (uSkyCol * mix(0.60, 0.84, lit) + uBounce * 0.32 + uSunCol * sh * (mix(0.14, 0.80, lit) + 0.7 * back) + lamps(vW, vec3(0.0, 1.0, 0.0)));
           gl_FragColor = vec4(grade(applyFog(c, vW)), a);
         }`,
     }));
@@ -256,7 +265,7 @@ export class Spray {
     }
     if (on || (p.mode === 'fall' && v > 1.5)) {
       const powder = 1 - p.groom, carve = Math.abs(rig.edgeAngle) * smoothstep(5, 14, v);
-      const rate = p.mode === 'fall' ? 130 : 700 * p.skid * smoothstep(1, 10, v) + 330 * carve + powder * 210 * smoothstep(3, 14, v) + 9 * smoothstep(7, 18, v);
+      const soft = 1 - 0.7 * p.ice, rate = p.mode === 'fall' ? 170 : (820 * p.skid * smoothstep(1, 10, v) + 360 * carve + powder * 260 * smoothstep(3, 14, v) + 12 * smoothstep(7, 18, v)) * soft;
       this.acc = Math.min(this.acc + rate * dt, 36);
       // la nieve sale hacia fuera de la curva (o hacia delante en la frenada)
       const ux = p.vel.x / v, uz = p.vel.z / v, out = -Math.sign(p.brake > 0.3 && v > 5 ? 0 : rig.edgeAngle);
@@ -267,7 +276,7 @@ export class Spray {
         const e = 0.35 + 0.65 * Math.random(), side = out * e * (1.0 + 2.6 * p.skid + 2.0 * carve) + (Math.random() - 0.5) * 0.8;
         const fw = v * lerp(0.22, 0.62, p.brake) * e;
         const up = (0.35 + 2.3 * p.skid + 1.7 * carve + powder * 1.0) * e * smoothstep(0, 11, v) * 1.25 + 0.15;
-        const grain = Math.random() < lerp(0.32, 0.55, p.groom) ? 1 : 0;
+        const grain = Math.random() < lerp(0.38, 0.62, p.groom) ? 1 : 0;
         this.emit(x, y, z, ux * fw - uz * side, up + p.vel.y * 0.3, uz * fw + ux * side, grain ? 0.010 + Math.random() * 0.022 : lerp(0.10, 0.34, Math.random()) * (0.6 + 0.7 * p.skid + 0.35 * carve + 0.4 * powder),
           grain ? 0.4 + Math.random() * 0.4 : 0.45 + Math.random() * 0.65, grain ? 0.95 : lerp(0.22, 0.55, clamp01(p.skid + carve * 0.6 + powder * 0.6)), grain);
       }
@@ -297,7 +306,7 @@ export function makeFlakes(n: number) {
   const m = new THREE.Mesh(g, shader({
     transparent: true, depthWrite: false,
     vertex: /* glsl */ `
-      attribute vec4 iS; uniform float uTime, uStorm; uniform vec3 uWind; varying vec2 vQ; varying float vA; varying vec3 vW;
+      attribute vec4 iS; uniform float uTime, uStorm; uniform vec3 uWind, uEyeV; varying vec2 vQ; varying float vA; varying vec3 vW;
       void main(){
         if (iS.w > 0.34 + uStorm && uStorm < 0.66) { gl_Position = vec4(2.0); vA = 0.0; vQ = vec2(0.0); vW = vec3(0.0); return; }
         vec3 box = vec3(26.0, 12.0, 26.0);
@@ -307,7 +316,8 @@ export function makeFlakes(n: number) {
         float d = -mv.z;
         vA = smoothstep(0.8, 2.5, d) * smoothstep(13.0, 6.0, length(p - cameraPosition)) * (0.35 + 0.65 * fract(iS.w * 7.0 + uTime * 0.6)); vA = mix(vA, smoothstep(0.8, 2.5, d) * smoothstep(13.0, 6.0, length(p - cameraPosition)), uStorm);
         vQ = position.xy; vW = p;
-        mv.xy += position.xy * (0.006 + 0.008 * iS.w) * (1.0 + uStorm * 1.7);
+        float sz = (0.006 + 0.008 * iS.w) * (1.0 + uStorm * 1.7); vec3 ev = mat3(viewMatrix) * uEyeV * 0.012; vec2 t2 = ev.xy + mv.xy / max(d, 0.5) * -ev.z; float tl = length(t2); vec2 ta = tl > 1e-4 ? t2 / tl : vec2(1.0, 0.0);
+        mv.xy += ta * position.x * (sz + min(tl, 0.22)) + vec2(-ta.y, ta.x) * position.y * sz * (1.0 - 0.45 * smoothstep(0.0, 0.2, tl));
         gl_Position = projectionMatrix * mv;
       }`,
     fragment: SHADOWS + /* glsl */ `

@@ -34,7 +34,7 @@ export function makeSnowDetail() {
       const w = noiseTile(u * 3, v * 3, 3) * 0.6;
       // sastrugi: crestas alargadas y asimétricas
       let rip = noiseTile(u * 5 + w * 0.4, v * 16 + w * 1.4, 16) ;
-      rip = 1 - Math.abs(rip);
+      rip = 1 - Math.sqrt(rip * rip + 0.03); // cresta redondeada: el pliegue vivo dibujaba vetas
       let a = rip * rip * 1.2 + noiseTile(u * 9, v * 9, 9) * 0.8;
       for (let o = 0, f = 24, g = 0.34; o < 4; o++, f *= 2, g *= 0.55) a += noiseTile(u * f, v * f, f) * g;
       h[y * n + x] = a;

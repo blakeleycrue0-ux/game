@@ -22,11 +22,11 @@ export function show(fig: Figure, cam: THREE.Camera, far = 170) {
 
 export class Person {
   readonly fig: Figure; readonly rig: Rig;
-  pos = new THREE.Vector3(); heading = 0; speed = 0; act: Act = 'stand'; look = 0; tilt: THREE.Quaternion | null = null;
+  pos = new THREE.Vector3(); heading = 0; speed = 0; act: Act = 'stand'; look = 0; tilt: THREE.Quaternion | null = null; /** agarres en mundo */ hands: [THREE.Vector3, THREE.Vector3] | null = null; /** agachado 0..1 */ low = 0;
   on = true;
   private posed = false;
   constructor(scene: THREE.Object3D, private w: World, outfit: Outfit) { this.fig = new Figure(outfit); this.rig = new Rig(this.fig, w); this.rig.poles = false; scene.add(this.fig.root); this.fig.root.visible = false; }
-  place(x: number, z: number, h: number, act: Act = 'stand') { this.pos.set(x, this.w.height(x, z), z); this.heading = h; this.act = act; this.speed = 0; this.tilt = null; this.on = true; this.yaw = 0; this.posed = false; return this; }
+  place(x: number, z: number, h: number, act: Act = 'stand') { this.pos.set(x, this.w.height(x, z), z); this.heading = h; this.act = act; this.speed = 0; this.tilt = null; this.hands = null; this.low = 0; this.on = true; this.yaw = 0; this.posed = false; return this; }
   /** Gira sobre el sitio sin prisa, con pasos. */
   face(dt: number, h: number) { const a = wrapAngle(h - this.heading); this.yaw += (clamp(a * 3, -1.9, 1.9) - this.yaw) * Math.min(1, dt * 7); this.heading = wrapAngle(this.heading + this.yaw * dt); this.speed += (0 - this.speed) * Math.min(1, dt * 8); }
   private yaw = 0;
@@ -51,7 +51,7 @@ export class Person {
     let look = this.look;
     if (eye && this.act !== 'lie') { const a = wrapAngle(Math.atan2(eye.x - this.pos.x, -(eye.z - this.pos.z)) - this.heading), r = Math.hypot(eye.x - this.pos.x, eye.z - this.pos.z); look = r < 7 && Math.abs(a) < 1.9 ? clamp(a, -1.0, 1.0) : 0; }
     this.look += (look - this.look) * Math.min(1, dt * 4);
-    this.rig.walk(this.posed ? dt : 1, { pos: this.pos, heading: this.heading, speed: this.speed, act: this.act, look: this.look, tilt: this.tilt });
+    this.rig.walk(this.posed ? dt : 1, { pos: this.pos, heading: this.heading, speed: this.speed, act: this.act, look: this.look, tilt: this.tilt, hands: this.hands, low: this.low });
     this.posed = true;
   }
 }
