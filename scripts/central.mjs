@@ -1,4 +1,4 @@
-// Central, radio, alarma, equipos e incidencias, jugando la versión compilada. Uso: node scripts/central.mjs <voces|alarma|doble|equipos|ritmo|seguido|ajustes|mando>
+// Central, radio, alarma, equipos e incidencias, jugando la versión compilada. Uso: node scripts/central.mjs <voces|alarma|doble|equipos|ritmo|seguido|ajustes>
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const want = process.argv[2] ?? 'voces', b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] }), page = await b.newPage({ viewport: want === 'ajustes' ? { width: 844, height: 390 } : { width: 96, height: 64 } }), errs = [];

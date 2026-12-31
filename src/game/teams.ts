@@ -42,6 +42,8 @@ const LOOP: P2[] = [[-38.7, 53], [-38.4, 57], [-36.4, 62], [-37.4, 67]];
 const DOCK: P2 = [39.2, -1257.4];
 
 export class Team {
+  /** El acompañante se aparta para dejar sitio al equipo. */
+  private aside: { q: Person; x: number; z: number; at: Person } | null = null;
   readonly who: [Person, Person]; readonly moto: Moto; readonly root = new THREE.Group(); readonly sled: Sled;
   inc: Incident | null = null; /** motores en marcha a la espera de destino */ ready = false; alert = false; running = false; aboard = false; phase = 'en la base';
   private script: Script | null = null; private dt = 0; private k = [0, 0]; private patient: Person | null = null; private mp = 0; private mr = 0; private wait = 0;
@@ -52,7 +54,7 @@ export class Team {
     scene.add(this.root, this.sled.root); this.reset();
   }
   reset() {
-    const { x, z, h } = this.post.park; this.moto.place(x, z, h); this.sled.load(false); this.sled.place(x - Math.sin(h) * 3.1, z + Math.cos(h) * 3.1, h); this.script = null; this.inc = null; this.patient = null; this.ready = this.alert = this.running = this.aboard = false; this.phase = 'en la base'; this.k = [0, 0];
+    const { x, z, h } = this.post.park; this.moto.place(x, z, h); this.sled.load(false); this.sled.place(x - Math.sin(h) * 3.1, z + Math.cos(h) * 3.1, h); this.script = null; this.aside = null; this.inc = null; this.patient = null; this.ready = this.alert = this.running = this.aboard = false; this.phase = 'en la base'; this.k = [0, 0];
     this.who.forEach((p, i) => { const q = this.post.idle[i]; p.place(q.out[0][0], q.out[0][1], q.h, q.act); p.pos.y += q.dy; p.on = true; }); this.last.set(x, 0, z); this.who.forEach((p, i) => this.lastP[i].copy(p.pos)); this.pose(1);
   }
   /** puede hacerse cargo de otro aviso */
@@ -71,6 +73,8 @@ export class Team {
   get loaded() { return !!this.patient; }
 
   // ---------------------------------------------------------------- a pie
+  /** Alguien camina justo delante en la misma dirección: se espera a que pase. En las puertas entran de uno en uno. */
+  private crowded(p: Person) { const s = Math.sin(p.heading), c = -Math.cos(p.heading); return [...this.who, ...(this.mate?.who ?? [])].some((q) => { if (q === p || q.speed < 0.2) return false; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz); return d < 0.95 && dx * s + dz * c > 0.12 * d && Math.cos(q.heading - p.heading) > 0.2; }); }
   /** Avanza (1) o vuelve (-1) por el camino entre su sitio y la moto. */
   private *walk(dir: 1 | -1, v: number): Script {
     const end = [false, false]; const late = [0, 0.5];
@@ -79,6 +83,7 @@ export class Team {
         if (end[i] || (late[i] -= this.dt) > 0) continue; const p = this.who[i], W = this.post.idle[i], n = W.out.length;
         if (p.act !== 'stand') { p.act = 'stand'; late[i] = 0.55; continue; } // se levanta o deja la herramienta
         const t = clamp(this.k[i], 0, n - 1), [x, z] = W.out[t], last = dir > 0 ? t === n - 1 : t === 0;
+        if (this.crowded(p)) { p.speed = damp(p.speed, 0, 10, this.dt); continue; }
         if (p.go(this.dt, x, z, last ? Math.min(v, 1.8) : v, !last)) { if (last) end[i] = true; else this.k[i] = t + dir; }
       }
       if (end[0] && end[1]) return; yield;
@@ -148,7 +153,7 @@ export class Team {
     const e = this.pos.x >= p.pos.x ? 1 : -1, up = Math.sign(this.pos.z - p.pos.z) || 1; yield* this.drive(this.route([p.pos.x + e * 2.9, p.pos.z - up * 1.4]), 13.5, 1.5);
     this.running = false; this.h.state(i, 'EN ATENCIÓN'); this.phase = 'atendiendo'; this.h.say(n, `${n} en el punto.`, 'Empezamos la valoración.'); yield* this.leave();
     // uno a cada lado del herido
-    const f = i.friends[0]; if (f) f.act = 'stand'; const H = p.heading, ax = Math.sin(H), az = -Math.cos(H), beside = (s: number, d = 0.78, a = 0.15): P2 => [p.pos.x - az * d * s + ax * a, p.pos.z + ax * d * s + az * a], s0 = (this.who[0].pos.x - p.pos.x) * -az + (this.who[0].pos.z - p.pos.z) * ax >= 0 ? 1 : -1;
+    const f = i.friends[0]; if (f) { f.act = 'stand'; this.aside = { q: f, x: p.pos.x - e * 2.7, z: p.pos.z + up * 0.5, at: p }; } const H = p.heading, ax = Math.sin(H), az = -Math.cos(H), beside = (s: number, d = 0.78, a = 0.15): P2 => [p.pos.x - az * d * s + ax * a, p.pos.z + ax * d * s + az * a], s0 = (this.who[0].pos.x - p.pos.x) * -az + (this.who[0].pos.z - p.pos.z) * ax >= 0 ? 1 : -1;
     const reach = function* (this: Team, to: P2[]): Script { let done = false; while (!done) { done = true; for (const j of [0, 1]) { const q = this.who[j]; if (!q.go(this.dt, to[j][0], to[j][1], 1.6)) done = false; else { const w = Math.atan2(p.pos.x - q.pos.x, -(p.pos.z - q.pos.z)); q.face(this.dt, w); if (Math.abs(wrapAngle(w - q.heading)) > 0.2) done = false; } } yield; } };
     yield* reach.call(this, [beside(s0), beside(-s0, 1.25, -0.5)]); this.who[0].act = 'work'; this.who[1].act = 'radio'; let t = 0; while (t < 9) { t += this.dt; yield; }
     this.h.say(n, FIND[m.need]); this.who[1].act = 'work'; t = 0; while (t < 13) { t += this.dt; yield; } if (p.act !== 'sit' || m.need !== 'manta') p.act = 'lie'; this.who.forEach((q) => { q.act = 'stand'; });
@@ -178,10 +183,10 @@ export class Team {
 
   // ---------------------------------------------------------------- cada paso
   tick(dt: number, me: { x: number; z: number }) {
-    this.dt = dt; if (this.script?.next().done) this.script = null; const m = this.moto, s = this.sled;
+    this.dt = dt; if (this.script?.next().done) this.script = null; const b = this.aside; if (b) { if (!b.q.on || !this.inc) this.aside = null; else if (b.q.go(dt, b.x, b.z, 1.3)) { b.q.face(dt, Math.atan2(b.at.pos.x - b.q.pos.x, -(b.at.pos.z - b.q.pos.z))); if (this.phase === 'evacuando') this.aside = null; } } const m = this.moto, s = this.sled;
     if (!this.aboard && m.speed > 0) m.vel.set(0, 0, 0);
     if (m.speed > 0.05) s.pull(m.pos.x - Math.sin(m.heading) * 1.56, m.pos.z + Math.cos(m.heading) * 1.56);
-    const close = Math.hypot(m.pos.x - me.x, m.pos.z - me.z) < 260; if (close || m.speed < 0.05) s.update(dt); else s.pos.y = this.h.world.height(s.pos.x, s.pos.z);
+    const far = Math.hypot(m.pos.x - me.x, m.pos.z - me.z), close = far < 260; this.root.visible = s.root.visible = far < 480; /* más lejos no llega a un píxel */ if (close || m.speed < 0.05) s.update(dt); else s.pos.y = this.h.world.height(s.pos.x, s.pos.z);
     this.pose(dt); if (this.aboard) this.ride();
     if (this.patient && s.loaded) { const p = this.patient; p.act = 'lie'; p.heading = s.heading; p.tilt = this.pq.copy(s.root.quaternion).multiply(this.q2.setFromAxisAngle(UP, s.heading)); p.pos.copy(this.v.set(0, 0.10, -0.02).applyMatrix4(s.root.matrixWorld)); }
     if (close && m.speed > 0.4) { const a = Math.sin(m.heading), c = -Math.cos(m.heading), t = this.h.tracks; t.trail('m' + this.name, m.pos.x - a * 0.5, m.pos.z - c * 0.5, a, c, 0.27, 0.8); t.trail('s' + this.name, s.pos.x, s.pos.z, Math.sin(s.heading), -Math.cos(s.heading), 0.30, 0.5); } else { this.h.tracks.cut('m' + this.name); this.h.tracks.cut('s' + this.name); }

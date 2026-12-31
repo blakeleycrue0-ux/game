@@ -276,7 +276,7 @@ export class Game {
   private nearest(i: Incident) { return this.able(i.mission) ? this.teams.filter((t) => t.free).sort((a, b) => Math.hypot(a.where.x - i.x, a.where.z - i.z) - Math.hypot(b.where.x - i.x, b.where.z - i.z))[0] ?? null : null; }
   /** Abre una incidencia: la persona ya está en su sitio, vaya quien vaya. */
   private open(m: Mission): Incident {
-    const i = this.ops.open(m, this.d.day.clock); i.due = this.ops.t + 45;
+    const i = this.ops.open(m, this.d.day.clock); i.due = this.ops.t + 45; if (!this.able(m)) i.left = Infinity; // solo Alfa puede: se espera a que quiera
     if (m.evac !== 'cuerda') this.lay(i); if (m.prio === 'máxima') this.emergency(i); return i;
   }
   private kin: (o: (typeof CLOTHES)[number]) => Person;
@@ -298,13 +298,13 @@ export class Game {
     hud.ask('Central', `Patrulla Alfa, aquí Central. ${m.call.join(' ')} ${m.place}. Prioridad ${i.prio}. Confirma disponibilidad.`, [
       { label: 'Recibido, voy para allá', run: () => { this.tell('Alfa recibido. Vamos para allá.'); this.told = true; this.take(i); } },
       ...t.map((q) => ({ label: `Que salga ${q.name}`, run: () => { this.tell(`Central, que salga ${q.name}.`); this.assign(i, q); idle(); } })),
-      ...(t.length ? [] : [{ label: 'Ahora no puedo', run: () => { this.tell('Central, ahora no puedo.'); this.say('Central', 'Entendido. El aviso queda pendiente.'); i.due = this.ops.t + 60; idle(); } }])], { sec: 26, end: () => { i.due = this.ops.t; idle(); }, prio: i.prio === 'máxima' ? PRIO.critica : PRIO.mision });
+      ...(t.length ? [] : [{ label: 'Ahora no puedo', run: () => { this.tell('Central, ahora no puedo.'); this.say('Central', 'Entendido. El aviso queda pendiente.'); i.due = this.ops.t + 280; idle(); } }])], { sec: 26, end: () => { i.due = this.ops.t + (t.length ? 0 : 200); idle(); }, prio: i.prio === 'máxima' ? PRIO.critica : PRIO.mision });
   }
   private told = false;
   /** Un equipo de apoyo se hace cargo. */
   assign(i: Incident, t: Team) {
     if (!t.free || !live(i)) return; const old = this.teams.find((q) => q.inc === i); if (old) old.recall();
-    this.ops.set(i, 'ASIGNADA', t.name); i.ctx = undefined; const say = (w: string, x: string) => this.d.hud.say(w, x, false, PRIO.equipos);
+    this.ops.set(i, 'ASIGNADA', t.name); i.ctx = undefined; const { air } = this.d.hud, say = (w: string, x: string) => this.d.hud.say(w, x, false, PRIO.mision); air.drop((l) => l !== air.now && l.who === t.name && l.prio === PRIO.equipos); // lo que iba a decir ya no viene a cuento
     say('Central', `${t.name}, aquí Central. ${i.mission.call[0]} ${i.mission.place}.`); say(t.name, `Recibido, Central. ${t.name} sale hacia el punto.`); t.go(i);
   }
   /** El jugador se hace cargo. Lo que tuviera entre manos queda pendiente, tal como estaba. */
@@ -699,7 +699,7 @@ export class Game {
   map() {
     const { hud } = this.d; if (hud.open || this.free) return;
     const o = this.sled.by ? [] : [{ x: this.sled.pos.x, z: this.sled.pos.z, label: 'Camilla' }];
-    hud.showMap({ x: this.pos.x, z: this.pos.z, heading: this.heading }, this.target, [...(Math.hypot(this.sled.pos.x - BASE.x, this.sled.pos.z - BASE.z) > 60 ? o : []), ...this.ops.active.filter((i) => i !== this.inc).map((i) => ({ x: i.x, z: i.z, hot: true, label: `${i.id}. ${i.by ?? 'Pendiente'}` })), ...this.teams.filter((t) => t.aboard && Math.hypot(t.pos.x - BASE.x, t.pos.z - BASE.z) > 60).map((t) => ({ x: t.pos.x, z: t.pos.z, label: t.name }))]);
+    hud.showMap({ x: this.pos.x, z: this.pos.z, heading: this.heading }, this.target, [...(Math.hypot(this.sled.pos.x - BASE.x, this.sled.pos.z - BASE.z) > 60 ? o : []), ...this.ops.active.filter((i) => i !== this.inc).map((i) => ({ x: i.x, z: i.z, hot: true, label: `${i.id}. ${i.by ?? 'Pendiente'}` })), ...this.teams.filter((t) => t.aboard && Math.hypot(t.pos.x - BASE.x, t.pos.z - BASE.z) > 60).map((t) => ({ x: t.pos.x, z: t.pos.z, label: t.name[0] }))]);
   }
 
   /** Acciones disponibles ahora mismo. */

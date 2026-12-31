@@ -30,7 +30,7 @@ export class Board {
   }
   set(i: Incident, state: State, by: Unit | null = i.by, result: string | null = null) {
     if (i.state === state && i.by === by) return; i.state = state; i.by = by; if (result) i.result = result; i.log.push({ t: this.t, state, by });
-    if (state === 'PENDIENTE') { i.left = PATIENCE[i.prio]; i.vehicles = []; }
+    if (state === 'PENDIENTE') { if (isFinite(i.left)) i.left = PATIENCE[i.prio]; i.vehicles = []; }
   }
   /** abiertas, de más a menos urgente */
   get active() { return this.list.filter(live).sort((a, b) => LEVEL[b.prio] - LEVEL[a.prio] || a.id - b.id); }

@@ -108,7 +108,7 @@ h2 { font-size: 26px; line-height: 1.15; font-weight: 600; letter-spacing: -.015
 #menu { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; overflow: auto; touch-action: auto;
   padding: calc(9vh + var(--t)) calc(6vw + var(--r)) calc(28px + var(--b)) calc(6vw + var(--l)); transition: opacity .45s; }
 #menu:not(.dim) { background: linear-gradient(100deg, rgb(14 24 42 / .58), rgb(14 24 42 / .22) 46%, transparent 68%); }
-#menu.off { opacity: 0; pointer-events: none; }
+#menu.off { opacity: 0; } #menu.off, #menu.off * { pointer-events: none !important; } /* los enlaces de créditos no deben quedarse con los toques */
 #menu.dim { background: rgb(16 26 44 / .42); }
 h1 { font-weight: 500; font-size: clamp(46px, 8.4vw, 112px); line-height: .96; letter-spacing: -.045em; text-shadow: 0 2px 40px rgb(12 34 74 / .35); }
 #ms { margin-top: 14px; font-size: 18px; max-width: 34em; text-shadow: 0 1px 12px rgb(12 34 74 / .6); }
@@ -155,9 +155,9 @@ body[data-pad].has-touch #act kbd { display: block; }
 #padB { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
 #padB span { min-width: 34px; padding: 4px 8px; text-align: center; font-size: 15px; border-radius: 3px; color: #59626d; background: #e2e4e4; }
 #padB span.on { background: #171b21; color: #fff; }
-#padF { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 28px; margin-top: 20px; font-size: 15px; }
-#padF label { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; } #padF input { accent-color: #171b21; min-height: 28px; } #padF [type=range] { grid-column: 1 / -1; width: 100%; } #padF [type=checkbox] { width: 20px; height: 20px; }
-#padF output { font-variant-numeric: tabular-nums; }
+:is(#padF, #optsF) { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 28px; margin-top: 20px; font-size: 15px; }
+:is(#padF, #optsF) label { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; } :is(#padF, #optsF) input { accent-color: #171b21; min-height: 28px; } :is(#padF, #optsF) [type=range] { grid-column: 1 / -1; width: 100%; } :is(#padF, #optsF) [type=checkbox] { width: 20px; height: 20px; }
+:is(#padF, #optsF) output { font-variant-numeric: tabular-nums; }
 :is(#pads, #opts) dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 28px; margin-top: 20px; text-shadow: none; } :is(#pads, #opts) dl div { display: flex; gap: 10px; } :is(#pads, #opts) dt { font-weight: 600; flex: none; } :is(#pads, #opts) dd { font-size: 15px; font-weight: 400; letter-spacing: 0; line-height: 1.4; color: #3d454f; }
 :is(#pads, #opts) .done { margin-top: 22px; width: 100%; height: 52px; border-radius: 4px; background: #171b21; color: #fff; font-size: 17px; font-weight: 600; } :is(#pads, #opts) .plain { text-shadow: none; text-decoration-color: #9aa1a9; }
 
@@ -174,7 +174,10 @@ body[data-pad].has-touch #act kbd { display: block; }
 #radio[data-urge="1"] { box-shadow: inset 3px 0 #e0392c; }
 #bRadio { position: relative; } #bCount { position: absolute; right: 2px; top: 5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #c0241a; color: #fff; font-size: 12px; line-height: 17px; text-shadow: none; } #bCount[hidden] { display: none; }
 [data-subs="0"] #radio:not([data-led=wait]) #says { display: none; } [data-subs="0"] #radio:not([data-led=wait]) header { margin-bottom: 0; }
-#optsF h3 { margin: 18px 0 0; font-size: 16px; font-weight: 600; } #optsF p { margin: 8px 0 10px; font-size: 15px; line-height: 1.4; color: #3d454f; text-shadow: none; }
-#optsF .pick { display: flex; margin-top: 8px; border: 1px solid #171b21; border-radius: 4px; overflow: hidden; } #optsF .pick button { flex: 1; min-height: 46px; font-size: 16px; font-weight: 500; color: #171b21; text-shadow: none; } #optsF .pick button + button { border-left: 1px solid #171b21; } #optsF .pick [aria-pressed=true] { background: #171b21; color: #fff; }
-@media (max-width: 620px) and (orientation: portrait) { #alarm { top: calc(136px + var(--t)); } #hud:has(#alarm.on) #radio { top: calc(206px + var(--t)); } }
+#optsF > :is(h3, .pick, p) { grid-column: 1 / -1; } #optsF h3 { margin: 10px 0 0; font-size: 16px; font-weight: 600; } #optsF p { margin: 0; font-size: 15px; line-height: 1.4; color: #3d454f; text-shadow: none; }
+#optsF .pick { display: flex; border: 1px solid #171b21; border-radius: 4px; overflow: hidden; } #optsF .pick button { flex: 1; min-height: 46px; font-size: 16px; font-weight: 500; color: #171b21; text-shadow: none; } #optsF .pick button + button { border-left: 1px solid #171b21; } #optsF .pick [aria-pressed=true] { background: #171b21; color: #fff; }
+@media (max-width: 620px) and (orientation: portrait) { #alarm { top: calc(136px + var(--t)); } #hud:has(#alarm.on) #radio { top: calc(226px + var(--t)); } #radio.ask { width: auto; } }
 @media (max-height: 460px) { #alarm { top: calc(8px + var(--t)); padding: 6px 12px; } #alarm p { font-size: 14px; } }
+
+/* apaisado y bajo: el aviso no tapa el objetivo, y mientras Central espera respuesta el botón de acción se aparta */
+@media (max-height: 460px) { #alarm { left: calc(50% + 26px); max-width: 42vw; padding: 7px 12px 8px 10px; gap: 10px; } #alarm b { font-size: 15px; } #alarm p { font-size: 14px; } #hud:has(#radio.on[data-led=wait]) #act { visibility: hidden; } }

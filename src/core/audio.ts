@@ -17,7 +17,7 @@ export class Sound {
   private heli!: { out: GainNode; air: BiquadFilterNode; slap: GainNode; am: GainNode; depth: GainNode; lfo: OscillatorNode; whine: GainNode; o1: OscillatorNode; o2: OscillatorNode; jet: GainNode; jf: BiquadFilterNode; tail: GainNode; to: OscillatorNode };
   private hiss!: { g: GainNode; f: BiquadFilterNode }; private crackle!: GainNode; private diesel!: { g: GainNode; o: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode; am: GainNode; lfo: OscillatorNode };
   private tick = 0; private touched = false;
-  /** salida común, tras el limitador */ private master!: GainNode; private bus!: Record<Way, AudioNode>; private vox!: GainNode; private siren!: { g: GainNode; o: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode; pan: StereoPannerNode };
+  /** salida común, tras el limitador */ private master!: GainNode; private bus!: Record<Way, AudioNode>; private vox!: GainNode; private siren!: { g: GainNode; o: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode; pan: StereoPannerNode; low: GainNode };
   private playing: AudioScheduledSourceNode[] = []; private turn = 0;
   muted = false; /** volumen de las voces 0..1 */ volume = 0.9; /** voces activadas */ voices = true;
 
@@ -29,7 +29,7 @@ export class Sound {
       // todo pasa por un limitador: varias fuentes a la vez no saturan. El ambiente baja un poco cuando alguien habla
       const lim = c.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 14; lim.attack.value = 0.003; lim.release.value = 0.16;
       this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 1; this.out = c.createGain(); this.out.gain.value = 0.8;
-      this.out.connect(this.master); this.master.connect(lim).connect(c.destination);
+      this.out.connect(this.master); const end = c.createGain(); end.gain.value = 0.7; /* el limitador del navegador sube el nivel por su cuenta */ this.master.connect(lim).connect(end).connect(c.destination);
       this.speakers(c);
       const b = (this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate)), d = b.getChannelData(0);
       let p = 0;
@@ -80,7 +80,7 @@ export class Sound {
     const horn = F('bandpass', 1300, 0.55), dry = G(0.9), echo = c.createDelay(1), fb = G(0.34), wet = G(0.4), air = F('lowpass', 2600), pa = (this.pa = G(1)); echo.delayTime.value = 0.21; horn.connect(clip(2.6)).connect(dry).connect(pa); dry.connect(echo).connect(air).connect(wet).connect(pa); air.connect(fb).connect(echo); pa.connect(this.vox);
     this.bus = { near, field, own, face, pa: horn };
     // sirena electromecánica: dos sierras en paralelo que suben y bajan, por una bocina
-    const o = c.createOscillator(), o2 = c.createOscillator(), f = F('bandpass', 900, 0.8), g = G(0), pan = c.createStereoPanner(); o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = o2.frequency.value = 300; const half = G(0.35); o.connect(f); o2.connect(half).connect(f); f.connect(g).connect(pan).connect(this.master); o.start(); o2.start(); this.siren = { g, o, o2, f, pan };
+    const o = c.createOscillator(), o2 = c.createOscillator(), f = F('bandpass', 900, 0.8), g = G(0), pan = c.createStereoPanner(); o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = o2.frequency.value = 300; const half = G(0.35); o.connect(f); o2.connect(half).connect(f); const low = G(1); f.connect(g).connect(low).connect(pan).connect(this.master); o.start(); o2.start(); this.siren = { g, o, o2, f, pan, low };
   }
   private pa!: GainNode; private wail = 0;
   setMuted(m: boolean) { this.muted = m; if (this.c) this.master.gain.setTargetAtTime(m ? 0 : 1, this.c.currentTime, 0.05); }
@@ -138,7 +138,7 @@ export class Sound {
   }
   /** Corta la voz que suena. */
   hush() { this.turn++; const c = this.c; for (const s of this.playing) try { s.stop(); } catch { /* aún no había empezado */ } this.playing = []; if (c) { for (const g of [this.hiss.g, this.crackle]) { g.gain.cancelScheduledValues(c.currentTime); g.gain.setTargetAtTime(0, c.currentTime, 0.03); } this.duck(0); } }
-  private duck(sec: number) { const g = this.out.gain, t = this.c!.currentTime; g.cancelScheduledValues(t); if (sec > 0) g.setTargetAtTime(0.42, t, 0.08); g.setTargetAtTime(0.8, t + sec, 0.25); }
+  private duck(sec: number) { const t = this.c!.currentTime; for (const [g, low, full] of [[this.out.gain, 0.42, 0.8], [this.siren.low.gain, 0.4, 1]] as const) { g.cancelScheduledValues(t); if (sec > 0) g.setTargetAtTime(low, t, 0.08); g.setTargetAtTime(full, t + sec, 0.25); } }
   private async play(way: Way, list: Clip[], at: number) {
     const c = this.c!, me = ++this.turn;
     try {

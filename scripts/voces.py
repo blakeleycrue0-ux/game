@@ -35,9 +35,9 @@ if asr:
     def hear(x, sr):
         s = r.create_stream(); s.accept_waveform(sr, np.concatenate([np.zeros(sr // 3, 'f4'), x, np.zeros(sr // 2, 'f4')])); r.decode_stream(s); return s.result.text.strip()
 
-def trim(x, sr):
-    n = sr // 100; e = np.array([np.sqrt(np.mean(x[i:i + n] ** 2)) for i in range(0, len(x) - n, n)]); k = np.where(e > max(.004, e.max() * .03))[0]
-    x = x[max(0, k[0] - 2) * n:(k[-1] + 5) * n].copy(); f = sr // 100; x[:f] *= np.linspace(0, 1, f); x[-f * 2:] *= np.linspace(1, 0, f * 2); return x
+def trim(x, sr):  # sin comerse la consonante inicial: «Pista» sonaba a «Vista»
+    n = sr // 100; e = np.array([np.sqrt(np.mean(x[i:i + n] ** 2)) for i in range(0, len(x) - n, n)]); k = np.where(e > max(.0025, e.max() * .012))[0]
+    x = x[max(0, k[0] - 4) * n:(k[-1] + 5) * n].copy(); f = sr // 100; x[:f] *= np.linspace(0, 1, f); x[-f * 2:] *= np.linspace(1, 0, f * 2); return x
 def level(x):  # mismo volumen percibido para todas; pico limitado con suavidad
     a = np.abs(x); x = x * (.13 / np.sqrt(np.mean(x[a > a.max() * .05] ** 2))); return np.tanh(x * 1.1) / 1.1
 

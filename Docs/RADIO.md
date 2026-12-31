@@ -1,20 +1,45 @@
-# Radio: cómo funciona y cómo añadir voces
+# Radio: cómo funciona y cómo cambiar las voces
 
-**Hoy no hay ninguna voz grabada.** Cada mensaje es texto en el panel de la radio, con sonidos generados por código: apertura del canal, siseo y crujidos muy bajos, y pitido de fin. El personal de montaña suena con más interferencia que Central.
+**Todos los mensajes de radio tienen voz.** Son voces **sintéticas**, generadas en un ordenador con Piper, sin servicios de pago ni conexión. **No son grabaciones de personas.** Los archivos van dentro del juego, así que suenan igual en cualquier navegador y no dependen de la voz del dispositivo (no se usa `SpeechSynthesis`).
 
-## Añadir una voz
+## Cómo suena un mensaje
 
-1. Graba la frase y guárdala con el nombre de la tabla, en `mp3`, `m4a`, `ogg` o `wav`. Por ejemplo, `central_….mp3`.
-2. Deja el archivo en `src/assets/voces/`.
+- **Turno de palabra** (`src/core/air.ts`): nunca hablan dos a la vez. Hay cuatro prioridades: charla, equipos, misión y crítica. Una emergencia crítica corta lo que se esté diciendo; lo cortado se repite una sola vez. La charla no hace cola y los mensajes de equipos caducan al minuto.
+- **Canales** (`src/core/audio.ts`): emisora cercana, emisora de montaña (menos señal y más ruido), tu propia voz, cara a cara (sin filtro) y megafonía de la base (con eco, se pierde al alejarte).
+- **Apertura y cierre de canal**, ruido moderado, ambiente más bajo mientras alguien habla y un limitador en la salida para que nada sature.
+- **Ajustes**, en el menú «Radio y avisos»: volumen, voces sí o no, subtítulos y frecuencia de los avisos. Sin voces, los subtítulos quedan siempre activos.
+
+## Reparto
+
+| Quién | Voz de Piper | Tono |
+|---|---|---|
+| Central, operadora, megafonía, puesto médico, equipo médico, pasajera | `es_ES-sharvard-medium`, voz femenina | según el personaje |
+| Alfa (tú), accidentado | `es_ES-davefx-medium` | original; algo más agudo |
+| Bravo, remontes, mecánico, sanitario, compañero | `es_MX-ald-medium` | según el personaje |
+| Charlie, apoyo, accidentada | `es_MX-claude-high` | según el personaje |
+| Piloto, ambulancia, pasajero | `es_ES-sharvard-medium`, voz masculina | según el personaje |
+
+Con cinco voces base para 19 personajes, algunos se parecen. Autores y licencias, en `Docs/RECURSOS.md`.
+
+## Poner tus propias grabaciones
+
+1. Graba la frase y guárdala en `src/assets/voces/` con el nombre de la tabla, en `mp3`, `m4a`, `ogg` o `wav`. Borra el `mp3` sintético del mismo nombre.
+2. Ejecuta `python3 scripts/voces.py` como se indica abajo, para actualizar `duraciones.json`. No toca los archivos que ya existen.
 3. Ejecuta `npm run build`.
 
-El juego la reproduce con filtro de radio mientras el texto sigue en pantalla. Si falta el archivo de una frase, esa frase se queda en texto.
+También vale grabar el mensaje entero: el juego busca primero el texto completo y, si no está, frase a frase. El nombre de cualquier texto sale con `game.voiceId('Central', 'texto exacto')` en la consola, abriendo el juego con `?dev`. Usa solo grabaciones tuyas o con licencia compatible y anótalas en `Docs/RECURSOS.md`.
 
-Notas:
+## Regenerar las sintéticas
 
-- El nombre sale de quién habla y del texto. Si cambias el texto, cambia el nombre: vuelve a ejecutar `node scripts/voces.mjs`.
-- Las frases con datos variables (hora, distancia, nombre de la misión) no están en la tabla. Para saber su nombre, abre el juego con `?dev` y escribe en la consola `game.voiceId('Central', 'texto exacto')`.
-- Usa solo grabaciones tuyas o con licencia compatible, y anótalas en `Docs/RECURSOS.md`.
+```bash
+node scripts/voces.mjs catalogo.json
+```
+
+```bash
+python3 scripts/voces.py catalogo.json CARPETA_MODELOS src/assets/voces
+```
+
+El primero recorre el código, saca las frases, escribe la tabla y avisa si alguna no tiene voz. El segundo genera las que falten. Con un modelo Whisper como cuarto argumento, transcribe cada una y repite las que no se entiendan. Los modelos no están en el repositorio.
 
 ## Frases fijas
 

@@ -11,9 +11,9 @@ const T = {
     g.walk.place(10, -1280, 0); const at = { x: g.pos.x, z: g.pos.z }; g.begin(G.missions.find((m) => m.id === 'esquiador')); g.finish(g.mission); sim(3);
     ok('cerrar un aviso no te mueve', Math.hypot(g.pos.x - at.x, g.pos.z - at.z) < 0.5); ok('sin pantallas al terminar', !G.hud.open && !g.mission);
     run(() => g.ringing, 90); ok('la radio vuelve a llamar en el valle', g.ringing); g.radio(); sim(0.3); ok('el aviso pide respuesta', G.hud.asking); const first = G.hud.q.text; G.hud.pick(1); sim(1); ok('se puede rechazar', !g.mission && !G.hud.asking);
-    run(() => g.ringing, 90); g.radio(); sim(0.3); ok('llega otro distinto', G.hud.asking && G.hud.q.text !== first, G.hud.q?.text); G.hud.pick(0); sim(4); const m = g.mission; ok('aceptado sin pasar por la base', m && Math.hypot(g.pos.x - at.x, g.pos.z - at.z) < 0.5, m?.title);
+    run(() => g.ringing, 260); g.radio(); sim(0.3); ok('llega otro distinto', G.hud.asking && G.hud.q.text !== first, G.hud.q?.text); G.hud.pick(0); sim(4); const m = g.mission; ok('aceptado sin pasar por la base', m && Math.hypot(g.pos.x - at.x, g.pos.z - at.z) < 0.5, m?.title);
     ok('la camilla la sube otra patrulla', Math.hypot(g.sled.pos.x - m.x, g.sled.pos.z - m.z) < 8, `${Math.round(Math.hypot(g.sled.pos.x - m.x, g.sled.pos.z - m.z))} m`); ok('accidentado en su sitio', g.patient.on && Math.hypot(g.patient.pos.x - m.x, g.patient.pos.z - m.z) < 1);
-    const was = g.patient; g.finish(m); g.walk.place(m.x + 6, m.z + 4, 2.2); sim(8); ok('el accidentado no se borra a tu lado', was.on); g.walk.place(-40, 30, 0); sim(3); ok('se retira cuando nadie lo ve', !was.on);
+    const was = g.patient; g.finish(m); g.walk.place(m.x + 6, m.z + 4, 2.2); G.chase.snapWalk(g.walk); sim(8); ok('el accidentado no se borra a tu lado', was.on); g.walk.place(-40, 30, 0); sim(3); ok('se retira cuando nadie lo ve', !was.on);
     // aviso a mitad de pista
     for (const m of G.missions) g.done[m.id] = 1; g.walk.place(20, -420, 0); g.callT = 0; run(() => g.ringing, 5); g.radio(); sim(0.2); G.hud.pick(0); sim(2); ok('aviso generado cerca y pista abajo', g.mission && g.mission.z < -420 && g.mission.z > -960, `${g.mission?.title}, a ${Math.round(420 + g.mission.z) * -1} m`);
     // helicóptero que recoge al jugador en la pista
