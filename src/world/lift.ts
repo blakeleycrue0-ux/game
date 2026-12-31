@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { smoothstep, wrapAngle } from '../core/math';
-import { shader } from '../shaders';
+import { G, shader } from '../shaders';
 import { Builder, M, structMaterial, type Aabb, type P3 } from './build';
 import { LIFT_BOT, LIFT_TOP, liftX } from './layout';
 import { SIGN } from './signs';
@@ -80,20 +80,21 @@ export function buildLift(f: HeightField, mat: THREE.Material, glass: THREE.Mate
   const wg = wheelGeometry(), wheels = [LIFT_TOP, LIFT_BOT].map((p, st) => { const o = new THREE.Mesh(wg, mat), w = local(st, 0, HUB); o.position.set(w.x, p.y + RAIL, w.z); group.add(o); return o; });
 
   // ---------------------------------------------------------------- cabinas
-  const cg = cabinGeometry(), im = structMaterial(null, { inst: true }), ig = structMaterial(null, { inst: true, glass: true }); im.side = THREE.DoubleSide; ig.side = THREE.DoubleSide;
+  const cg = cabinGeometry(), SEE = 48 ** 2, im = structMaterial(null, { inst: true }), ig = structMaterial(null, { inst: true, glass: true }); im.side = THREE.DoubleSide; ig.side = THREE.DoubleSide;
   const inst = (g: THREE.BufferGeometry, m: THREE.Material, order = 0) => { const o = new THREE.InstancedMesh(g, m, N); o.frustumCulled = false; o.renderOrder = order; group.add(o); return o; };
-  const body = inst(cg.body, im), pane = inst(cg.pane, ig, 58), leaf = [-1, 1].map((s) => [inst(cg.leaf(s), im), inst(cg.leafPane(s), ig, 59)]);
+  const body = inst(cg.body, im), trim = inst(cg.trim, im), pane = inst(cg.pane, ig, 58), leaf = [-1, 1].map((s) => [inst(cg.leaf(s), im), inst(cg.leafPane(s), ig, 59)]);
   const cabs: Cab[] = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, yaw: 0, open: 0, at: -1, k: -1 })), caps: Cap[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Matrix4(), e = new THREE.Euler(); let tau = 0, clock = 0, hold: { tau: number } | null = null;
   const place = () => {
-    caps.length = 0;
+    caps.length = 0; let near = 0; const f = G.uFocus.value as THREE.Vector3;
     for (let i = 0; i < N; i++) {
       const c = sample(tau + (i * total) / N, cabs[i]), sway = c.at < 0 ? Math.sin(clock * 0.9 + i * 2.1) * 0.022 : 0;
-      m.makeRotationFromEuler(e.set(sway, -c.yaw, sway * 0.6, 'YXZ')); m.setPosition(c.x, c.y, c.z); body.setMatrixAt(i, m); pane.setMatrixAt(i, m);
+      m.makeRotationFromEuler(e.set(sway, -c.yaw, sway * 0.6, 'YXZ')); m.setPosition(c.x, c.y, c.z); body.setMatrixAt(i, m); if ((c.x - f.x) ** 2 + (c.y - 3 - f.y) ** 2 + (c.z - f.z) ** 2 < SEE) trim.setMatrixAt(near++, m); pane.setMatrixAt(i, m);
       leaf.forEach((l, j) => { q.makeTranslation(-0.035 * smoothstep(0, 0.2, c.open), 0, (j ? 1 : -1) * 0.44 * c.open).premultiply(m); l[0].setMatrixAt(i, q); l[1].setMatrixAt(i, q); });
       if (c.at >= 0) { const s = Math.sin(c.yaw) * 0.2, k = -Math.cos(c.yaw) * 0.2; caps.push({ x0: c.x + s, z0: c.z + k, x1: c.x - s, z1: c.z - k, r: 0.98, y0: c.y - 4.1, y1: c.y - 1.8 }); }
     }
-    for (const o of [body, pane, ...leaf.flat()]) o.instanceMatrix.needsUpdate = true;
+    trim.count = near; trim.visible = near > 0;
+    for (const o of [body, trim, pane, ...leaf.flat()]) o.instanceMatrix.needsUpdate = true;
   };
   place();
   const out = new THREE.Vector3();
@@ -285,7 +286,7 @@ function cabinGeometry() {
   const wrap = (b: Builder, lv: [number, number][], mat: number, col: number, skip: boolean, t = 0, flip = false) => {
     for (let j = 0; j < lv.length - 1; j++) for (let i = 0; i < pts.length - 1; i++) { if (skip && door(i)) continue; const p = (q: number, l: [number, number]): P3 => [pts[q][0] * l[1] - pts[q][2] * t, l[0], pts[q][1] * l[1] - pts[q][3] * t], a = p(i, lv[j]), c = p(i + 1, lv[j]), d = p(i + 1, lv[j + 1]), e = p(i, lv[j + 1]); flip ? b.quad(a, c, d, e, mat, col) : b.quad(c, a, e, d, mat, col); }
   };
-  const b = new Builder(), g = new Builder(), RED = 0x8e1a12, DARK = 0x1c1f22, LIN = 0xa9a79f;
+  const b = new Builder(), trim = new Builder(), g = new Builder(), RED = 0x8e1a12, DARK = 0x1c1f22, LIN = 0xa9a79f;
   wrap(b, [[-4.03, 0.86], [-3.98, 0.93], [-3.78, 0.975], [-3.22, 1.0]], M.gloss, RED, true); wrap(b, [[-3.22, 1.004], [-3.15, 1.004]], M.paint, DARK, true); wrap(b, [[-2.20, 0.945], [-2.08, 0.93]], M.paint, DARK, false);
   wrap(b, [[-2.08, 0.945], [-1.98, 0.90], [-1.90, 0.70], [-1.875, 0.3], [-1.87, 0.001]], M.gloss, 0xc9c8c2, false); wrap(b, [[-3.98, 0.93], [-3.2, 0.99]], M.plaster, LIN, true, 0.04, true); wrap(b, [[-2.12, 0.92], [-2.08, 0.6], [-2.07, 0.001]], M.plaster, LIN, false, 0.03, true);
   b.quad([-0.84, -4.0, 0.92], [0.84, -4.0, 0.92], [0.84, -4.0, -0.92], [-0.84, -4.0, -0.92], M.rubber, 0x34373a); b.quad([-0.8, -4.03, -0.9], [0.8, -4.03, -0.9], [0.8, -4.03, 0.9], [-0.8, -4.03, 0.9], M.metal, DARK);
@@ -293,7 +294,8 @@ function cabinGeometry() {
   // montantes en las esquinas y junto a la puerta
   for (let i = 0; i < pts.length - 1; i++) if (i === 2 || i === 8 || i === 12 || i === 13 || i === 16 || i === 22) { const q = pts[i]; b.tube([q[0] * 0.998, -3.17, q[1] * 0.998], [q[0] * 0.945, -2.14, q[1] * 0.945], 0.035, M.paint, DARK, 6); }
   for (const z of [D, -D]) b.tube([-HX * 0.95, -4.0, z], [-HX, -3.17, z], 0.03, M.paint, DARK, 6);
-  // bancos, respaldos y asidero
+  // interior y cestas: piezas finas que solo se dibujan de cerca
+  { const b = trim;
   for (const s of [-1, 1]) { b.rbox(-0.72, -3.62, s * 0.76 - 0.2, 0.8, -3.52, s * 0.76 + 0.2, 0.03, M.planks, 0x8a6844); b.box(-0.6, -3.98, s * 0.8 - 0.03, 0.7, -3.62, s * 0.8 + 0.03, M.metal, 0x5d646b); }
   b.tube([0.55, -4.0, 0], [0.55, -2.08, 0], 0.018, M.metal, 0xa8adb2, 8);
   for (const s of [-1, 1]) { // cojín por plaza, respaldo acolchado y calefactor
@@ -302,15 +304,16 @@ function cabinGeometry() {
     b.tube([-0.62, -2.28, s * 0.80], [0.70, -2.28, s * 0.80], 0.014, M.metal, 0xa8adb2, 8); for (const x of [-0.62, 0.70]) b.tube([x, -2.28, s * 0.80], [x, -2.09, s * 0.80], 0.012, M.metal, 0xa8adb2, 6);
   }
   for (let i = 0; i < 9; i++) b.box(-0.8, -4.0, -0.42 + i * 0.105, 0.82, -3.992, -0.40 + i * 0.105, M.rubber, 0x1f2224); // suelo ranurado
-  b.box(-0.45, -2.105, -0.05, 0.45, -2.092, 0.05, M.light, 0xffe2bd); b.box(0.925, -3.02, -0.62, 0.93, -2.78, -0.44, M.paint, 0xd8d6d0); b.box(0.922, -2.90, -0.60, 0.925, -2.87, -0.46, M.paint, 0xb0261a); b.box(0.86, -3.36, -0.12, 0.93, -3.26, 0.12, M.paint, YEL); b.tube([0.85, -3.31, 0], [0.862, -3.31, 0], 0.03, M.paint, 0xb0261a, 10); // luz, normas de uso y llamada de emergencia
+  b.box(-0.45, -2.105, -0.05, 0.45, -2.092, 0.05, M.light, 0xffe2bd); b.box(0.80, -3.62, -0.07, 0.915, -3.46, 0.07, M.paint, YEL); b.tube([0.785, -3.54, 0], [0.80, -3.54, 0], 0.03, M.paint, 0xb0261a, 10); // luz y llamada de emergencia
   // cestas de esquís a los lados de la puerta
   for (const s of [-1, 1]) { b.box(-1.17, -3.9, s * 0.72 - 0.16, -0.98, -3.86, s * 0.72 + 0.16, M.metal, DARK); for (const d of [-0.16, 0, 0.16]) b.box(-1.17, -3.9, s * 0.72 + d - 0.01, -1.15, -3.42, s * 0.72 + d + 0.01, M.metal, DARK); b.box(-1.175, -3.44, s * 0.72 - 0.17, -0.98, -3.41, s * 0.72 + 0.17, M.metal, DARK); }
+  }
   // brazo, amortiguador y pinza
   b.box(-0.5, -1.90, -0.09, 0.5, -1.82, 0.09, M.metal, 0x34383d); b.pipe([[0, -1.84, 0], [0.0, -1.5, 0], [0.30, -1.15, 0], [0.34, -0.45, 0], [0.12, -0.12, 0], [0, -0.06, 0]], 0.055, M.metal, 0x4a5057, 10); b.rbox(-0.10, -0.12, -0.30, 0.10, 0.05, 0.30, 0.03, M.metal, 0x34383d); for (const z of [-0.2, 0.2]) b.tube([-0.05, 0.15, z], [0.05, 0.15, z], 0.075, M.rubber, 0x191b1d, 10);
   const leaf = (s: number) => { const d = new Builder(), q = new Builder(), z0 = s < 0 ? -D : 0, z1 = s < 0 ? 0 : D, X = (y: number) => -HX * (y < -3.2 ? 0.95 + (y + 4) * 0.0625 : 1 - (y + 3.2) * 0.055) - 0.022, st = (y0: number, y1: number, a: number, c: number, m: number, col: number, b2: Builder, o = 0) => { b2.quad([X(y0) - o, y0, a], [X(y0) - o, y0, c], [X(y1) - o, y1, c], [X(y1) - o, y1, a], m, col); };
     st(-3.98, -3.2, z0, z1, M.gloss, RED, d); st(-3.2, -3.12, z0, z1, M.paint, DARK, d); st(-2.2, -2.12, z0, z1, M.paint, DARK, d); for (const [a, c] of [[z0, z0 + 0.035], [z1 - 0.035, z1]]) st(-3.98, -2.12, a, c, M.rubber, DARK, d, 0.006); st(-3.12, -2.2, z0, z1, M.glass, 0xffffff, q); return [d.geometry(), q.geometry()]; };
   const L = { [-1]: leaf(-1), 1: leaf(1) } as Record<number, THREE.BufferGeometry[]>;
-  return { body: b.geometry(), pane: g.geometry(), leaf: (s: number) => L[s][0], leafPane: (s: number) => L[s][1] };
+  return { body: b.geometry(), trim: trim.geometry(), pane: g.geometry(), leaf: (s: number) => L[s][0], leafPane: (s: number) => L[s][1] };
 }
 
 const cableMaterial = () => shader({
