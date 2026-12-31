@@ -1,15 +1,15 @@
 /** GLSL y uniforms compartidos: una única luz, una única niebla, un único revelado para todo el juego. */
 import * as THREE from 'three';
 
-export const SUN_DIR = new THREE.Vector3(-0.72, 0.5, -0.5).normalize();
+export const SUN_DIR = new THREE.Vector3(-0.80, 0.47, 0.20).normalize();
 
 export const G = {
   uTime: { value: 0 },
   uSunDir: { value: SUN_DIR },
-  uSunCol: { value: new THREE.Color(3.05, 2.72, 2.28) },
-  uSkyCol: { value: new THREE.Color(0.42, 0.62, 1.0) },
-  uBounce: { value: new THREE.Color(0.46, 0.53, 0.66) },
-  uFogCol: { value: new THREE.Color(0.5, 0.66, 0.92) },
+  uSunCol: { value: new THREE.Color(3.15, 2.72, 2.16) },
+  uSkyCol: { value: new THREE.Color(0.36, 0.54, 0.92) },
+  uBounce: { value: new THREE.Color(0.42, 0.48, 0.60) },
+  uFogCol: { value: new THREE.Color(0.47, 0.62, 0.88) },
   uNoise: { value: null as THREE.Texture | null },
   uShTree: { value: null as THREE.Texture | null },
   uShTreeM: { value: new THREE.Matrix4() },
@@ -19,6 +19,9 @@ export const G = {
   uBaked: { value: null as THREE.Texture | null },
   uArea: { value: new THREE.Vector4() },
   uFocus: { value: new THREE.Vector3() },
+  /** densidad de la bruma: 1 = día claro */
+  uHaze: { value: 1 },
+  uExpo: { value: 0.345 },
 };
 
 export const COMMON = /* glsl */ `
@@ -26,6 +29,7 @@ precision highp float;
 precision highp sampler2DShadow;
 uniform float uTime;
 uniform vec3 uSunDir, uSunCol, uSkyCol, uBounce, uFogCol, uFocus;
+uniform float uHaze, uExpo;
 uniform sampler2D uNoise;
 uniform highp sampler2DShadow uShTree;
 uniform highp sampler2DShadow uShSkier;
@@ -43,7 +47,7 @@ vec3 applyFog(vec3 c, vec3 wp){
   float k = 1.0 / 420.0;
   float dh = (h1 - h0) * k;
   float avg = abs(dh) < 1e-3 ? exp(-h0*k) : (exp(-h0*k) - exp(-h1*k)) / dh;
-  float od = dist * (0.000045 + 0.00026 * avg);
+  float od = dist * (0.000062 + 0.00030 * avg) * uHaze;
   float s = max(dot(v, uSunDir), 0.0);
   vec3 fc = uFogCol + uSunCol * (0.10 * pow(s, 5.0) + 0.05 * s);
   vec3 T = exp(-od * vec3(0.72, 0.92, 1.25));
@@ -51,7 +55,7 @@ vec3 applyFog(vec3 c, vec3 wp){
 }
 /** Revelado: hombro suave para que la nieve no se queme y un punto de contraste en sombras. */
 vec3 grade(vec3 x){
-  x *= 0.385;
+  x *= uExpo;
   x = (x*(1.42*x + 0.10)) / (x*(1.32*x + 0.62) + 0.10);
   float l = dot(x, vec3(0.2126,0.7152,0.0722));
   x = mix(vec3(l), x, 1.06);
@@ -101,7 +105,7 @@ vec3 snowLight(vec3 N, vec3 V, vec3 wp, float shadow, float ao, float dist){
   vec3 wrap = clamp((nl + vec3(0.06, 0.09, 0.16)) / (1.0 + vec3(0.06, 0.09, 0.16)), 0.0, 1.0);
   vec3 sun = uSunCol * mix(vec3(dif), wrap, 0.7) * shadow;
   vec3 amb = uSkyCol * (0.42 + 0.36 * N.y) + uBounce * 0.12;
-  vec3 c = vec3(0.93, 0.95, 0.975) * (sun + amb * ao);
+  vec3 c = vec3(0.86, 0.885, 0.925) * (sun + amb * ao);
   vec3 H = normalize(uSunDir + V);
   float nh = max(dot(N, H), 0.0);
   float fr = pow(1.0 - max(dot(N, V), 0.0), 4.0);

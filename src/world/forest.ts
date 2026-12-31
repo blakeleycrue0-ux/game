@@ -1,6 +1,6 @@
 /** Distribución del bosque, LODs, impostores y sombra horneada. */
 import * as THREE from 'three';
-import { AREA, FINISH_Z, pisteAt, trailAt, trailExists } from './layout';
+import { AREA, FINISH_Z, liftX, pisteAt, trailAt, trailExists } from './layout';
 import type { HeightField } from './terrain';
 import { fbm2, noise2 } from '../core/noise';
 import { clamp01, lerp, rng, smoothstep } from '../core/math';
@@ -25,7 +25,7 @@ export function* plantForest(f: HeightField, out: { trees: Tree[]; density: Uint
       const a = r(), b = r(), c = r(), d = r(), e = r(), g = r();
       const px = x + (a - 0.5) * step * 0.95, pz = z + (b - 0.5) * step * 0.95;
       const edge = f.edgeAt(px, pz);
-      if (edge < 2.4) continue;
+      if (edge < 2.4 || Math.abs(px - liftX(pz)) < 6.5) continue; // la línea de la telecabina va talada
       const stand = fbm2(px * 0.011 + 3, pz * 0.011, 3); // rodales y claros
       const fine = noise2(px * 0.06, pz * 0.06 + 20);
       let p = 0.40 + stand * 0.75 + fine * 0.16;
@@ -56,7 +56,7 @@ export function* plantForest(f: HeightField, out: { trees: Tree[]; density: Uint
       const s = (kind === 7 ? lerp(0.5, 1.45, g * g + 0.1) : lerp(0.55, 1.22, Math.pow(g, 0.8))) * lerp(0.62, 1, alt) * lerp(0.86, 1.06, clamp01(edge / 40));
       const y = f.height(px, pz) - 0.05;
       trees.push({
-        x: px, y, z: pz, s, rot: r() * 6.283, snow: clamp01(lerp(0.75, 0.42, alt) + noise2(px * 0.02, pz * 0.02 + 9) * 0.3 + (g - 0.5) * 0.4),
+        x: px, y, z: pz, s, rot: r() * 6.283, snow: clamp01(lerp(0.96, 0.70, alt) + noise2(px * 0.02, pz * 0.02 + 9) * 0.3 + (g - 0.5) * 0.4),
         hue: r(), dens: 0, kind,
       });
       const i = Math.round(px - AREA.x0), j = Math.round(pz - AREA.z0);
@@ -103,7 +103,7 @@ export function plantOuter(heightOf: (x: number, z: number) => number, trees: Tr
     if (r() > p * lerp(0.25, 1, alt) * (1 - smoothstep(500, 1100, d) * 0.55)) continue;
     const e = r();
     trees.push({
-      x, z, y: heightOf(x, z) - 0.8, s: lerp(0.7, 1.25, r()), rot: r() * 6.283, snow: 0.35 + r() * 0.4, hue: r(), dens: 0.6,
+      x, z, y: heightOf(x, z) - 0.8, s: lerp(0.7, 1.25, r()), rot: r() * 6.283, snow: 0.6 + r() * 0.4, hue: r(), dens: 0.6,
       kind: e < 0.35 ? 0 : e < 0.6 ? 1 : e < 0.75 ? 2 : e < 0.93 ? 3 : 4,
     });
   }
@@ -123,12 +123,19 @@ vec3 treeLight(vec3 alb, vec3 N, vec3 V, float ao, float snow, float sh, float l
 }
 vec3 leafColor(vec3 c, float hue, float ao){
   c = pow(c, vec3(2.2));
-  c *= mix(vec3(0.90, 0.97, 1.04), vec3(1.12, 1.03, 0.86), hue);
-  return c * 1.30;
+  c *= mix(vec3(0.80, 0.97, 1.02), vec3(1.16, 1.02, 0.84), hue);
+  return c * mix(1.0, 1.42, fract(hue * 7.7));
 }
 `;
 
-const INST_VERT = /* glsl */ `
+/** Variación por ejemplar: anchura de copa e inclinación. Igual en malla, impostor y sombra. */
+const VARY = /* glsl */ `
+float treeWide(float rot){ return 0.80 + 0.46 * fract(rot * 7.13); }
+vec2 treeLean(float rot){ float a = rot * 5.7; return vec2(cos(a), sin(a)) * 0.055 * fract(rot * 3.71); }
+`;
+const treeWide = (rot: number) => 0.80 + 0.46 * ((rot * 7.13) % 1);
+
+const INST_VERT = VARY + /* glsl */ `
 attribute vec4 iP, iR; attribute vec2 aD;
 varying vec3 vW, vN, vLocal; varying vec2 vUv, vD; varying vec4 vI; varying float vDist, vH;
 uniform float uTime; uniform float uProtoH;
@@ -141,8 +148,10 @@ void main(){
   float w = vH * vH * 0.05 + (aD.y < 1.5 ? length(p.xz) * 0.006 : 0.0);
   p.x += sin(uTime * 1.1 + iP.x * 0.3 + p.y * 0.35) * w;
   p.z += cos(uTime * 0.9 + iP.z * 0.3 + p.x * 0.5) * w;
+  p.xz *= treeWide(iR.x);
   vLocal = p;
   vec3 wp = R * p * s + iP.xyz;
+  wp.xz += treeLean(iR.x) * max(p.y, 0.0) * s;
   vW = wp; vN = R * normal; vUv = uv; vD = aD; vI = iR;
   vDist = distance(cameraPosition, iP.xyz);
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
@@ -396,12 +405,13 @@ export class Forest {
         uA: { value: this.atlasA.texture }, uB: { value: this.atlasB.texture }, uImp: this.impRange,
         uSize: { value: this.protos.map((p) => new THREE.Vector2(p.radius, p.height)) },
       },
-      vertex: /* glsl */ `
+      vertex: VARY + /* glsl */ `
         attribute vec4 iP, iR; attribute float iK;
         uniform vec2 uSize[${this.protos.length}]; uniform vec2 uImp;
         varying vec2 vUv; varying vec3 vW, vX, vZ; varying vec4 vI; varying float vDist, vH;
         void main(){
           vec2 sz = uSize[int(iK + 0.5)];
+          sz.x *= treeWide(iR.x);
           vec3 to = cameraPosition - iP.xyz; vDist = length(to);
           float th = atan(to.x, to.z);
           vZ = vec3(sin(th), 0.0, cos(th)); vX = vec3(vZ.z, 0.0, -vZ.x);
@@ -411,6 +421,7 @@ export class Forest {
           vUv = (vec2(k, iK) * tile + 2.0 + q * (tile - 4.0)) / (tile * vec2(${VIEWS}.0, ${this.protos.length}.0));
           vH = q.y;
           vec3 wp = iP.xyz + (vX * (q.x * 2.0 - 1.0) * sz.x + vec3(0.0, mix(-0.3, sz.y, q.y), 0.0)) * iP.w;
+          wp.xz += treeLean(iR.x) * max(wp.y - iP.y, 0.0);
           if (vDist < uImp.x) wp = iP.xyz;
           vW = wp; vI = iR;
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
@@ -487,7 +498,7 @@ export class Forest {
     this.trees.forEach((t, i) => {
       const p = this.protos[t.kind], H = p.height * t.s;
       const m = (f.height(t.x + sx * 10, t.z + sz * 10) - t.y) / 10;
-      A.set([t.x, t.z, H / Math.max(0.22, tan + m), p.radius * t.s], i * 4);
+      A.set([t.x, t.z, H / Math.max(0.22, tan + m), p.radius * t.s * treeWide(t.rot)], i * 4);
       const k = ((Math.round(((th - t.rot) / (Math.PI * 2)) * VIEWS) % VIEWS) + VIEWS) % VIEWS;
       B.set([k, t.kind, 0, 0], i * 4);
     });

@@ -5,6 +5,7 @@ export interface Ground {
   height(x: number, z: number): number;
   normal(x: number, z: number, out: { x: number; y: number; z: number; set(x: number, y: number, z: number): any; normalize(): any }, r?: number): any;
   groomAt(x: number, z: number): number;
+  iceAt?(x: number, z: number): number;
 }
 export interface Obstacle { x: number; y: number; z: number; r: number; h: number; /** radio de ramas bajas: frena sin derribar */ brush?: number }
 export interface Controls { steer: number; brake: number; tuck: number; jump: boolean }
@@ -33,7 +34,7 @@ export class SkierPhysics {
   modeT = 0;
   /** señales para animación, sonido y partículas */
   steer = 0; brake = 0; tuck = 0;
-  yawRate = 0; latAcc = 0; slip = 0; skid = 0; groom = 1; airT = 0; impact = 0; crouch = 0; push = 0; brush = 0;
+  yawRate = 0; latAcc = 0; slip = 0; skid = 0; groom = 1; ice = 0; airT = 0; impact = 0; crouch = 0; push = 0; brush = 0;
   /** lado de la frenada: hacia dónde se cruzan los esquís */
   stopSide = 1;
   landed = 0; crashed = 0;
@@ -75,6 +76,7 @@ export class SkierPhysics {
     this.brake = damp(this.brake, active ? c.brake : 0, c.brake > this.brake ? 6 : 8, dt);
     this.tuck = damp(this.tuck, active && !c.brake ? c.tuck : 0, 4, dt);
     this.groom = damp(this.groom, this.g.groomAt(this.pos.x, this.pos.z), 10, dt);
+    this.ice = damp(this.ice, this.g.iceAt?.(this.pos.x, this.pos.z) ?? 0, 8, dt);
     if (this.mode === 'air') this.air(dt, c);
     else this.ground(dt, c);
     this.collide();
@@ -97,7 +99,7 @@ export class SkierPhysics {
     let ux = Math.sin(this.heading), uz = -Math.cos(this.heading);
     if (!fall) {
       const as = Math.abs(this.steer);
-      const grip = lerp(11.5, 8.4, powder);
+      const grip = lerp(11.5, 8.4, powder) * (1 - 0.28 * this.ice);
       const low = 1.75 * (0.35 + 0.65 * as);
       const carve = (grip * (0.45 + 0.62 * as)) / Math.max(v, 0.5);
       let w = Math.min(low, carve) * Math.sign(this.steer) * smoothstep(0, 0.35, as);
@@ -129,7 +131,7 @@ export class SkierPhysics {
     const before = Math.hypot(vf, vs);
     if (!fall) {
       // ---- agarre lateral del canto (limitado): define carving frente a derrape
-      const hold = lerp(15.5, 10.0, powder) * (1 - 0.35 * this.brake) * (1 + 0.1 * Math.abs(this.steer));
+      const hold = lerp(15.5, 10.0, powder) * (1 - 0.42 * this.ice) * (1 - 0.35 * this.brake) * (1 + 0.1 * Math.abs(this.steer));
       const dv = Math.min(Math.abs(vs), hold * dt + Math.abs(vs) * 2.2 * dt);
       const vs2 = vs - Math.sign(vs) * dv;
       // un giro limpio conserva casi toda la velocidad; uno derrapado la gasta en nieve
@@ -146,7 +148,7 @@ export class SkierPhysics {
     if (fall) dec = lerp(5.4, 6.4, powder);
     else {
       dec += lerp(0.36, 0.85, powder) + powder * 0.035 * v;
-      dec += this.brake * lerp(6.8, 6.0, powder) * lerp(0.62, 1, smoothstep(3, 14, v));
+      dec += this.brake * lerp(6.8, 6.0, powder) * (1 - 0.38 * this.ice) * lerp(0.62, 1, smoothstep(3, 14, v));
       dec += Math.abs(Math.sin(this.slip)) * lerp(3.4, 3.8, powder);
       dec += Math.abs(this.steer) * 0.35;
     }

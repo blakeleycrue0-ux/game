@@ -15,6 +15,8 @@ export class ChaseCamera {
   private slope = 0;
   private shake = 0;
   private follow = 11;
+  /** separación añadida, p. ej. con la camilla enganchada */
+  extra = 0;
   private n = new THREE.Vector3();
 
   constructor(private field: HeightField) {}
@@ -23,7 +25,7 @@ export class ChaseCamera {
     this.yaw = p.heading;
     this.focus.set(p.pos.x, p.pos.y + 1.1, p.pos.z);
     this.roll.set(0);
-    this.fov = 58; this.dist = 4.7; this.pitchH = 1.75; this.shake = 0;
+    this.fov = 58; this.dist = 3.1 + this.extra; this.pitchH = 1.1; this.shake = 0;
     this.slope = 0;
     this.update(1, p);
   }
@@ -45,12 +47,12 @@ export class ChaseCamera {
     const gA = this.field.height(p.pos.x + sx * look, p.pos.z + sz * look);
     this.slope = damp(this.slope, clamp((gA - p.pos.y) / look, -0.6, 0.2), 2.4, dt);
     const fast = smoothstep(4, 26, v);
-    this.dist = damp(this.dist, lerp(4.5, 5.5, fast) + (p.mode === 'fall' ? 0.8 : 0), 2.2, dt);
-    this.pitchH = damp(this.pitchH, lerp(1.35, 1.12, fast) - this.slope * 1.7 * 1.0 - p.tuck * 0.18, 2.2, dt);
+    this.dist = damp(this.dist, lerp(3.05, 3.75, fast) + this.extra + (p.mode === 'fall' ? 0.7 : 0), 2.2, dt);
+    this.pitchH = damp(this.pitchH, lerp(0.95, 0.80, fast) + this.extra * 0.28 - this.slope * 1.7 * 1.0 - p.tuck * 0.18, 2.2, dt);
     const portrait = clamp(1 / c.aspect - 0.8, 0, 1.4);
-    const d = this.dist * (1 + portrait * 0.12);
+    const d = this.dist * (1 + portrait * 0.06);
     const pos = c.position.set(this.focus.x - sx * d, this.focus.y + this.pitchH - this.slope * d * 0.55, this.focus.z - sz * d);
-    const ground = this.field.height(pos.x, pos.z) + 0.95;
+    const ground = this.field.height(pos.x, pos.z) + 0.75;
     if (pos.y < ground) pos.y = ground;
     // temblor leve por velocidad e impacto; nunca rotacional fuerte
     this.shake = damp(this.shake, 0, 7, dt) + p.impact * dt * 1.6;
@@ -61,9 +63,9 @@ export class ChaseCamera {
     c.up.set(0, 1, 0);
     c.lookAt(this.n);
     c.rotateZ(-this.roll.step(clamp(p.latAcc / 9.81, -1.2, 1.2) * 0.045, dt));
-    this.fov = damp(this.fov, lerp(56, 73, smoothstep(6, 29, v)), 1.8, dt);
+    this.fov = damp(this.fov, lerp(54, 68, smoothstep(6, 29, v)), 1.8, dt);
     // en vertical se abre el campo para no perder los lados de la pista
-    const f = c.aspect < 1 ? 2 * Math.atan(Math.tan((this.fov * Math.PI) / 360) * lerp(1, 1.38, clamp((1 - c.aspect) / 0.55, 0, 1))) * 57.2958 : this.fov;
+    const f = c.aspect < 1 ? 2 * Math.atan(Math.tan((this.fov * Math.PI) / 360) * lerp(1, 1.24, clamp((1 - c.aspect) / 0.55, 0, 1))) * 57.2958 : this.fov;
     if (Math.abs(c.fov - f) > 0.01) { c.fov = f; c.updateProjectionMatrix(); }
     c.updateMatrixWorld();
   }

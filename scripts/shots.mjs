@@ -17,7 +17,7 @@ page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU
 page.on('pageerror', (e) => console.log('[pageerror]', e.stack?.slice(0, 800)));
 const t0 = Date.now();
 await page.goto(`${url}?dev&fixed&q=${arg('q', 'alta')}${arg('touch', '') ? '&touch' : ''}`);
-await page.waitForFunction(() => window.game?.state === 'menu', null, { timeout: 180000 });
+await page.waitForFunction(() => window.game?.state === 'menu', null, { timeout: 30000 });
 console.log('carga', ((Date.now() - t0) / 1000).toFixed(1), 's');
 await page.evaluate(() => game.manual(true));
 

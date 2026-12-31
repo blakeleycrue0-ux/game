@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { AREA, heightAt, pisteAt, trailAt, trailExists, type Surface } from './layout';
-import { clamp, clamp01 } from '../core/math';
+import { AREA, heightAt, iceAt, PADS, pisteAt, trailAt, trailExists, type Surface } from './layout';
+import { clamp, clamp01, smoothstep } from '../core/math';
 import { COMMON, G, SHADOWS, SNOW, shader } from '../shaders';
 
 /** Rejilla de alturas a 1 m. La física y la malla leen exactamente los mismos datos. */
@@ -10,6 +10,10 @@ export class HeightField {
   readonly h = new Float32Array(this.nx * this.nz);
   readonly groom = new Uint8Array(this.nx * this.nz);
   readonly edge = new Float32Array(this.nx * this.nz);
+  /** rejilla de 2 m. R: hielo, G: nieve pisoteada (explanadas), 0..255 */
+  readonly sx = (AREA.w >> 1) + 1;
+  readonly sz = (AREA.d >> 1) + 1;
+  readonly surf = new Uint8Array(this.sx * this.sz * 4);
 
   /** Genera por franjas para poder pintar el progreso de carga. */
   *generate(): Generator<number> {
@@ -23,6 +27,15 @@ export class HeightField {
       }
       if (j % 48 === 0) yield j / this.nz;
     }
+    for (let j = 0; j < this.sz; j++)
+      for (let i = 0; i < this.sx; i++) {
+        const x = AREA.x0 + i * 2, z = AREA.z0 + j * 2, o = (j * this.sx + i) * 4;
+        let t = 0;
+        for (const p of PADS) t = Math.max(t, smoothstep(4, -3, Math.max(Math.abs(x - p.x) - p.hx, Math.abs(z - p.z) - p.hz)));
+        this.surf[o] = 255 * iceAt(x, z, this.groomAt(x, z)) * (1 - t);
+        this.surf[o + 1] = 255 * t;
+        this.surf[o + 3] = 255;
+      }
   }
 
   height(x: number, z: number) {
@@ -45,6 +58,10 @@ export class HeightField {
     const i = Math.round(clamp(x - AREA.x0, 0, this.nx - 1)), j = Math.round(clamp(z - AREA.z0, 0, this.nz - 1));
     return this.groom[j * this.nx + i] / 255;
   }
+  iceAt(x: number, z: number) {
+    const i = Math.round(clamp((x - AREA.x0) / 2, 0, this.sx - 1)), j = Math.round(clamp((z - AREA.z0) / 2, 0, this.sz - 1));
+    return this.surf[(j * this.sx + i) * 4] / 255;
+  }
   edgeAt(x: number, z: number) {
     const i = Math.round(clamp(x - AREA.x0, 0, this.nx - 1)), j = Math.round(clamp(z - AREA.z0, 0, this.nz - 1));
     return this.edge[j * this.nx + i];
@@ -65,7 +82,7 @@ export class Terrain {
   lodScale = 1;
 
   constructor(readonly field: HeightField, snowDetail: THREE.Texture, density: Uint8Array) {
-    this.material = terrainMaterial(this.bakeNormals(density), snowDetail);
+    this.material = terrainMaterial(this.bakeNormals(density), snowDetail, surfTexture(field));
     for (let z = AREA.z0; z < AREA.z0 + AREA.d; z += CHUNK)
       for (let x = AREA.x0; x < AREA.x0 + AREA.w; x += CHUNK) {
         const mesh = new THREE.Mesh(undefined, this.material);
@@ -187,22 +204,31 @@ export class Terrain {
   }
 }
 
-function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture) {
+function surfTexture(f: HeightField) {
+  const t = new THREE.DataTexture(f.surf, f.sx, f.sz, THREE.RGBAFormat);
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
+function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture, surf: THREE.Texture) {
   return shader({
-    uniforms: { uNorm: { value: normals }, uDetail: { value: detail } },
+    uniforms: { uNorm: { value: normals }, uDetail: { value: detail }, uSurf: { value: surf } },
     vertex: /* glsl */ `
       attribute float aLat;
       varying vec3 vW; varying float vLat;
       void main(){ vW = position; vLat = aLat; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragment: SHADOWS + SNOW + /* glsl */ `
       varying vec3 vW; varying float vLat;
-      uniform sampler2D uNorm, uDetail;
+      uniform sampler2D uNorm, uDetail, uSurf;
       void main(){
         vec2 uv = (vW.xz - uArea.xy) / uArea.zw;
         vec4 t = texture2D(uNorm, (uv * uArea.zw + 0.5) / (uArea.zw + 1.0));
         vec3 N; N.xz = t.rg * 2.0 - 1.0; N.y = sqrt(max(0.05, 1.0 - dot(N.xz, N.xz)));
         float groom = t.b, ao = t.a;
         vec3 toC = cameraPosition - vW; float dist = length(toC); vec3 V = toC / dist;
+
+        vec2 sf = texture2D(uSurf, (uv * uArea.zw * 0.5 + 0.5) / (uArea.zw * 0.5 + 1.0)).rg;
 
         // --- nieve virgen: ondulación de viento a dos escalas
         vec2 d1 = texture2D(uDetail, vW.xz * 0.085).rg - 0.5;
@@ -227,18 +253,38 @@ function terrainMaterial(normals: THREE.Texture, detail: THREE.Texture) {
         // --- cordón de nieve removida en el borde
         float rim = groom * (1.0 - groom) * 4.0;
         vec2 clod = (texture2D(uDetail, vW.xz * 0.23).rg - 0.5) * 1.5 + (texture2D(uDetail, vW.xz * 0.7).rg - 0.5) * 0.9 * f2;
+        // --- explanadas: pisadas y rodadas superpuestas, sin peinar
+        vec2 tr1 = texture2D(uDetail, vW.xz * 0.31).rg - 0.5, tr2 = texture2D(uDetail, vW.zx * 0.83 + 0.2).rg - 0.5;
+        packed = mix(packed, tr1 * 1.25 * f1 + tr2 * 0.75 * f2 + d3 * 0.4, sf.g);
+        // --- hielo: el viento se lleva la capa suelta; superficie lisa con estrías
+        float ice = smoothstep(0.30, 0.62, sf.r + (texture2D(uNoise, vW.xz * 0.11).r - 0.5) * 0.55);
+        packed = mix(packed, scr * vec2(0.5, 0.2) + d3 * 0.12, ice);
         vec2 dn = mix(wild, packed, groom) + clod * rim * f1;
 
         N = normalize(N + vec3(dn.x, 0.0, dn.y));
         float cav = texture2D(uDetail, vW.xz * 0.085).b;
         ao *= mix(1.0, 0.86 + 0.28 * cav, f1 * (1.0 - groom * 0.7));
-        ao *= 1.0 - 0.10 * (0.5 - 0.5 * cos(vLat * pitch)) * vis * fresh * groom;
+        ao *= 1.0 - 0.10 * (0.5 - 0.5 * cos(vLat * pitch)) * vis * fresh * groom * (1.0 - max(ice, sf.g));
+        // microrrelieve: grano y pequeñas oclusiones a pocos metros
+        float mic = texture2D(uDetail, vW.xz * 1.35).b * 0.6 + texture2D(uDetail, vW.zx * 0.53 + 0.4).b * 0.4;
+        float f0 = 1.0 - smoothstep(3.0, 22.0, dist);
+        ao *= 1.0 + (mic - 0.42) * (0.34 * f0 + 0.12 * f1) * (1.0 - ice * 0.8);
 
         float sh = min(treeShadow(vW, 0.0016), skierShadow(vW, 0.002));
         vec3 c = snowLight(N, V, vW, sh, ao, dist);
-        // variación de tono muy leve: la nieve pisada es algo más densa y fría
-        c *= mix(vec3(1.0), vec3(0.955, 0.972, 0.995), groom);
-        c *= 0.97 + 0.06 * texture2D(uNoise, vW.xz * 0.0041).r;
+        // tono: polvo claro y seco, pisada más densa y fría, hielo azul grisáceo
+        float big = texture2D(uNoise, vW.xz * 0.0041).r, midv = texture2D(uNoise, vW.xz * 0.027 + 0.3).r;
+        vec3 tone = mix(vec3(1.0, 0.997, 0.99), vec3(0.925, 0.950, 0.985), groom);
+        tone *= 0.93 + 0.10 * big + 0.05 * midv;
+        tone = mix(tone, vec3(0.86, 0.885, 0.92), sf.g * (0.45 + 0.55 * midv));
+        c *= tone;
+        if (ice > 0.01) {
+          float fr = 0.03 + 0.6 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+          vec3 R = reflect(-V, N);
+          vec3 sky = mix(vec3(0.60, 0.73, 0.93), vec3(0.21, 0.40, 0.80), clamp(R.y * 2.2, 0.0, 1.0));
+          float sp = pow(max(dot(R, uSunDir), 0.0), 90.0);
+          c = mix(c, c * vec3(0.70, 0.815, 0.90) + sky * fr + uSunCol * sp * 0.55 * sh, ice * 0.85);
+        }
         gl_FragColor = vec4(grade(applyFog(c, vW)), 1.0);
       }`,
   });

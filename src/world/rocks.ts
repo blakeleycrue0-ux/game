@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AREA, FINISH_Z, pisteAt, TRAIL } from './layout';
+import { AREA, FINISH_Z, PADS, pisteAt, TRAIL } from './layout';
 import type { HeightField } from './terrain';
 import type { Tree } from './forest';
 import { noise2 } from '../core/noise';
@@ -12,7 +12,7 @@ export function placeRocks(f: HeightField, trees: Tree[]): Rock[] {
   const r = rng(404), out: Rock[] = [];
   const add = (x: number, z: number, s: number) => {
     if (x < AREA.x0 + 5 || x > -AREA.x0 - 5 || z < AREA.z0 + 5 || z > AREA.z0 + AREA.d - 5) return;
-    if (f.edgeAt(x, z) < 2.2 + s) return;
+    if (f.edgeAt(x, z) < 2.2 + s || PADS.some((p) => Math.abs(x - p.x) < p.hx + 6 + s && Math.abs(z - p.z) < p.hz + 6 + s)) return;
     for (const o of out) if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + s) ** 2 * 0.35) return;
     out.push({ x, z, y: f.height(x, z) - s * 0.12, r: s, sy: lerp(0.62, 1.05, r()), rot: r() * 6.283, kind: (r() * 4) | 0 });
   };
@@ -23,7 +23,7 @@ export function placeRocks(f: HeightField, trees: Tree[]): Rock[] {
     }
   };
   // crestón de la cima y miradores
-  cluster(-34, 34, 14, 4.4, 13); cluster(36, 40, 12, 3.6, 12); cluster(-58, 8, 9, 3.2, 10); cluster(44, -14, 7, 2.4, 8); cluster(-46, -58, 7, 2.6, 8); cluster(-8, 78, 10, 4.2, 14);
+  cluster(-98, 44, 14, 4.4, 13); cluster(36, 66, 12, 3.6, 10); cluster(-70, -18, 9, 3.2, 10); cluster(44, -14, 7, 2.4, 8); cluster(-46, -58, 7, 2.6, 8); cluster(-4, 84, 10, 3.6, 9);
   cluster(66, -120, 7, 2.9, 8);
   // hitos repartidos por la bajada
   for (const z of [-205, -300, -455, -575, -700, -800, -905, -1010, -1105]) {

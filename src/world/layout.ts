@@ -3,7 +3,8 @@
  * Convención: metros, Y arriba, se baja hacia -Z, derecha = +X.
  */
 import { clamp01, lerp, smoothstep } from '../core/math';
-import { fbm2, noise2, ridged2 } from '../core/noise';
+import { fbm2, noise2 } from '../core/noise';
+import { alpsHeight } from './alps';
 
 /** Zona jugable de alta resolución. */
 export const AREA = { x0: -384, z0: -1376, w: 768, d: 1472 };
@@ -69,6 +70,27 @@ export function profile(z: number) {
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
 
+/** Explanadas construidas: base de rescate, puesto médico del valle y estaciones de la telecabina. */
+export interface Pad { x: number; z: number; hx: number; hz: number; blend: number; y: number; ax: number; az: number }
+const pad = (x: number, z: number, hx: number, hz: number, blend: number, ax: number, az: number): Pad => ({ x, z, hx, hz, blend, ax, az, y: 0 });
+export const BASE = pad(-48, 38, 30, 25, 18, -18, 32);
+export const AID = pad(50, -1262, 20, 17, 16, 28, -1262);
+export const LIFT_TOP = pad(62, 44, 10, 11, 12, 50, 44);
+export const LIFT_BOT = pad(-66, -1292, 10, 11, 14, -52, -1292);
+export const PADS = [BASE, AID, LIFT_TOP, LIFT_BOT];
+const padDist = (p: Pad, x: number, z: number) => {
+  const a = Math.abs(x - p.x) - p.hx, b = Math.abs(z - p.z) - p.hz;
+  return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
+};
+/** Línea de la telecabina: recta entre estaciones, cruza la pista por encima. */
+export const liftX = (z: number) => lerp(LIFT_TOP.x, LIFT_BOT.x, (LIFT_TOP.z - z) / (LIFT_TOP.z - LIFT_BOT.z));
+
+/** Placas de hielo en la pista: donde el viento barre y donde más se frena. */
+export function iceAt(x: number, z: number, groom: number) {
+  const a = noise2(x * 0.045 + 31, z * 0.03 - 7) + noise2(x * 0.13, z * 0.09 + 5) * 0.35;
+  return groom * smoothstep(0.42, 0.66, a) * smoothstep(-40, -110, z);
+}
+
 export interface Surface {
   /** 0 = nieve virgen, 1 = pista pisada */
   groom: number;
@@ -87,6 +109,7 @@ export function surfaceAt(x: number, z: number, out: Surface): Surface {
     const t = Math.abs(x - tx) - th * te + noise2(z * 0.09, 11.2) * 0.9;
     e = Math.min(e, t);
   }
+  for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 30 && Math.abs(z - p.z) < p.hz + 30) e = Math.min(e, padDist(p, x, z) - 1.5);
   out.edge = e;
   out.groom = smoothstep(0.9, -0.9, e);
   return out;
@@ -117,6 +140,15 @@ export const KICKERS = [
 ];
 
 export function heightAt(x: number, z: number, s: Surface): number {
+  let y = naturalHeight(x, z, s);
+  for (const p of PADS) {
+    const d = padDist(p, x, z);
+    if (d < p.blend) y = lerp(p.y, y, smoothstep(0, p.blend, d));
+  }
+  return y;
+}
+
+function naturalHeight(x: number, z: number, s: Surface): number {
   surfaceAt(x, z, s);
   let y = macro(x, z);
   const off = smoothstep(-2, 26, s.edge);
@@ -145,23 +177,16 @@ export function heightAt(x: number, z: number, s: Surface): number {
   return y;
 }
 
-/** Altura del entorno lejano (cordilleras y fondo de valle). */
+/** Entorno: relieve real de los Alpes, fundido con la ladera jugable a lo largo de 700 m. */
 export function farHeight(x: number, z: number): number {
-  const dx = x * 0.9, dz = z + 900;
-  const d = Math.sqrt(dx * dx + dz * dz);
-  // distancia al rectángulo jugable: garantiza continuidad en la costura
-  const ox = Math.max(0, Math.abs(x) - 384), oz = Math.max(0, z - 96, -1376 - z);
-  const near = smoothstep(40, 1000, Math.sqrt(ox * ox + oz * oz));
-  let far = -130 + 26 * noise2(x * 0.0012, z * 0.0012);
-  const m = smoothstep(1700, 6400, d);
-  const warp = noise2(x * 0.0003 + 7, z * 0.0003) * 700;
-  const r = ridged2((x + warp) * 0.00026 + 2.4, (z - warp) * 0.00026 + 0.7, 7);
-  far += m * (Math.pow(r, 2.2) * 2050 + r * 160);
-  // contrafuertes y canales: detalle que se lee a contraluz
-  far += m * (1 - Math.abs(noise2(x * 0.0016 + 3, z * 0.0016))) * r * 150;
-  far += smoothstep(1100, 2400, d) * (1 - m) * fbm2(x * 0.0021, z * 0.0021, 4) * 90;
-  if (near >= 1) return far;
-  return lerp(heightAt(x, z, tmp), far, near);
+  const d = areaDist(x, z), far = alpsHeight(x, z);
+  if (d >= 760) return far;
+  // detalle propio del monte en la transición, para que la costura no quede lisa
+  const w = smoothstep(20, 760, d);
+  return lerp(heightAt(x, z, tmp), far, w) + fbm2(x * 0.006, z * 0.006, 3) * 14 * w * (1 - w) * 4;
 }
+/** Distancia al rectángulo jugable. */
+export const areaDist = (x: number, z: number) =>
+  Math.hypot(Math.max(0, AREA.x0 - x, x - AREA.x0 - AREA.w), Math.max(0, z - AREA.z0 - AREA.d, AREA.z0 - z));
 const tmp: Surface = { groom: 0, edge: 0 };
-
+for (const p of PADS) p.y = naturalHeight(p.ax, p.az, tmp);
