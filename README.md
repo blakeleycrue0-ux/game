@@ -35,7 +35,7 @@ npm run dev
 | Usar lo que tienes cerca | △ | E | Botón con texto |
 | Poner o quitar esquís, bajar de la moto | □ | F | Botón redondo |
 | Moto: gas, freno | R2, L2 | ↑, ↓ | Gas, Freno |
-| Correr | Stick a fondo | Mayús | Palanca a fondo |
+| Correr | Stick a fondo | WASD | Palanca a fondo |
 | Esprintar | R2, a pie | Mayús | Palanca a fondo |
 | Agacharse | L2, a pie | X | — |
 | Radio, plano | L1, Create | R, M | Iconos de arriba |
