@@ -139,12 +139,12 @@ dt { font-size: 15px; } dd { font-size: 34px; font-weight: 500; letter-spacing: 
 
 #menu .plain.yes::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #fff; }
 body[data-pad] #menu button:focus, body[data-pad] nav button:focus { outline: 3px solid #fff; outline-offset: 3px; }
-body[data-pad] #sheet button:focus, body[data-pad] #pads :is(button, input):focus { outline: 3px solid #171b21; outline-offset: 1px; }
+body[data-pad] #sheet button:focus, body[data-pad] :is(#pads, #opts) :is(button, input):focus { outline: 3px solid #171b21; outline-offset: 1px; }
 body[data-pad] .touch, body[data-pad] #bSwap { display: none !important; }
 body[data-pad].has-touch #act kbd { display: block; }
-#pads { position: fixed; inset: 0; display: grid; overflow: auto; padding: calc(20px + var(--t)) calc(20px + var(--r)) calc(20px + var(--b)) calc(20px + var(--l)); background: rgb(12 18 28 / .5); visibility: hidden; opacity: 0; transition: opacity .2s, visibility .2s; touch-action: pan-y; }
-#pads.on { visibility: visible; opacity: 1; }
-#pads section { width: min(620px, 100%); margin: auto; padding: 24px; border-radius: 6px; background: #f3f3f1; color: #171b21; touch-action: pan-y; }
+:is(#pads, #opts) { position: fixed; inset: 0; display: grid; overflow: auto; padding: calc(20px + var(--t)) calc(20px + var(--r)) calc(20px + var(--b)) calc(20px + var(--l)); background: rgb(12 18 28 / .5); visibility: hidden; opacity: 0; transition: opacity .2s, visibility .2s; touch-action: pan-y; }
+:is(#pads, #opts).on { visibility: visible; opacity: 1; }
+:is(#pads, #opts) section { width: min(620px, 100%); margin: auto; padding: 24px; border-radius: 6px; background: #f3f3f1; color: #171b21; touch-action: pan-y; }
 #padP { margin-top: 8px; font-size: 17px; color: #3d454f; min-height: 2.6em; }
 .live { display: flex; align-items: center; gap: 24px; margin-top: 14px; }
 .stick { position: relative; flex: none; width: 84px; height: 84px; border-radius: 50%; border: 1.5px solid #8b939c; }
@@ -158,8 +158,23 @@ body[data-pad].has-touch #act kbd { display: block; }
 #padF { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 28px; margin-top: 20px; font-size: 15px; }
 #padF label { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; } #padF input { accent-color: #171b21; min-height: 28px; } #padF [type=range] { grid-column: 1 / -1; width: 100%; } #padF [type=checkbox] { width: 20px; height: 20px; }
 #padF output { font-variant-numeric: tabular-nums; }
-#pads dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 28px; margin-top: 20px; text-shadow: none; } #pads dl div { display: flex; gap: 10px; } #pads dt { font-weight: 600; flex: none; } #pads dd { font-size: 15px; font-weight: 400; letter-spacing: 0; line-height: 1.4; color: #3d454f; }
-#pads .done { margin-top: 22px; width: 100%; height: 52px; border-radius: 4px; background: #171b21; color: #fff; font-size: 17px; font-weight: 600; } #pads .plain { text-shadow: none; text-decoration-color: #9aa1a9; }
+:is(#pads, #opts) dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 28px; margin-top: 20px; text-shadow: none; } :is(#pads, #opts) dl div { display: flex; gap: 10px; } :is(#pads, #opts) dt { font-weight: 600; flex: none; } :is(#pads, #opts) dd { font-size: 15px; font-weight: 400; letter-spacing: 0; line-height: 1.4; color: #3d454f; }
+:is(#pads, #opts) .done { margin-top: 22px; width: 100%; height: 52px; border-radius: 4px; background: #171b21; color: #fff; font-size: 17px; font-weight: 600; } :is(#pads, #opts) .plain { text-shadow: none; text-decoration-color: #9aa1a9; }
 
 #credit { font-size: 12px; line-height: 1.45; opacity: .78; margin: 10px 0 0; max-width: 40ch; } #credit a { color: inherit; text-underline-offset: 2px; pointer-events: auto; }
 #radio:not([data-led=wait]) #ropts { display: none; }
+
+/* emergencia general */
+#alarm { position: absolute; left: 50%; top: calc(64px + var(--t)); transform: translateX(-50%); display: flex; gap: 12px; align-items: center; width: max-content; max-width: min(520px, calc(100vw - 40px)); padding: 10px 16px 11px 12px; border-radius: 4px; background: #a3150e; color: #fff; text-shadow: none; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+#alarm.on { opacity: 1; visibility: visible; }
+#alarm > i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; animation: beacon .85s ease-in-out infinite; }
+#alarm b { display: block; font-size: 16px; line-height: 1.25; font-weight: 600; } #alarm p { margin: 1px 0 0; font-size: 15px; line-height: 1.3; }
+@keyframes beacon { 50% { opacity: .15; } }
+@media (prefers-reduced-motion: reduce) { #alarm > i { animation: none; } }
+#radio[data-urge="1"] { box-shadow: inset 3px 0 #e0392c; }
+#bRadio { position: relative; } #bCount { position: absolute; right: 2px; top: 5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #c0241a; color: #fff; font-size: 12px; line-height: 17px; text-shadow: none; } #bCount[hidden] { display: none; }
+[data-subs="0"] #radio:not([data-led=wait]) #says { display: none; } [data-subs="0"] #radio:not([data-led=wait]) header { margin-bottom: 0; }
+#optsF h3 { margin: 18px 0 0; font-size: 16px; font-weight: 600; } #optsF p { margin: 8px 0 10px; font-size: 15px; line-height: 1.4; color: #3d454f; text-shadow: none; }
+#optsF .pick { display: flex; margin-top: 8px; border: 1px solid #171b21; border-radius: 4px; overflow: hidden; } #optsF .pick button { flex: 1; min-height: 46px; font-size: 16px; font-weight: 500; color: #171b21; text-shadow: none; } #optsF .pick button + button { border-left: 1px solid #171b21; } #optsF .pick [aria-pressed=true] { background: #171b21; color: #fff; }
+@media (max-width: 620px) and (orientation: portrait) { #alarm { top: calc(136px + var(--t)); } #hud:has(#alarm.on) #radio { top: calc(206px + var(--t)); } }
+@media (max-height: 460px) { #alarm { top: calc(8px + var(--t)); padding: 6px 12px; } #alarm p { font-size: 14px; } }

@@ -222,12 +222,19 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   b.box(px + 0.35, 0.44, 43.1 - 0.9 + 0.0, px + 0.36, 0.45, 43.1 - 0.89, M.planks, C.pine);
 
   furnish(b, g);
+  // alarma: mástil con bocina y girofaro entre la casa y el garaje, y dos avisadores dentro
+  const MAST = { x: -44.7, z: 46.15, y: 5.5 }; b.tube([MAST.x, 0, MAST.z], [MAST.x, MAST.y, MAST.z], 0.06, M.metal, C.steel, 10, 0.05); b.solid.push({ x0: MAST.x - 0.07, x1: MAST.x + 0.07, z0: MAST.z - 0.07, z1: MAST.z + 0.07, y0: 0, y1: MAST.y });
+  b.tube([MAST.x + 0.04, 4.85, MAST.z], [MAST.x + 0.22, 4.85, MAST.z], 0.06, M.metal, 0x5d6268, 12); b.tube([MAST.x + 0.22, 4.85, MAST.z], [MAST.x + 0.62, 4.85, MAST.z], 0.06, M.paint, C.red, 20, 0.23); b.tube([MAST.x + 0.55, 4.85, MAST.z], [MAST.x + 0.56, 4.85, MAST.z], 0.19, M.rubber, C.black, 18);
+  b.box(MAST.x - 0.12, 1.25, MAST.z - 0.2, MAST.x - 0.05, 1.65, MAST.z + 0.1, M.paint, 0xb8bcc0);
+  const BEACON: [number, number, number][] = [[MAST.x, MAST.y, MAST.z], [-46.16, 2.98, 40.0], [-55.34, 2.86, 42.35]];
+  for (const [x, y, z] of BEACON) { b.tube([x, y, z], [x, y + 0.05, z], 0.105, M.metal, C.black, 16); b.tube([x, y + 0.05, z], [x, y + 0.17, z], 0.085, M.gloss, 0x5a0f0a, 16, 0.075); b.tube([x, y + 0.17, z], [x, y + 0.2, z], 0.075, M.gloss, 0x5a0f0a, 16, 0.03); }
   const mat = structMaterial(sign), glass = structMaterial(sign, { glass: true }), group = new THREE.Group();
   const add = (bb: Builder, m: THREE.Material, y: number, order = 0) => { const o = new THREE.Mesh(bb.geometry(), m); o.position.y = y; o.updateMatrixWorld(); o.matrixAutoUpdate = false; o.renderOrder = order; group.add(o); return o; };
   const house = add(b, mat, BASE.y); add(g, glass, BASE.y, 60);
   // puerta corredera de dos hojas
   const leaves = [-1, 1].map((s) => { const d = new Builder(), q = new Builder(); const w = DOOR.w / 2; const z0 = s < 0 ? -w : 0, z1 = s < 0 ? 0 : w; const x = DOOR.x + 0.10; for (const [a, c, l, k] of [[z0, z0 + 0.08, 0.06, 2.42], [z1 - 0.08, z1, 0.06, 2.42], [z0, z1, 0.06, 0.55], [z0, z1, 2.32, 2.42]]) d.box(x, l, DOOR.z + a, x + 0.07, k, DOOR.z + c, M.paint, C.red); q.quad([x + 0.035, 0.55, DOOR.z + z1], [x + 0.035, 0.55, DOOR.z + z0], [x + 0.035, 2.32, DOOR.z + z0], [x + 0.035, 2.32, DOOR.z + z1], M.glass, 0xffffff); const o = new THREE.Group(); o.add(new THREE.Mesh(d.geometry(), mat)); const gl = new THREE.Mesh(q.geometry(), glass); gl.renderOrder = 61; o.add(gl); o.position.y = BASE.y; group.add(o); return o; });
   let open = 0;
+  const lit = BEACON.map(([x, y, z]) => { const q = new Builder(); q.tube([x, y + 0.045, z], [x, y + 0.175, z], 0.093, M.light, 0xff2010, 16, 0.083); q.tube([x, y + 0.175, z], [x, y + 0.208, z], 0.083, M.light, 0xff2010, 16, 0.032); const o = new THREE.Mesh(q.geometry(), mat); o.position.y = BASE.y; o.visible = false; group.add(o); return o; });
   G.uInMin.value.set(R.x0 - 0.02, BASE.y - 0.5, R.z0 - 0.02); G.uInMax.value.set(R.x1 + 0.02, BASE.y + H + 0.04, R.z1 + 0.02);
 
   // ---------------------------------------------------------------- puesto médico del valle
@@ -261,8 +268,11 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
     lamps: [...posts, { x: DOOR.x + 1.6, y: BASE.y + 3.6, z: 40, p: 8, day: 0 }, { x: GAR.x1 + 1.2, y: BASE.y + 3.0, z: (GAR.z0 + GAR.z1) / 2, p: 6, day: 0 }, { x: PAD_H.x, y: BASE.y + 3.4, z: PAD_H.z, p: 6, day: 0 }, { x: X0 - 2, y: A.y + 2.6, z: A.z, p: 7, day: 0 }],
     /** solo lo que da sombra */
     casters: [house, aid, ...lift.casters],
+    /** quien más cruza la puerta principal */ guests: [] as { x: number; z: number }[],
+    /** girofaros: 0 apagados, 1 emergencia general. `glow` es el destello de este instante */ alarm: { on: 0, glow: 0, at: new THREE.Vector3(), mast: new THREE.Vector3(MAST.x + 0.6, BASE.y + 4.85, MAST.z) },
     update(dt: number, px: number, pz: number) {
-      const want = Math.hypot(px - DOOR.x, pz - DOOR.z) < 3.4 ? 1 : 0;
+      const by = (x: number, z: number) => Math.hypot(x - DOOR.x, z - DOOR.z) < 3.4, want = by(px, pz) || this.guests.some((q) => by(q.x, q.z)) ? 1 : 0;
+      { const a = this.alarm, w = Math.max(0, Math.sin(G.uTime.value * 7.4)); a.glow = a.on * w ** 3; lit.forEach((o) => { o.visible = a.glow > 0.12; }); const inside = px > R.x0 && px < R.x1 && pz > R.z0 && pz < R.z1, k = inside ? (px < -55.1 ? 2 : 1) : 0; a.at.set(BEACON[k][0] + (k ? -0.35 : 0.3), BASE.y + BEACON[k][1] + (k ? -0.25 : 0.1), BEACON[k][2]); }
       open += (want - open) * (1 - Math.exp(-6 * dt));
       const k = this.clinic; const e = k.open * k.open * (3 - 2 * k.open); flaps[0].rotation.y = -e * 1.75; flaps[1].rotation.y = e * 1.75;
       leaves[0].position.z = -open * 0.98; leaves[1].position.z = open * 0.98;

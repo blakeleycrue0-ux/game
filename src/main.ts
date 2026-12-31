@@ -21,9 +21,10 @@ import { loadSmurd, oldCraft, type Craft } from './world/smurd';
 import { World } from './world/ground';
 import { Game } from './game/game';
 import { PadScreen } from './ui/pads';
-import { Hud, mmss, ON_AIR } from './ui/hud';
+import { Hud, mmss } from './ui/hud';
+import { OptionScreen } from './ui/options';
 import { loadVan } from './world/van';
-import { voiceId } from './core/voices';
+import { clips, missing, voiceId } from './core/voices';
 import { MISSIONS } from './game/missions';
 import { Shadows } from './world/shadows';
 import { SkierPhysics, type Controls, type Obstacle } from './player/physics';
@@ -106,7 +107,7 @@ async function boot() {
   // ---------- interfaz
   let state: State = 'load', auto = params.has('auto');
   const sound = new Sound(), touch = matchMedia('(pointer: coarse)').matches || params.has('touch');
-  const hud = new Hud(field, touch, (who, text, sec, radio, own) => { if (radio) sound.channel(who, text, sec, ON_AIR.get(who) === 1, own); });
+  const hud = new Hud(field, touch, (l, sec) => sound.speak(l.way, hud.voices ? clips(l.who, l.text).list : [], sec), () => sound.hush());
   const playing = () => state === 'run' && !hud.open;
   const input = new Input($('pad'), $('eye'), $('knob'), { brake: $('bBrake'), tuck: $('bTuck'), jump: $('bJump'), gas: $('bGas'), act: $('act') }, {
     pause: () => { if (hud.open) { if (hud.closable) hud.close(); } else pause(); },
@@ -140,10 +141,10 @@ async function boot() {
   let starting = false; // el aviso de arranque se va en cuanto empieza a deslizar
   const free = () => { starting = true; game.startFree(); enter(); hud.note(input.device === 'pad' ? 'Aprieta R2 para arrancar' : touch ? 'Mantén Bola para arrancar' : 'Mantén ↑ para arrancar', 3); };
   const flight = () => { game.startFlight(); enter(); };
-  const pads = new PadScreen(input.pad, touch);
+  const pads = new PadScreen(input.pad, touch), opts = new OptionScreen(sound, hud, game);
   const pause = () => {
     if (state === 'run') { state = 'pause'; input.release(); $('menu').classList.add('dim'); menu('Pausa', 'Las situaciones médicas son una simulación simplificada para jugar, no una guía de primeros auxilios.', 'Seguir', game.free ? 'Volver a la base' : 'Bajada libre'); $('again').hidden = !game.free; if (input.device === 'pad') $('go').focus({ preventScroll: true }); sound.suspend(true); }
-    else if (state === 'pause') { state = 'run'; $('menu').classList.add('off'); sound.suspend(false); }
+    else if (state === 'pause') { if (opts.open) opts.show(false); state = 'run'; $('menu').classList.add('off'); sound.suspend(false); }
   };
   game.onFinish = () => {
     if (state !== 'run' || !game.free) return;
@@ -179,6 +180,7 @@ async function boot() {
     const on = input.device === 'pad'; if ((document.body.dataset.pad !== undefined) !== on) { if (on) document.body.dataset.pad = ''; else delete document.body.dataset.pad; document.querySelector('#act kbd')!.textContent = on ? '△' : 'E'; }
     if (!p.connected) return;
     if (pads.open) { if (p.hit('circle')) { p.eat(); pads.show(false); } else pads.nav($('pads'), dt); return; }
+    if (opts.open) { if (p.hit('circle')) { p.eat(); opts.show(false); } else pads.nav($('opts'), dt); return; }
     if (state === 'menu' || state === 'pause') { if (state === 'pause' && (p.hit('options') || p.hit('circle'))) { p.eat(); pause(); } else pads.nav($('menu'), dt); return; }
     if (hud.open) { if (hud.closable && (p.hit('circle') || p.hit('options') || p.hit('create'))) { p.eat(); hud.close(); } else pads.nav($('sheet'), dt); return; }
     if (state !== 'run') return;
@@ -303,7 +305,7 @@ async function boot() {
   // ganchos de prueba (scripts/)
   if (params.has('dev')) Object.assign(window, {
     game: {
-      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, voiceId, missions: MISSIONS,
+      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, voiceId, missing, clips, missions: MISSIONS,
       get state() { return state; },
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },
