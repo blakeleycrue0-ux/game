@@ -8,6 +8,22 @@ Las tareas terminadas no se borran: cambian de estado.
 
 El juego es ahora **Mountain Rescue**: base transitable, patrullero nuevo y seis misiones que se completan de principio a fin. **Falta probarlo en un iPhone real**: todo se ha comprobado en un contenedor sin tarjeta gráfica, así que no hay medida de fotogramas por segundo.
 
+## Prioridades pendientes · pedidas el 31 de diciembre de 2026
+
+Versión estable de partida: `v0.8-rescate` (copia jugable en `jugar/anteriores/mountain-rescue-v0.8.html`). Está en prueba por el usuario: ambulancia, radio, helicóptero, animaciones y mundo abierto. No se empieza ninguna de estas tareas hasta recibir sus notas y las fotografías de Sierra Nevada.
+
+Ninguna se marca como completada por añadir elementos superficiales.
+
+| Orden | Prioridad | Estado | Qué hay hoy en el juego |
+|---|---|---|---|
+| 1 | Animaciones humanas de calidad, no movimientos robóticos | Pendiente | Movimiento hecho por código, sin captura de movimiento |
+| 2 | Tratamientos médicos con equipamiento visible sobre los pacientes | Pendiente | El material se elige y calma al paciente, pero no se ve colocado sobre él |
+| 3 | Ambulancia con interior realista y evacuación animada | Pendiente | Interior básico y evacuación con camilla; faltan detalle realista y animaciones de calidad |
+| 4 | Base de rescate mucho más grande, con dormitorios, garajes y helipuerto elevado | Pendiente | Base pequeña y helipuerto a nivel del suelo |
+| 5 | Restaurante alpino grande, explorable y lleno de NPC | Pendiente | No existe |
+| 6 | Telecabinas realistas y telesillas con operadores y pasajeros | Pendiente | Telecabina en marcha; no hay telesillas |
+| 7 | Mundo abierto con muchos más NPC y rutinas naturales | Pendiente | Pocos NPC, con rutinas sencillas |
+
 ## Prioridad 1 · Mando de PS5
 
 **Pendiente de verificar con un DualSense físico.** "Probado" significa aquí con un mando simulado por programa.

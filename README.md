@@ -8,6 +8,8 @@ Las situaciones médicas son una simulación simplificada, no una guía de prime
 
 **Sin instalar nada:** abre `jugar/mountain-rescue.html` con doble clic en Chrome, Safari o Edge. Es un único archivo y funciona sin conexión.
 
+**Volver a una versión anterior:** en `jugar/anteriores/` están las copias jugables. La estable actual es `mountain-rescue-v0.8.html`; la anterior, `mountain-rescue-v0.6.html`.
+
 **En el iPhone:** abre el enlace privado publicado, o sirve el proyecto desde un ordenador en la misma wifi (`npm run dev`) y entra en la dirección "Network" que aparece. Safari no ejecuta bien un `.html` abierto desde Archivos.
 
 **Desde el código** (Node 22):
