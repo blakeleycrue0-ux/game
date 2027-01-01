@@ -31,6 +31,7 @@ export const G = {
   uDayK: { value: new THREE.Vector3(1, 1, 1) }, uNight: { value: 0 }, uGlow: { value: 0 }, uFarSh: { value: 1 },
   /** luces de la estación (xyz, intensidad), cuántas hay, ajuste de exposición y linterna frontal */
   uLamps: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLampN: { value: 0 }, uLampK: { value: 1 }, uHead: { value: new THREE.Vector4() }, uHeadD: { value: new THREE.Vector3(0, 0, -1) },
+  /** focos de pista: luz horneada sobre el relieve (un circuito por canal) y potencia de cada circuito */ uFlood: { value: null as THREE.Texture | null }, uFloodK: { value: new THREE.Vector4() },
   /** luces que se mueven: destellos de vehículos (3 puntos con color) y focos (2). `uAux` = 1 si hay alguna encendida */
   uAux: { value: 0 }, uPt: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, uPtC: { value: Array.from({ length: 3 }, () => new THREE.Vector3()) }, uSp: { value: Array.from({ length: 2 }, () => new THREE.Vector4()) }, uSpD: { value: Array.from({ length: 2 }, () => new THREE.Vector3(0, -1, 0)) },
   /** chorro del rotor sobre la vegetación (x, y, z, fuerza) */ uWash: { value: new THREE.Vector4() },
@@ -59,6 +60,7 @@ uniform mat4 uShTreeM, uShSkierM;
 uniform vec4 uShTreeC;
 uniform sampler2D uBaked;
 uniform vec4 uArea;
+uniform sampler2D uFlood; uniform vec4 uFloodK;
 
 vec3 applyFog(vec3 c, vec3 wp){
   vec3 d = wp - cameraPosition;
@@ -101,11 +103,18 @@ vec3 lampLight(vec3 p, vec3 N){
   float day = 0.5 * exp(-(uInMax.x - p.x) * 0.22) * (0.45 + 0.55 * max(N.x, 0.0)) + 0.32 * exp(-(p.z - uInMin.z) * 0.45) * (0.4 + 0.6 * max(-N.z, 0.0)) + 0.3 * exp(-(p.x - uInMin.x) * 0.45) * (0.4 + 0.6 * max(-N.x, 0.0));
   return uLampK * (vec3(2.05, 1.78, 1.42) * d * 0.80 + vec3(0.47, 0.44, 0.41) * (0.78 + 0.22 * N.y)) + vec3(0.95, 1.12, 1.40) * uDayK * day * 1.5;
 }
+/** Focos de pista. La dirección sale de hacia dónde crece la luz. */
+vec3 floods(vec3 p, vec3 N){
+  vec2 u = (p.xz - uArea.xy) / uArea.zw, e = 5.0 / uArea.zw; vec4 a = texture2D(uFlood, u), b = texture2D(uFlood, u + vec2(e.x, 0.0)), c = texture2D(uFlood, u + vec2(0.0, e.y));
+  float k = dot(a * a, uFloodK); if (k < 1e-4) return vec3(0.0);
+  vec2 g = vec2(dot(b * b, uFloodK), dot(c * c, uFloodK)) - k; vec3 L = normalize(vec3(g / k * 2.4, 1.0).xzy);
+  return vec3(1.0, 0.935, 0.83) * k * 1.6 * (0.22 + 0.86 * max(dot(N, L), 0.0));
+}
 /** Luces cálidas de la estación y frontal del patrullero. */
 vec3 lamps(vec3 p, vec3 N){
   vec3 o = vec3(0.0);
   for (int i = 0; i < 8; i++) { if (i >= uLampN) break; vec3 d = uLamps[i].xyz - p; float r2 = dot(d, d); o += uLamps[i].w * (0.30 + 0.70 * max(dot(N, d) / sqrt(r2 + 1e-3), 0.0)) / (1.0 + r2 * 0.16) * smoothstep(34.0, 10.0, sqrt(r2)); }
-  o *= vec3(1.0, 0.77, 0.51);
+  o *= vec3(1.0, 0.77, 0.51); if (uFloodK.x + uFloodK.y + uFloodK.z + uFloodK.w > 0.001) o += floods(p, N);
   if (uHead.w > 0.0) { vec3 d = p - uHead.xyz; float r = length(d), a = dot(d / max(r, 1e-3), uHeadD); o += vec3(0.86, 0.94, 1.0) * uHead.w * smoothstep(0.76, 0.995, a) * (0.35 + 0.65 * max(dot(N, -d / max(r, 1e-3)), 0.0)) / (1.0 + r * r * 0.022) * smoothstep(0.3, 1.2, r); }
   if (uAux > 0.0) {
     for (int i = 0; i < 3; i++) if (uPt[i].w > 0.001) { vec3 d = uPt[i].xyz - p; float r2 = dot(d, d); o += uPtC[i] * uPt[i].w * (0.35 + 0.65 * max(dot(N, d) / sqrt(r2 + 1e-3), 0.0)) / (1.0 + r2 * 0.035) * smoothstep(48.0, 12.0, sqrt(r2)); }

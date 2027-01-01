@@ -245,7 +245,7 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
         }
         if (vLN.y > 0.9 && (vM == 9 || vM == 2 || vM == 3 || vM == 13)) { float fa = floorAo(vW); occ *= fa; if (ins > 0.5 && vM == 2) gl = 0.16; }
         float nl = max(dot(N, uSunDir), 0.0);
-        vec3 amb = mix(mix(uBounce * 0.98, uSkyCol * 0.80, N.y * 0.5 + 0.5), lampLight(vW, N), ins) * occ + (uLampN > 0 || uHead.w > 0.0 ? lamps(vW, N) * (1.0 - ins) : vec3(0.0));
+        vec3 amb = mix(mix(uBounce * 0.98, uSkyCol * 0.80, N.y * 0.5 + 0.5), lampLight(vW, N), ins) * occ + (uLampN > 0 || uHead.w > 0.0 || uFloodK.x + uFloodK.y + uFloodK.z + uFloodK.w > 0.001 ? lamps(vW, N) * (1.0 - ins) : vec3(0.0));
         vec3 c = alb * (uSunCol * nl * sh + amb);
         vec3 H = normalize(V + uSunDir), R = reflect(-V, N); float fr = pow(1.0 - max(dot(N, V), 0.0), 5.0);
         c += uSunCol * sh * nl * gl * pow(max(dot(N, H), 0.0), mix(12.0, 260.0, gl)) * mix(0.6, 5.0, gl);

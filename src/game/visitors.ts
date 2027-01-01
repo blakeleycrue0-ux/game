@@ -115,6 +115,11 @@ export class Visitors {
   private pick(i: number) { const up = this.lift.cabs.map((c, j) => [c, j] as const).filter(([c]) => c.at < 0 && c.x > (LIFT_TOP.x + (LIFT_BOT.x - LIFT_TOP.x) * ((LIFT_TOP.z - c.z) / (LIFT_TOP.z - LIFT_BOT.z)))); return up[(i * 7) % up.length][1]; }
   /** pistas cerradas */ readonly shut = new Set<string>();
   private choose(p: Visitor) { const b = p.boss ?? p, all = p.boss ? this.list.filter((m) => m.boss === p.boss) : [p], gone = all.find((m) => m !== p && m.state === 'esqui' && m.pos.z > -90); p.lap = gone ? gone.lap : Math.max(...all.map((m) => m.lap)) + 1; p.route = pickRoute(b.level, b.kind, b.id, p.lap, this.shut); }
+  /** Pista recién cerrada: quien aún no ha entrado sigue por otra que pase por donde está. */
+  divert(ids: string[]) {
+    for (const p of this.list) { if (p.state !== 'esqui' || !p.route.runs.some((k) => ids.includes(k))) continue; const z = p.pos.z, first = p.route.runs.filter((k) => ids.includes(k)).map((k) => RUNS.find((r) => r.id === k)!).sort((a, b) => b.path[0].z - a.path[0].z)[0]; if (z < first.path[0].z + 6) continue;
+      const on = p.route.runs.slice(0, p.route.runs.indexOf(first.id)), R = ROUTES.filter((r) => !r.runs.some((k) => this.shut.has(k)) && Math.abs(r.x[Math.max(0, Math.round(40 - z))] - p.route.x[Math.max(0, Math.round(40 - z))]) < 3).sort((a, b) => b.runs.filter((k) => on.includes(k)).length - a.runs.filter((k) => on.includes(k)).length)[0]; if (R) p.route = R; }
+  }
   private launch(p: Visitor, x: number, z: number) { p.state = 'esqui'; p.near = false; p.act = 'stand'; p.pos.set(x, this.w.height(x, z), z); p.heading = 0; p.speed = 5; p.rig.reset(); }
   private walkTo(p: Visitor, path: [number, number][], state: State = 'andar') { p.state = state; p.path = [...route(p.pos.x, p.pos.z, ...path[0]), ...path.slice(1)]; p.act = 'stand'; }
   /** sigue el camino; true al final. */
@@ -312,7 +317,7 @@ export class Visitors {
   }
   private ski(p: Visitor, dt: number, d: number, block: { x: number; z: number }[], tracks: Tracks) {
     const { phys: q, c } = p, want = this.pace(p, dt, p.pos.z);
-    if (p.pos.z > -940) p.up = null; else if (p.up === null && p.pos.z > -1000) p.up = this.line.wants(p, this.list); const lift = p.up && p.pos.z < -985;
+    if (p.pos.z > -940) p.up = null; else if (p.up === null && p.pos.z > -1000) p.up = !this.shut.has('enebros') && this.line.wants(p, this.list); const lift = p.up && p.pos.z < -985;
     if (p.near && d > FAR) { p.spill.clear(); p.near = false; p.pos.set(q.pos.x, q.pos.y, q.pos.z); tracks.cut('npc' + p.id + 0); tracks.cut('npc' + p.id + 1); }
     // se pasa a física completa solo con sitio libre alrededor
     if (!p.near && d < NEAR && (d < NEAR - 40 || !this.list.some((o) => o !== p && o.near && o.state === 'esqui' && Math.hypot(o.phys.pos.x - p.pos.x, o.phys.pos.z - p.pos.z) < 1.6))) { p.near = true; q.reset(p.pos.x, p.pos.z, p.heading); const v = p.speed; q.vel.set(Math.sin(p.heading) * v, 0, -Math.cos(p.heading) * v); p.rig.reset(); }

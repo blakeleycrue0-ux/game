@@ -6,13 +6,14 @@ import type { HeightField } from './terrain';
 import type { Nets } from './nets';
 import type { Rails } from './rails';
 import { AID, BASE, LIFT_BOT, LIFT_TOP } from './layout';
+import { DECK_Y, inStation } from './station';
 import { GAR, PAD_H, ROOM } from './base';
 
 export class World implements Ground {
   /** obstáculos que se mueven (helicóptero posado) */
   readonly capsules: { x0: number; z0: number; x1: number; z1: number; r: number; y0: number; y1: number }[] = [];
   /** cabinas dentro de las estaciones */
-  cabins: World['capsules'] = []; /** sillas del telesilla a ras de suelo */ chairs: World['capsules'] = [];
+  cabins: World['capsules'] = []; /** sillas del telesilla a ras de suelo */ chairs: World['capsules'] = []; /** cuerdas de pista cerrada */ ropes: World['capsules'] = [];
   nets: Nets | null = null;
   /** piezas del snowpark: quien esquía las trata aparte, porque se sube a ellas */
   rails: Rails | null = null; metal: World['capsules'] = [];
@@ -38,6 +39,7 @@ export class World implements Ground {
       if (Math.hypot(x - PAD_H.x, z - PAD_H.z) < PAD_H.r) return Math.max(h, BASE.y + 0.07);
     }
     for (const p of [LIFT_TOP, LIFT_BOT]) if (Math.abs(x - p.x) < 8.4 && Math.abs(z - p.z) < 9.4) return Math.max(h, p.y + 0.12);
+    if (x < -71 && z < -1274 && inStation(x, z, 0.4)) return Math.max(h, LIFT_BOT.y + DECK_Y);
     void AID;
     return h;
   }
@@ -60,7 +62,7 @@ export class World implements Ground {
       p.x += nx * (r - d); p.z += nz * (r - d);
       if (v) { const vn = v.x * nx + v.z * nz; if (vn < 0) { v.x -= vn * nx; v.z -= vn * nz; hit = Math.max(hit, -vn); } }
     }
-    for (const set of metal ? [this.capsules, this.cabins, this.chairs, this.metal] : [this.capsules, this.cabins, this.chairs]) for (const b of set) {
+    for (const set of metal ? [this.capsules, this.cabins, this.chairs, this.ropes, this.metal] : [this.capsules, this.cabins, this.chairs, this.ropes]) for (const b of set) {
       if (p.y + h < b.y0 || p.y + (set === this.metal ? 0.05 : 0.35) > b.y1) continue;
       const ex = b.x1 - b.x0, ez = b.z1 - b.z0, t = Math.max(0, Math.min(1, ((p.x - b.x0) * ex + (p.z - b.z0) * ez) / (ex * ex + ez * ez))), qx = p.x - b.x0 - ex * t, qz = p.z - b.z0 - ez * t, d = Math.hypot(qx, qz) || 1e-4, R = r + b.r;
       if (d >= R) continue; const nx = qx / d, nz = qz / d; p.x += nx * (R - d); p.z += nz * (R - d);

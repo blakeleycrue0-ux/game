@@ -35,6 +35,7 @@ import { buildPlaza, inPlaza } from './world/plaza';
 import { makePads, Nets, PAD_R } from './world/nets';
 import { buildPark, parkAt, Rails } from './world/rails';
 import { buildMarks } from './world/marks';
+import { Infra } from './world/infra';
 import { SkierPhysics, type Controls, type Obstacle } from './player/physics';
 import { Figure } from './player/figure';
 import { Rig } from './player/rig';
@@ -96,7 +97,7 @@ async function boot() {
   const van = await loadVan(tier.shadow > 1600 ? 2048 : 1024);
   const plaza = buildPlaza(field, base.mat); scene.add(base.group, van.root, plaza.mesh);
   const world = new World(field, [...base.solids, ...plaza.solids], logs), day = new Day([...HALL_LAMPS, ...base.lamps]);
-  world.cabins = base.lift.caps; world.chairs = base.chair.caps; const towers = [...base.lift.circles, ...base.chair.circles];
+  world.cabins = base.lift.caps; world.chairs = base.chair.caps; const towers = [...base.lift.circles, ...base.chair.circles], infra = new Infra(field, base.mat); world.ropes = infra.caps; scene.add(infra.group);
   const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
   const spray = new Spray(tier.spray, world);
   scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray * 2));
@@ -111,9 +112,11 @@ async function boot() {
   const obstacles: Obstacle[] = planted.trees.map((t) => ({ x: t.x, y: t.y, z: t.z, r: Math.max(0.1, protos[t.kind].trunk * t.s), h: protos[t.kind].height * t.s, brush: protos[t.kind].radius * t.s * (t.kind === 5 || t.kind > 7 ? 0 : 0.5) }));
   for (const r of rocks) if (r.r > 0.45) obstacles.push({ x: r.x, y: r.y, z: r.z, r: r.r * 0.78, h: r.r * r.sy * 0.85, kind: 'roca' });
   // pilonas al alcance de quien se sale de la pista: acolchadas. Las demás quedan a la vista
+  for (const c of infra.posts) if (c.r === 0.2) towers.push({ ...c, r: 0.22 });
   const padded = towers.filter((c) => field.edgeAt(c.x, c.z) < 15); scene.add(new THREE.Mesh(makePads(field, padded), base.mat));
   for (const c of towers) obstacles.push({ ...c, y: field.height(c.x, c.z), h: padded.includes(c) ? 2.4 : 12, ...(padded.includes(c) ? { r: PAD_R, kind: 'colchoneta' as const } : { kind: 'poste' as const }) });
   for (const c of padded) obstacles.push({ x: c.x, z: c.z, r: 0.5, y: field.height(c.x, c.z), h: 12, kind: 'poste' });
+  for (const c of infra.posts) if (c.r !== 0.2) obstacles.push({ ...c, y: field.height(c.x, c.z), h: 2.6, kind: 'poste' });
   const nets = new Nets(field); world.nets = nets; scene.add(nets.group);
   const rails = new Rails(field), park = buildPark(field, rails, base.mat), marks = buildMarks(field, base.mat); world.rails = rails; world.metal = rails.solids(field); scene.add(park, marks.mesh); for (const q of marks.posts) obstacles.push({ ...q, y: field.height(q.x, q.z), r: 0.05, h: 2.4, kind: 'poste' });
   const phys = new SkierPhysics(world, obstacles.filter((o) => !(o.r === 0.1 && o.h < 1.6)));
@@ -134,7 +137,7 @@ async function boot() {
     reply: (i) => { if (!playing() || !hud.asking) return false; hud.pick(i); return true; },
   });
   phys.nets = nets; phys.rails = rails;
-  const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, van, people: tier.people, day });
+  const game = new Game({ infra, world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, van, people: tier.people, day });
   document.body.classList.toggle('has-touch', touch);
   $('bRadio').onclick = () => { if (playing()) game.radio(); };
   $('bMap').onclick = () => { if (playing()) game.map(); };
@@ -309,7 +312,7 @@ async function boot() {
   // ganchos de prueba (scripts/)
   if (params.has('dev')) Object.assign(window, {
     game: {
-      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, saves, pisteAt, park: { JUMPS, LANES, PIECES, parkAt }, runs: RUNS, routes: ROUTES, marks: marks.list, snapshot, restore, voiceId, missing, clips, missions: MISSIONS,
+      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, saves, pisteAt, park: { JUMPS, LANES, PIECES, parkAt }, runs: RUNS, routes: ROUTES, marks: marks.list, infra, snapshot, restore, voiceId, missing, clips, missions: MISSIONS,
       get state() { return state; },
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },

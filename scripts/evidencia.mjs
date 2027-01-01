@@ -52,6 +52,8 @@ const S = {
   ...(await import('./evidencia_caidas.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg }),
   ...(await import('./evidencia_parque.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg }),
   ...(await import('./evidencia_silla.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg }),
+  ...(await import('./evidencia_estacion.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg }),
+  ...(await import('./evidencia_infra.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg }),
   ...(await import('./evidencia_redes.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a) }),
   ...(await import('./evidencia_inter.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg, page }),
   ...(await import('./evidencia_v09.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg, page }),
