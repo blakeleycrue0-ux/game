@@ -7,7 +7,7 @@ import type { Vector3 } from 'three';
 
 export class Walk {
   pos = new Vec(); vel = new Vec();
-  heading = 0; speed = 0; yaw = 0; act: Act = 'stand'; look = 0; low = 0; private wind = 1; /** arrastra algo: va más despacio */ drag = 0; /** lo que agarran las manos */ hands: [Vector3, Vector3] | null = null; hold = 0;
+  heading = 0; speed = 0; yaw = 0; act: Act = 'stand'; look = 0; low = 0; private wind = 1; /** arrastra algo: va más despacio */ drag = 0; /** lo que agarran las manos */ hands: [Vector3, Vector3] | null = null; hold = 0; /** de rodillas: giro e inclinación del torso */ turn = 0; bow = 0;
   constructor(private w: World, private near: (x: number, z: number) => Obstacle[] | undefined) {}
   place(x: number, z: number, heading: number) { this.pos.set(x, this.w.height(x, z), z); this.vel.set(0, 0, 0); this.heading = heading; this.speed = this.yaw = 0; this.act = 'stand'; }
 

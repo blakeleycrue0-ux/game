@@ -155,7 +155,7 @@ async function boot() {
   // si se empezó con el mando, algunos navegadores callan el sonido hasta el primer clic o tecla
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (state === 'run') sound.start(); });
   const begin = () => { game.startShift(); enter(); };
-  const fresh = () => { game.done = {}; game.save(); begin(); void saves.save(); };
+  const fresh = () => { game.career.reset(); game.done = {}; game.save(); begin(); void saves.save(); };
   const free = () => { game.startFree(); enter(); }; // solo para las pruebas
   const flight = () => { game.startFlight(); enter(); };
   const pads = new PadScreen(input.pad, touch), opts = new OptionScreen(sound, hud, game), saves: SaveScreen = new SaveScreen(game, { playing: () => state === 'run' || state === 'pause', fresh: () => { sound.start(); sound.suspend(false); fresh(); }, loaded: () => { sound.start(); sound.suspend(false); enter(); }, note: (s) => hud.note(s, 2.4) });

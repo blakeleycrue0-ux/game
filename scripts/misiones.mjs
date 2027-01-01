@@ -31,7 +31,7 @@ const play = async (id) => {
       let tx = T?.x ?? p.x, tz = T?.z ?? p.z;
       if (T?.r && g.sig) { tx = m.x; tz = m.z; } // el robot sí sabe seguir la señal
       const d = Math.hypot(tx - p.x, tz - p.z);
-      const useful = /^Levantarse|Aceptar la mano|Recoger el|Coger|Valorar|Poner|Abrir|Arrastrar la camilla|Clavar|Subir a la camilla|Entregar|Atender|Asegurar|cuerda|mantas|Enganchar|Subir a la moto|Subir al helic|Llevar a bordo|esquís|Bajar de/.test(lab) && !(/Enganchar/.test(lab) && !/amilla|médico|helic|despacio|ambulancia/i.test(g.goalText)) && !(/Subir a la moto/.test(lab) && !(m.moto && (/moto/.test(g.goalText) || (g.sled.loaded && !/atiende/.test(g.goalText))))) && !(/esquís|Bajar de/.test(lab) && d > 12 && !g.stepActs.length)
+      const useful = !/en cruz$|^Recoger los esquís$/.test(lab) && /^Levantarse|Aceptar la mano|Recoger el|Coger|Arrodillarte|Quitarte la mochila|Cerrar la mochila|Valorar|Poner|Abrir|Arrastrar la camilla|Clavar baliza|Subir a la camilla|Entregar|Atender|Asegurar|cuerda|mantas|Enganchar|Subir a la moto|Subir al helic|Llevar a bordo|esquís|Bajar de/.test(lab) && !(/Enganchar/.test(lab) && !/amilla|médico|helic|despacio|ambulancia/i.test(g.goalText)) && !(/Subir a la moto/.test(lab) && !(m.moto && (/moto/.test(g.goalText) || (g.sled.loaded && !/atiende/.test(g.goalText))))) && !(/esquís|Bajar de/.test(lab) && d > 12 && !g.stepActs.length)
         && !(m.moto && /Enganchar/.test(lab) && g.mode === 'walk');
       if (useful && g.speed < 2.6) c.act = Math.floor(hold) % 2 === 0 || !!g.cur?.hold; hold = useful ? hold + 0.5 : 0;
       const door = { x: DOOR.x, z: DOOR.z }, inn = inRoom(p.x, p.z), tin = inRoom(tx, tz), gar = inGarage(p.x, p.z), tgar = inGarage(tx, tz);
@@ -62,6 +62,7 @@ const play = async (id) => {
       // atascado: rodea
       stuck += 1 / 30; if (Math.hypot(p.x - old.x, p.z - old.z) > 0.8 || g.busy || G.hud.open || /Aléjate|Pide|Espera|Quédate|trae la/.test(g.goalText)) { old = { x: p.x, z: p.z }; stuck = 0; turn *= 0.97; } if (stuck > 2.5) { turn = (Math.random() < 0.5 ? -1 : 1) * 1.1; stuck = 1; if (g.mode === 'drive') rev = 2.2; }
       if (rev > 0) { rev -= 1 / 30; c.gas = 0; c.brake = 1; c.steer = Math.sign(turn) || 1; }
+      if (g.med.active) { c.x = c.y = 0; const W = { ferula: /férula/, collarin: /collarín/, manta: /manta/, vendaje: /vendaje/ }[m.need]; if (/^Coger/.test(lab) && !W.test(lab)) { c.act = false; c.x = Math.floor(t * 4) % 2; } } // de rodillas: elige con izquierda y derecha
       if (lab !== prev) c.act = false; prev = lab;
       set(c); G.advance(1 / 30); g.present(1 / 30); G.hud.update(1 / 30); if (t % 2 < 0.03) await new Promise((r) => setTimeout(r));
     }

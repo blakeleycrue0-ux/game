@@ -20,6 +20,9 @@ import { AID, AREA, BASE, FINISH_Z, pisteAt, START, RUNS } from '../world/layout
 import { Builder, M } from '../world/build';
 import { skisGeometry } from '../world/gear';
 import { snowmobileGeometry } from '../world/vehicles';
+import { Career, GEAR, SLOTS, type Gain, type Slot } from './career';
+import { Cross, MARK } from './cross';
+import { Medkit, type Option as Care } from './medkit';
 import type { Craft } from '../world/smurd';
 import { VAN, VAN_AXIS, type Van } from '../world/van';
 import { Heli, HELI_TEXT } from './heli';
@@ -28,7 +31,7 @@ import { Ambulance } from './ambulance';
 import { Handover, type Bay } from './handover';
 import type { Deck } from './loading';
 import { collide, type Body, type Contact } from './crowd';
-import { caseAt, KIT, LEVEL, MISSIONS, roamZ, type Kit, type Mission } from './missions';
+import { caseAt, LEVEL, MISSIONS, roamZ, type Kit, type Mission } from './missions';
 import { Board, live, RATES, room, wait, type Incident, type Rate, type Unit } from './ops';
 import { Team, type Host } from './teams';
 import { PRIO } from '../core/air';
@@ -36,7 +39,7 @@ import { CLOTHES, CREW, Person } from './people';
 import { Locals } from './locals';
 import { Spill, type Item } from './spill';
 import { fallen } from '../player/physics';
-import { Visitors } from './visitors';
+import { type Block, Visitors } from './visitors';
 import type { Day } from '../world/day';
 import { GATE } from '../world/chair';
 import { CIRCUITS, MODES, type Infra, type LightMode } from '../world/infra';
@@ -59,7 +62,7 @@ const MOTO0 = { x: -49.4, z: 51.6, h: Math.PI / 2 }, SLED0 = { x: -41.6, z: 44.6
 
 export interface Ctx { script: Script | null; calm: number | null; time: number; falls: number; wrong: number; lost: number; sig: number; stormTo: number; stepActs: Action[]; goal: string; target: Game['target']; at: number; memo: Memo }
 /** lo que un guion necesita recordar para poder retomarse tras cerrar el juego */
-export interface Memo { lz?: { x: number; z: number }; flags?: number; afar?: boolean; drop?: number; to?: { x: number; z: number }; hang?: { x: number; y: number; z: number }; who?: number; k?: number; crew?: 'amb' | 'air' | 'clinic'; leg?: number }
+export interface Memo { lz?: { x: number; z: number }; flags?: number; afar?: boolean; drop?: number; to?: { x: number; z: number }; hang?: { x: number; y: number; z: number }; who?: number; k?: number; crew?: 'amb' | 'air' | 'clinic'; leg?: number; /** ya lleva puesto lo que necesitaba */ treated?: boolean }
 const HURT = (m: Mission) => (m.fem ? 'Accidentada' : 'Accidentado');
 /** conversación de fondo: puesto, mensaje y respuesta de Central */
 const CHAT: [string, string, string][] = [
@@ -85,6 +88,7 @@ export class Game {
   /** incidencias abiertas y cerradas de la jornada */ readonly ops = new Board(); /** la que lleva el jugador */ inc: Incident | null = null; readonly teams: Team[];
   /** ritmo de los avisos y segundos medios entre ellos */ rate: Rate = 'normal'; every = RATES.normal.every;
   readonly van: Ambulance; /** equipos que recogen al paciente: ambulancia, puesto médico y helicóptero */ readonly amb: Handover; readonly clinic: Handover; readonly air: Handover; mate: Person;
+  /** mochila médica abierta en la nieve y lo que llevan puesto los pacientes */ readonly med: Medkit; /** esquís en cruz */ readonly cross: Cross; /** experiencia, rango y equipo */ readonly career = new Career();
   rope: THREE.Mesh; flags: THREE.Mesh[] = [];
   private dt = 0; private cur: Action | null = null; private held = 0; private armed = true; busy: Act | null = null;
   bag = false; /** usos de material que quedan en la mochila */ kit = 0; helmets = 0; coffee = 0;
@@ -105,7 +109,8 @@ export class Game {
     this.walk = new Walk(w, near); this.moto = new Moto(w, near); this.sled = new Sled(w, base.mat); this.heli = new Heli(w, d.craft, d.spray.size);
     { const g = skisGeometry(0xd9d7d1); this.kitSkis = new THREE.Mesh(g, base.mat); this.packed = new THREE.Mesh(g, base.mat); this.kitSkis.visible = this.packed.visible = false; scene.add(this.kitSkis); this.packed.scale.set(1.05, 1, 0.92); this.packed.position.set(0, 0.04, 0.245); this.packed.rotation.set(Math.PI / 2, 0, 0); d.model.bones.chest.add(this.packed); }
     this.boarding = new Boarding(scene, w, this.heli, this.walk, d.model.bones.chest, this.packed, (k) => { if (k === 'paso') d.sound.step(false, true); else d.sound.door(k === 'cierre'); });
-    const sm = snowmobileGeometry(); this.motoRoot.add(new THREE.Mesh(sm, base.mat));
+    const sm = snowmobileGeometry(); this.motoRoot.add((this.motoSkin = new THREE.Mesh(sm, base.mat)));
+    this.med = new Medkit(scene, base.mat, w, d.model, this.walk, d.sound, this.packed.geometry); this.cross = new Cross(scene, w, d.model, this.walk, d.sound); this.med.onPut = (k) => this.applied(k);
     this.spill = new Spill(scene, w, d.model, d.phys); this.skiers = new Visitors(scene, w, d.phys, base.lift, d.people, base.mat, base.chair); this.locals = new Locals(scene, w, base.mat, d.people > 20 ? 99 : 7);
     const P = (o = CREW) => new Person(scene, w, o);
     // operadora de radio, mecánico, dos sanitarios en el valle y personal de telecabina
@@ -136,7 +141,7 @@ export class Game {
     this.d.chase.up = 0; if (instant) this.heli.reset(); else this.heli.recall(); this.heli.doors.fill(0); for (const q of [...this.hurtP, ...this.pals, this.mate]) { q.on = false; q.tilt = null; }
     this.ops.clear(); this.inc = null; this.siren = null; this.d.hud.alarm(null); this.d.base.alarm.on = 0; this.heliFor = null; this.teams.forEach((t) => t.reset()); this.crewBack();
     this.van.reset(); this.amb.hide(); this.air.hide(); this.clinic.arrive(this.clinicBay(), true); this.staged = null; this.vanWant = false; this.rope.visible = false; this.flags.forEach((f) => (f.visible = false));
-    this.d.base.lift.resume(); this.kit = 0; this.d.phys.tow = 0; this.d.rig.tow = null;
+    this.med.reset(); this.cross.reset(); this.d.base.lift.resume(); this.kit = 0; this.d.phys.tow = 0; this.d.rig.tow = null;
   }
   /** se está reponiendo una partida: no se guarda ni se avisa */ loading = false;
   /** otra persona para la reserva de accidentados y acompañantes */
@@ -156,6 +161,7 @@ export class Game {
     if (m !== 'ski') { this.d.tracks.cut('sled'); this.d.rig.tow = null; this.d.phys.tow = 0; }
   }
   startShift() {
+    this.career.epoch++;
     this.spill.clear(); this.pick = null; this.d.infra.reset(); this.nightWas = -1; this.skiers.shut.clear();
     this.free = null; this.mission = null; this.script = null; this.calm = null; this.target = null; this.stormTo = this.storm = 0; this.time = 0; this.callT = this.rate === 'tranquila' ? 24 : 7; this.d.day.hour = 8.7; this.newDay();
     this.park(true); this.d.tracks.clear(); this.d.spray.clear(); this.d.hud.hush();
@@ -170,7 +176,7 @@ export class Game {
 
   // ---------------------------------------------------------------- cambios de modo
   skisOn(tow = false) {
-    if (this.spill.skis.length) { this.d.hud.note(this.short(), 3); return; }
+    if (this.spill.skis.length) { this.d.hud.note(this.short(), 3); return; } if (this.away()) return;
     const p = this.walk.pos; this.pick = null; this.spill.leave();
     this.d.phys.reset(p.x, p.z, this.walk.heading); this.d.phys.lostPoles = this.spill.active; this.d.rig.reset(); this.set('ski');
     if (tow) { this.sled.by = 'ski'; this.d.phys.heading = this.sled.heading; } else if (this.sled.by === 'ski') this.sled.by = null;
@@ -185,10 +191,13 @@ export class Game {
   }
   /** Ponerse o quitarse los esquís lleva un momento: se agacha y los coloca en la nieve. */
   private prep: { t: number; on: boolean } | null = null; private kitSkis: THREE.Mesh; private packed: THREE.Mesh;
+  /** Los esquís están clavados o junto a la mochila: avisa de dónde. */
+  private away() { const c = this.cross, hud = this.d.hud; if (c.busy) return true; if (c.on) { hud.note(`Tus esquís están clavados a ${Math.max(1, Math.round(this.dist(c.x, c.z)))} m: recógelos`, 3); return true; } if (this.med.off) { hud.note('Tienes la mochila en la nieve', 3); return true; } return false; }
   swap() {
+    if (this.med.active) { if (!this.med.busy && !this.d.hud.open && this.held <= 0 && !this.med.rise() && this.med.hand) this.d.hud.note('Deja antes lo que llevas en la mano', 2.4); return; } if (this.cross.busy) return;
     if (this.mode === 'fly' && !this.d.hud.open) this.boarding.toggle(this.d.chase.cam);
     if (this.prep || this.travel || this.d.hud.open || this.busy || this.mode === 'fly' || this.mode === 'ride') return;
-    if (this.mode === 'walk') { if (this.inside) this.d.hud.note('Los esquís se ponen fuera'); else if (this.spill.skis.length) this.d.hud.note(this.short(), 3); else this.prep = { t: 0, on: true }; }
+    if (this.mode === 'walk') { if (this.inside) this.d.hud.note('Los esquís se ponen fuera'); else if (this.spill.skis.length) this.d.hud.note(this.short(), 3); else if (!this.away()) this.prep = { t: 0, on: true }; }
     else if (this.mode === 'ski') { if (this.d.phys.speed > 2.4) this.d.hud.note('Frena antes de quitártelos'); else if (this.d.phys.mode === 'ski') { this.skisOff(); this.prep = { t: 0, on: false }; } else this.d.hud.note('Primero levántate'); }
     else this.dismount();
   }
@@ -262,7 +271,7 @@ export class Game {
   }
   /** Botón de levantarse tras una caída. */
   recover() { return this.mode === 'ski' && this.d.phys.recover(); }
-  center() { this.d.chase.center(); }
+  center() { if (this.med.active) this.med.first = !this.med.first; else this.d.chase.center(); }
   // ---------------------------------------------------------------- radio
   /** Botón de radio: contesta, elige la respuesta marcada o abre las opciones que tienen sentido ahora. */
   radio() {
@@ -300,7 +309,7 @@ export class Game {
     }
     this.callT = Math.max(this.callT, 40);
   }
-  private clear() { this.mission = null; this.inc = null; this.script = null; this.stepActs = []; this.target = null; this.calm = null; this.stormTo = 0; this.sig = 0; this.staged = null; this.taking = null; this.ringing = false; this.d.hud.ring(false); this.goal(this.bag ? 'De patrulla. Esquía o espera un aviso' : 'Equípate en tu taquilla'); }
+  private clear() { if (this.med.off || this.med.active) this.med.stow(); this.mission = null; this.inc = null; this.script = null; this.stepActs = []; this.target = null; this.calm = null; this.stormTo = 0; this.sig = 0; this.staged = null; this.taking = null; this.ringing = false; this.d.hud.ring(false); this.goal(this.bag ? 'De patrulla. Esquía o espera un aviso' : 'Equípate en tu taquilla'); }
   /** Por qué no se puede acudir desde aquí, o null. */
   private blocked(m: Mission) {
     if (m.moto && this.mode !== 'drive' && this.dist(BASE.x, BASE.z) > 140) return 'hace falta la moto, en la base';
@@ -326,7 +335,7 @@ export class Game {
     this.d.hud.sheet(i.type, `${i.mission.place}. ${i.mission.call.join(' ')}`, o, { stats: [['Número', String(i.id)], ['Prioridad', i.prio], ['Estado', i.state.toLowerCase()], ['Equipo', i.by ?? 'sin asignar'], ['Avisado', `${i.clock}, hace ${mmss(s)}`], ['Pacientes', String(Math.max(1, i.patients.length))], ...(left ? [[i.prio === 'baja' ? 'Se cierra solo en' : 'Empeora en', left] as [string, string]] : []), ...(i.vehicles.length ? [['Vehículos', i.vehicles.join(', ')] as [string, string]] : [])] });
   }
   /** Lo que impide soltar el aviso actual, o null si se puede cambiar. */
-  private stuck() { return this.sled.loaded ? 'llevas al paciente en la camilla' : this.heliFor === 'Alfa' || this.mode === 'fly' ? 'el helicóptero está en marcha' : this.vanWant || this.taking || this.amb.busy && this.amb.patient === this.patient ? 'el transporte ya viene' : this.rope.visible ? 'estás descolgando a los pasajeros' : this.travel ? 'espera un momento' : null; }
+  private stuck() { return this.med.off || this.med.active ? 'tienes la mochila en la nieve' : this.cross.on ? 'tus esquís señalan el accidente' : this.sled.loaded ? 'llevas al paciente en la camilla' : this.heliFor === 'Alfa' || this.mode === 'fly' ? 'el helicóptero está en marcha' : this.vanWant || this.taking || this.amb.busy && this.amb.patient === this.patient ? 'el transporte ya viene' : this.rope.visible ? 'estás descolgando a los pasajeros' : this.travel ? 'espera un momento' : null; }
   /** Bravo y Charlie van en moto con camilla: ni descuelgan cabinas ni embarcan en el vuelo de rescate. */
   private able(m: Mission) { return m.evac !== 'cuerda' && m.evac !== 'vuelo'; }
   private nearest(i: Incident) { return this.able(i.mission) ? this.teams.filter((t) => t.free).sort((a, b) => Math.hypot(a.where.x - i.x, a.where.z - i.z) - Math.hypot(b.where.x - i.x, b.where.z - i.z))[0] ?? null : null; }
@@ -512,6 +521,60 @@ export class Game {
   private dist(x: number, z: number) { return Math.hypot(this.pos.x - x, this.pos.z - z); }
   private spot(id: string) { return SPOTS.find((s) => s.id === id)!; }
 
+  /** Atención de rodillas junto al paciente: valorar, mochila, material, recoger. `a` y `b`: pasos del guion al valorar y al terminar. */
+  private *care(m: Mission, a: number, b: number): Script {
+    const p = this.patient, med = this.med, at = () => ({ x: m.x, z: m.z });
+    while (this.at < b) {
+      const done = !!this.memo.treated;
+      if (!med.active) {
+        if (done && !med.off) break; const g = done ? 'Vuelve a por tu mochila' : this.at < a ? 'Arrodíllate junto al accidentado' : 'Vuelve junto al accidentado'; if (this.goalText !== g) this.goal(g, at());
+        this.stepActs = [{ x: p.pos.x, z: p.pos.z, r: 2.6, label: done ? 'Arrodillarte a recoger' : 'Arrodillarte a su lado', prio: 5, run: () => this.kneel(p, m) }]; yield; continue;
+      }
+      this.stepActs = []; if (done && !med.off && !med.busy) { med.rise(); while (med.active) yield; break; }
+      const g = this.at < a ? 'Valora al accidentado' : done ? (med.open ? 'Cierra la mochila' : 'Ponte la mochila') : !med.off ? 'Quítate la mochila y déjala en la nieve' : !med.open ? 'Abre la mochila' : `«${m.finding}» Elige el material`; if (this.goalText !== g) this.goal(g, at()); yield;
+    }
+    this.stepActs = []; this.mark(b); this.onSave?.('puerta');
+  }
+  private kneel(p: Person, m: Mission) { const o = this.med.others; o.length = 0; for (const q of [...this.folk, ...this.skiers.list]) if (q.on && q !== p && this.dist(q.pos.x, q.pos.z) < 6) o.push(q.pos); o.push(this.sled.pos); this.med.pack.skis = this.packed.visible; this.med.stock = this.kit > 0; this.med.begin(p, m); this.hintK || this.d.hud.note(this.d.hud.touch ? 'Desliza a los lados para elegir' : 'Izquierda y derecha para elegir, V cambia la vista', 4); this.hintK = true; }
+  private hintK = false;
+  /** Opciones de rodillas: las da la mochila; valorar y colocar se hacen manteniendo el botón. */
+  private cares(): Care[] { const m = this.mission, med = this.med; if (!m) return [{ label: 'Levantarte', run: () => void med.rise() }]; if (this.at < (m.evac === 'vuelo' ? 7 : 3)) return [{ label: 'Valorar', hold: 3.4, run: () => this.assess(m) }]; return med.options(this.memo.treated ? 0 : this.kit, !!this.memo.treated); }
+  private assess(m: Mission) { const f = this.friend; if (m.friend) f.act = 'stand'; this.say(HURT(m), m.finding); this.d.sound.tone('ok'); this.mark(m.evac === 'vuelo' ? 7 : 3); }
+  /** El paciente ya lo lleva puesto: ¿era lo que necesitaba? */
+  private applied(k: Kit) {
+    const m = this.mission; if (!m) return; if (k === m.need) { this.kit = Math.max(0, this.kit - 1); this.memo.treated = true; this.calm = Math.min(100, (this.calm ?? 80) + 14); this.d.sound.tone('ok'); this.say(HURT(m), m.after); if (!this.wrong) this.earn(`${this.inc?.id}:cura`, 30, 'Atención acertada'); }
+    else { this.wrong++; this.calm = Math.max(20, (this.calm ?? 80) - 12); this.d.sound.tone('no'); this.d.hud.note(m.wrong || 'No es lo que necesita.', 3); this.med.undo(k); }
+  }
+  /** Antes de marcharse se recogen los esquís que señalaban el accidente. */
+  private *collect(): Script { const c = this.cross; if (!c.on && !c.busy) return; this.goal('Recoge tus esquís', { x: c.x, z: c.z, label: 'Esquís' }); while (c.on || c.busy) yield; }
+
+  // ---------------------------------------------------------------- trayectoria
+  /** Cada hecho se paga una vez: la clave lleva la partida, el turno y la incidencia. */
+  private earn(key: string, xp: number, why: string) { if (this.free || this.loading) return; const g = this.career.award(`${this.career.epoch}:${this.shifts}:${key}`, xp, why); if (g) this.cheer(g); }
+  private cheer(g: Gain) { this.d.hud.gain(`+${g.xp} XP`, g.why); if (g.up) { this.d.hud.gain('Ascenso', g.up); this.d.sound.tone('ok'); this.d.hud.note(`Has ascendido: ${g.up}`, 5); } }
+  private walked = { x: 0, z: 0, d: 0 };
+  /** Patrullar y revisar pistas: cuenta lo recorrido de verdad, no los traslados. */
+  private patrol() {
+    const p = this.pos, w = this.walked, d = Math.hypot(p.x - w.x, p.z - w.z); w.x = p.x; w.z = p.z; if (this.free || !this.bag || (this.mode !== 'ski' && this.mode !== 'drive') || d > 6) return;
+    const c = this.career; if ((c.dist += d) >= 1500) { c.dist -= 1500; this.earn(`ronda${++c.laps}`, 10, 'De patrulla'); } if ((w.d += d) < 8 || this.mode !== 'ski') return; w.d = 0;
+    for (const h of runsNear(p.x, p.z)) if (h.d < h.h) this.seenRun(CUT[h.run].id, h.s / CUT[h.run].len, CUT[h.run].name); const k = pisteAt(p.z); if (Math.abs(p.x - k[0]) < k[1] && p.z < 10 && p.z > FINISH_Z) this.seenRun('vaguada', (10 - p.z) / (10 - FINISH_Z), 'La Vaguada');
+  }
+  private seenRun(id: string, u: number, name: string) { const t = (this.career.tour[id] ??= []), i = Math.min(9, Math.floor(u * 10)); if (t.includes(i)) return; t.push(i); if (t.length === 8) this.earn(`revisa:${id}`, 40, `${name}, revisada`); }
+  /** Rango, créditos y vestuario. */
+  career0() {
+    const c = this.career, n = c.next; this.d.input.release(); this.d.hud.sheet(c.title, `${n ? `Faltan ${n.left} XP para ${n.name.toLowerCase()}. ` : ''}Cada rescate, pista revisada o aviso suma. El material médico está siempre disponible.`, (Object.keys(SLOTS) as Slot[]).map((s) => ({ label: SLOTS[s], sub: c.using(s).name, run: () => this.rack(s) })), { stats: [['Experiencia', `${c.xp} XP`], ['Créditos', String(c.credits)]] });
+  }
+  private rack(s: Slot) {
+    const c = this.career; this.d.hud.sheet(SLOTS[s], `Tienes ${c.credits} créditos.`, [...GEAR.filter((g) => g.slot === s).map((g) => { const on = c.using(s) === g, no = c.why(g.id); return { label: g.name, sub: on ? 'En uso' : c.has(g.id) ? 'Tuyo. Toca para usarlo' : no ? `${g.cost} créditos. ${no}` : `Conseguir por ${g.cost} créditos`, off: on || !!no, run: () => { if (c.has(g.id)) c.wear(g.id); else if (!c.buy(g.id)) return; this.dress(); this.d.sound.tone('ok'); this.onSave?.('puerta'); this.rack(s); } }; }), { label: 'Volver', run: () => this.career0() }]);
+  }
+  private motoSkin!: THREE.Mesh; private worn0 = '';
+  /** Aplica los colores del equipo elegido a lo que lleva el jugador y a su moto. */
+  dress() {
+    const c = this.career, [k, u, h, b, m] = (['esquis', 'uniforme', 'casco', 'mochila', 'moto'] as Slot[]).map((s) => c.using(s)), id = [k, u, h, b, m].map((g) => g.id).join(); if (id === this.worn0) return; const was = this.worn0.split(','); this.worn0 = id;
+    this.d.model.dye({ jacket: u.c[0], second: u.c[1], pants: u.c[2], helmet: h.c[0], stripe: h.c[1], pack: b.c[0], ski: k.c[0] });
+    if (was[0] !== k.id) { const g = skisGeometry(k.c[0]); this.packed.geometry = this.kitSkis.geometry = g; this.med.skin(g); } if (was[3] !== b.id) this.med.paint(b.cost ? b.c[0] : 0x23262b); if (was[4] !== m.id) this.motoSkin.geometry = snowmobileGeometry(m.c[0]);
+  }
+
   *rescue(m: Mission, told = false): Script {
     const w = this.d.world, i = this.inc!; const st = (s: Incident['state']) => { if (this.inc === i) this.ops.set(i, s); };
     if (this.at) { /* se retoma: nadie repite el aviso */ } else if (told) this.say('Central', 'Recibido, Alfa. El aviso es tuyo.'); else this.say('Central', ...m.call, `${m.place}. Prioridad ${m.prio}. El aviso es tuyo.`); this.stormTo = m.storm ?? 0;
@@ -556,20 +619,8 @@ export class Game {
     this.goal('Valora al accidentado', { x: m.x, z: m.z }); st('EN ATENCIÓN');
     if (m.friend && this.calm === null) this.say('Compañero', 'Menos mal que has llegado. Está ahí.');
     this.calm ??= 82;
-    yield* this.act({ x: m.x, z: m.z, r: 2.6, label: 'Valorar', hold: 2.4, act: 'work', run: () => { if (m.friend) f.act = 'stand'; } });
-    this.say(HURT(m), m.finding); this.d.sound.tone('ok'); this.mark(3); }
-    if (this.at < 4) {
-    this.goal('Elige el material adecuado', { x: m.x, z: m.z });
-    for (let ok = false; !ok;) {
-      let pick: Kit | null = null, closed = false;
-      this.d.hud.sheet('Material de la mochila', `«${m.finding}»`, (Object.keys(KIT) as Kit[]).map((k) => ({ label: KIT[k], run: () => { pick = k; } })), { close: 'Volver a mirar', onClose: () => { closed = true; } });
-      while (!pick && !closed) yield;
-      if (!pick) { yield* this.act({ x: m.x, z: m.z, r: 2.6, label: 'Abrir la mochila', run: () => {} }); continue; }
-      yield* this.act({ x: m.x, z: m.z, r: 2.6, label: `Poner: ${KIT[pick as Kit].toLowerCase()}`, hold: 2.8, act: 'work', run: () => {} });
-      if (pick === m.need) { ok = true; this.kit--; this.calm = Math.min(100, (this.calm ?? 80) + 14); this.d.sound.tone('ok'); if (p.act === 'hurt') p.act = 'lie'; this.say(HURT(m), m.after); }
-      else { this.wrong++; this.calm = Math.max(20, (this.calm ?? 80) - 12); this.d.sound.tone('no'); this.d.hud.note(m.wrong, 3); }
     }
-    this.mark(4); }
+    yield* this.care(m, 3, 4);
     let lz: { x: number; z: number } | null = this.memo.lz ?? null;
     if (this.at < 5) { if (m.evac === 'ambulancia' || m.evac === 'heli') yield* this.transport(m); this.mark(5); }
     if (m.evac === 'heli' && this.at < 7) {
@@ -598,6 +649,7 @@ export class Game {
     }
     this.goal('Sube al paciente a la camilla', { x: m.x, z: m.z });
     yield* this.act({ x: m.x, z: m.z, r: 2.8, label: 'Subir a la camilla', hold: 3.0, act: 'work', run: () => { this.sled.load(true); p.act = 'lie'; if (m.friend) f.act = 'stand'; } }); st('EVACUACIÓN'); if (!i.vehicles.includes('Camilla')) i.vehicles.push('Camilla'); this.mark(8); }
+    yield* this.collect();
     // ---- traslado
     // el destino puede cambiar por el camino si pides una ambulancia
     const team = () => (lz ? this.air : this.vanWant ? this.amb : this.clinic), where = () => { if (lz) { const q = this.airBay(m); return { x: q.x + q.dx * 7, z: q.z + q.dz * 7, label: 'Helicóptero' }; } return this.vanWant ? { ...PICKUP, label: 'Ambulancia' } : { ...DOORSTEP, label: 'Puesto médico' }; };
@@ -688,17 +740,11 @@ export class Game {
     if (this.at < 6) { this.goal('Llega hasta el accidentado', { x: m.x, z: m.z });
     while (this.dist(m.x, m.z) > 3.2) { if (this.air.state === 'dentro' && this.dist(h.pos.x, h.pos.z) > 5) this.air.arrive(this.airBay(m)); yield; }
     if (this.air.state === 'dentro') this.air.arrive(this.airBay(m)); st('EN ATENCIÓN'); this.mark(6); }
-    if (this.at < 7) {
-    this.goal('Valora al accidentado', { x: m.x, z: m.z });
-    yield* this.act({ x: m.x, z: m.z, r: 2.6, label: 'Valorar', hold: 2.4, act: 'work', run: () => {} });
-    this.say(HURT(m), m.finding); this.d.sound.tone('ok'); this.mark(7); }
-    if (this.at < 8) { this.goal('Inmoviliza la pierna', { x: m.x, z: m.z });
-    yield* this.act({ x: m.x, z: m.z, r: 2.6, label: `Poner: ${KIT[m.need].toLowerCase()}`, hold: 2.8, act: 'work', run: () => { p.act = 'lie'; this.calm = 94; this.kit--; } });
-    this.say(HURT(m), m.after); this.d.sound.tone('ok'); this.mark(8); }
+    yield* this.care(m, 7, 8);
     if (this.at < 9) { while (this.air.state !== 'espera') { this.goal('La tripulación trae la camilla', { x: m.x, z: m.z }); yield; }
     yield* this.act({ x: m.x, z: m.z, r: 3.4, label: 'Entregar a la tripulación', hold: 1.2, act: 'work', run: () => {} }); this.mark(9); }
     if (this.at < 10) { this.taking = this.air; yield* this.deliver(this.air, () => ({ x: p.pos.x, z: p.pos.z, h: p.heading }), () => {}); this.mark(10); }
-    if (this.at < 11) { st('EVACUACIÓN'); yield* get.call(this, false); if (this.kit < 3) this.kit = 3; this.mark(11); }
+    if (this.at < 11) { st('EVACUACIÓN'); yield* this.collect(); yield* get.call(this, false); if (this.kit < 3) this.kit = 3; this.mark(11); }
     const drop = this.memo.drop ?? (yield* this.talk('Piloto', 'Paciente a bordo. ¿Dónde te dejo de camino?', ['Déjame en la base', 'Déjame en la pista, tramo alto', 'Déjame en el valle'], 20));
     if (drop < 1) { if (this.at < 12) { this.say('Piloto', 'Volvemos a la base.'); h.back(); this.memo.drop = drop; this.mark(12); } if (this.at < 13) { yield* ride.call(this, { x: h.pos.x, z: h.pos.z, label: 'Base' }, () => !h.onGround); this.mark(13); } yield* ride.call(this, { ...HOME, label: 'Base' }, () => h.onGround); this.say('Equipo médico', 'Lo tenemos. Buen vuelo.'); this.goal('Baja del helicóptero', null); }
     else {
@@ -762,6 +808,7 @@ export class Game {
   private finish(m: Mission) {
     const { hud, sound } = this.d, t = this.time, old = this.done[m.id], once = m.id === 'ronda', rec = !old || t < old;
     if (rec && !once) this.done[m.id] = t; this.jobs++; this.save(); sound.tone('ok'); this.last = { id: m.id, t, calm: this.calm, falls: this.falls, wrong: this.wrong, lost: this.lost };
+    { const id = this.inc?.id, ok = this.falls + this.wrong + this.lost === 0; if (!once) { this.earn(`${id}:rescate`, { baja: 120, media: 160, alta: 220, máxima: 300 }[m.prio], m.title); if (ok) this.earn(`${id}:limpio`, 40, 'Rescate limpio'); } }
     hud.note(`${this.falls + this.wrong + this.lost === 0 ? 'Rescate limpio' : 'Rescate completado'} · ${mmss(t)}${!once && old && rec ? `, mejor que ${mmss(old)}` : ''}`, 5);
     if (this.inc) this.ops.set(this.inc, 'RESUELTA', 'Alfa', `Entregado en ${mmss(t)}`); if (this.heliFor === 'Alfa') this.heliFor = null; this.clear(); this.callT = Math.max(this.callT, Math.min(50, this.every * 0.4)); this.skip = []; for (const i of this.ops.pending) i.due = Math.max(i.due ?? 0, this.ops.t + 8); this.onSave?.('rescate');
   }
@@ -770,7 +817,7 @@ export class Game {
   // ---------------------------------------------------------------- puntos de la base
   private useSpot(id: string) {
     const { hud, sound, model } = this.d;
-    if (id === 'map') this.map();
+    if (id === 'map') this.map(); if (id === 'skis') this.career0();
     if (id === 'radio') { this.radioT = 0; this.radio(); }
     if (id === 'locker') { this.bag = !this.bag || !!this.mission; model.setBag(this.bag); sound.tone('ok'); hud.note(this.bag ? 'Mochila, radio y arnés puestos' : 'Equipo guardado'); if (!this.mission) this.goal(this.bag ? 'De patrulla. Esquía o espera un aviso' : 'Equípate en tu taquilla'); this.callT = Math.min(this.callT, 5); }
     if (id === 'stock') { this.kit = 3; sound.tone('ok'); hud.note(this.mission?.evac === 'cuerda' ? 'Cuerdas y arneses en la mochila' : 'Material repuesto: férula, collarín, manta y vendaje', 2.6); }
@@ -789,6 +836,9 @@ export class Game {
 
   /** Acciones disponibles ahora mismo. */
   private gather() {
+    const med = this.med; med.hover = null; if (this.cross.busy) return null;
+    if (med.active) { const o = this.cares(), n = o.length; this.picks = n; if (!n) return null; if (this.held <= 0) med.choose(this.d.hud.open || this.d.hud.asking ? 0 : this.d.input.x, n, this.dt); const q = o[Math.min(med.sel, n - 1)]; if (med.open && !med.hand) med.hover = q.kit ?? null; return { x: this.pos.x, z: this.pos.z, r: 9, label: q.label, hold: q.hold, act: 'kneel' as Act, run: q.run }; }
+    this.picks = 1;
     if (this.mode === 'ski' && fallen(this.d.phys.mode)) return this.d.phys.mode === 'down' && this.d.phys.modeT > 0.9 ? { x: this.pos.x, z: this.pos.z, r: 1, label: this.skiers.hand ? 'Aceptar la mano y levantarte' : 'Levantarse', run: () => { this.recover(); } } : null;
     const a: Action[] = [...this.stepActs], m = this.mode, p = this.pos, { hud } = this.d;
     if (this.spill.active && !this.pick && (m === 'walk' || (m === 'ski' && this.speed < 1.5))) { const q = this.spill.nearest(p.x, p.z); if (q && q.d < 1.7) a.push({ x: q.item.p.x, z: q.item.p.z, r: 1.7, label: `Recoger el ${q.item.name}`, prio: 4, modes: ['walk', 'ski'], run: () => { if (q.item.rest) this.pick = { item: q.item, t: 0 }; } }); }
@@ -796,12 +846,16 @@ export class Game {
     if (m === 'walk' && this.spill.skis.length) { const q = this.spill.nearest(p.x, p.z, 'skis')!, k = [SPOTS.find((s) => s.id === 'locker')!, WING_SPOTS.find((s) => s.id === 'skis')!].sort((a, b) => this.dist(a.x, a.z) - this.dist(b.x, b.z))[0]; if (q.d > 150 && this.dist(k.x, k.z) < k.r + 0.6) a.push({ ...k, label: 'Coger unos esquís de repuesto', prio: 5, run: () => { this.spill.clear(); this.d.sound.tone('ok'); this.d.hud.note('Esquís y bastones de repuesto'); } }); }
     { const I = this.d.infra; // cierres, cuadros averiados y mando de luces
       if (!this.free && (m === 'walk' || m === 'ski') && this.speed < 2) for (const q of I.gates) if (this.dist(q.x, q.z) < q.h + 5) { const id = q.run.id, w = I.why(id, this.storm), no = I.shut.has(id); if (this.dist(q.sign.x, q.sign.z) < 3.4 && !w) a.push({ x: q.sign.x, z: q.sign.z, r: 3.4, label: `${no ? 'Abrir' : 'Cerrar'} ${q.run.name}`, prio: 1, hold: 1.4, act: 'work', modes: ['walk', 'ski'], run: () => { I.hand.set(id, !no); this.d.sound.tone('ok'); } }); }
-      if (I.fail !== null) for (const q of I.boxes) if (q.g === I.fail && this.dist(q.x, q.z) < 2) a.push({ x: q.x, z: q.z, r: 2, label: 'Reparar el cuadro de luz', prio: 4, hold: 4, act: 'work', run: () => { I.fail = null; this.jobs++; this.d.sound.tone('ok'); hud.note(`Luz repuesta en ${CIRCUITS[q.g].name}`, 4); if (/^Repara el cuadro/.test(this.goalText)) this.goal('De patrulla. Esquía o espera un aviso'); this.onSave?.('rescate'); } });
+      if (I.fail !== null) for (const q of I.boxes) if (q.g === I.fail && this.dist(q.x, q.z) < 2) a.push({ x: q.x, z: q.z, r: 2, label: 'Reparar el cuadro de luz', prio: 4, hold: 4, act: 'work', run: () => { I.fail = null; this.jobs++; this.earn(`luz${this.jobs}`, 40, 'Luz repuesta'); this.d.sound.tone('ok'); hud.note(`Luz repuesta en ${CIRCUITS[q.g].name}`, 4); if (/^Repara el cuadro/.test(this.goalText)) this.goal('De patrulla. Esquía o espera un aviso'); this.onSave?.('rescate'); } });
       if (m === 'walk' && this.inside && this.dist(-54.3, 34.8) < 1.3) { const o = Object.keys(MODES) as LightMode[], k = o[(o.indexOf(I.mode) + 1) % o.length]; a.push({ x: -54.3, z: 34.8, r: 1.3, label: `Luces de pista: ${MODES[k]}`, prio: 1, run: () => { I.mode = k; this.d.sound.tone('ok'); hud.note(`Luces de pista ${MODES[k]}`, 3); } }); }
     }
+    if (m === 'walk') { const c = this.cross, M = this.mission, q = this.patient; // señalizar con los esquís, ladera arriba del accidente
+      if (c.on && this.dist(c.x, c.z) < 1.9) a.push({ x: c.x, z: c.z, r: 1.9, label: 'Recoger los esquís', prio: this.sled.loaded || !M || this.at > 8 ? 6 : 1, run: () => c.pull() });
+      if (c.on && !M && this.dist(c.x, c.z) > 60) { const k = [SPOTS.find((s) => s.id === 'locker')!, WING_SPOTS.find((s) => s.id === 'skis')!].find((s) => this.dist(s.x, s.z) < s.r + 0.6); if (k) a.push({ ...k, label: 'Coger unos esquís de repuesto', prio: 5, run: () => { c.reset(); this.d.sound.tone('ok'); } }); }
+      if (M && !c.on && this.packed.visible && !this.sled.loaded && !this.med.off && q.on && M.evac !== 'cuerda') { const d = this.dist(q.pos.x, q.pos.z); if (d > 4.5 && d < 20 && p.y > q.pos.y + 0.35) a.push({ x: p.x, z: p.z, r: 1, label: 'Clavar los esquís en cruz', prio: 0, run: () => c.plant() }); } }
     if (m === 'walk') {
       for (const s of [...SPOTS, ...WING_SPOTS]) if (this.dist(s.x, s.z) < s.r + 0.6) {
-        const label = s.id === 'locker' ? (this.bag ? (this.mission ? '' : 'Guardar el equipo') : 'Coger mochila y radio') : s.id === 'stock' ? (this.kit >= 3 ? '' : this.mission?.evac === 'cuerda' ? 'Coger las cuerdas' : 'Coger el material') : s.id === 'rest' && this.d.day.hour >= 16.75 && !this.mission && !this.script ? 'Terminar la jornada' : s.label;
+        const label = s.id === 'locker' ? (this.bag ? (this.mission ? '' : 'Guardar el equipo') : 'Coger mochila y radio') : s.id === 'stock' ? (this.kit >= 3 ? '' : this.mission?.evac === 'cuerda' ? 'Coger las cuerdas' : 'Coger el material') : s.id === 'rest' && this.d.day.hour >= 16.75 && !this.mission && !this.script ? 'Terminar la jornada' : s.id === 'skis' ? 'Ver rango y equipo' : s.label;
         if (label) a.push({ ...s, label, run: () => this.useSpot(s.id) });
       }
       const talk = (who: string, q: Person, lines: string[]) => a.push({ x: q.pos.x, z: q.pos.z, r: 1.7, label: 'Hablar', prio: -1, run: () => this.say(who, lines[Math.floor(this.day / 7) % lines.length]) });
@@ -834,23 +888,27 @@ export class Game {
     return best;
   }
 
+  /** cuántas opciones hay para elegir */ private picks = 1;
   private doAction(dt: number) {
     const { input, hud } = this.d, best = this.gather();
     if (!input.act) this.armed = true;
     const same = best && this.cur && best.label === this.cur.label;
     if (!same) this.held = 0; this.cur = best;
     if (this.held <= 0) this.busy = null;
-    if (!best || hud.open) { this.busy = null; this.held = 0; hud.act(null); return; }
+    if (!best || hud.open) { this.med.task = null; this.busy = null; this.held = 0; hud.act(null); return; }
     if (best.hold) {
       if (input.act && this.armed) {
         this.held += dt; this.busy = best.act ?? 'work';
         if (this.mode === 'walk' && this.dist(best.x, best.z) > 0.4) this.walk.heading += wrapAngle(Math.atan2(best.x - this.pos.x, -(best.z - this.pos.z)) - this.walk.heading) * Math.min(1, dt * 7);
       } else { this.held = Math.max(0, this.held - dt * 2.5); this.busy = null; }
-      if (this.held >= best.hold) { this.held = 0; this.busy = null; this.armed = false; best.run(); }
+      if (this.med.active) { const t = this.held > 0 && best.hold < 1e5 ? (this.med.hand ? 'pone' : 'valora') : null; if (t && !this.med.task && t === 'pone') this.laid(); this.med.task = t; }
+      if (this.held >= best.hold) { this.med.task = null; this.held = 0; this.busy = null; this.armed = false; best.run(); }
     } else if (input.act && this.armed) { this.armed = false; best.run(); }
-    hud.act(this.cur ? best.label : null, best.hold ? Math.min(1, best.hold > 1e6 ? 0 : this.held / best.hold) : 0);
+    hud.act(this.cur ? (this.picks > 1 ? `‹  ${best.label}  ›` : best.label) : null, best.hold ? Math.min(1, best.hold > 1e6 ? 0 : this.held / best.hold) : 0);
   }
 
+  /** Para colocarle algo, el paciente se tumba. */
+  private laid() { const p = this.patient; if (p.act !== 'lie') { p.act = 'lie'; this.sink = true; } } private sink = false;
   // ---------------------------------------------------------------- simulación
   advance(dt: number, auto?: Controls | null) {
     const { input, phys, hud, sound, tracks } = this.d;
@@ -877,6 +935,7 @@ export class Game {
       if (this.sled.loaded && this.sled.by && this.moto.speed > 11.5) this.hurt((this.moto.speed - 11.5) * 1.8 * dt);
     } else if (this.mode === 'walk') {
       const w = this.walk, pr = this.prep; if (pr && (pr.t += dt) > (pr.on ? 0.95 : 0.7)) { this.prep = null; if (pr.on) { this.skisOn(); return this.after(dt); } } w.act = this.trip0.t > 0 ? (this.trip0.t > 1.9 ? 'lie' : this.trip0.t > 0.7 ? 'hurt' : 'kneel') : pr || this.pick ? 'work' : this.busy ?? (this.radioT > 0 ? 'radio' : 'stand');
+      if (this.med.active || this.cross.busy) { this.med.step(dt); const e = this.cross.step(dt); if (e === 'clava') { const id = this.inc?.id; this.earn(`${id}:cruz`, 25, 'Accidente señalizado'); this.d.hud.note('Zona señalizada. Recoge los esquís antes de irte', 3.5); this.onSave?.('puerta'); } return this.after(dt); }
       const y = this.d.chase.heading, s = Math.sin(y), k = -Math.cos(y), stay = lock || this.busy || pr || this.pick || this.haul?.t! >= 0, ix = stay ? 0 : input.x, iy = stay ? 0 : input.y;
       w.step(dt, s * iy - k * ix, k * iy + s * ix, input.run, input.sprint, input.low);
       if (w.speed > 0.3) { this.stride += w.speed * dt; const L = lerp(0.68, 1.15, smoothstep(1.6, 3.6, w.speed)); if (this.stride > L) { this.stride = 0; this.foot ^= 1; const h = w.heading, e = this.foot ? 0.10 : -0.10; if (!this.inside) tracks.print(w.pos.x + Math.cos(h) * e, w.pos.z + Math.sin(h) * e, h); sound.step(w.speed > 2.4, this.inside); } }
@@ -894,6 +953,7 @@ export class Game {
     this.station(dt); this.contacts(dt); this.d.world.nets?.update(dt);
     this.radioT = Math.max(0, this.radioT - dt);
     this.heli.advance(dt); this.crews(dt); if ((this.tidyT -= dt) < 0) { this.tidyT = 0.5; this.stage(); this.tidy(); }
+    if (this.sink) { const p = this.patient, y = this.d.world.height(p.pos.x, p.pos.z); p.pos.y = damp(p.pos.y, y, 5, dt); if (Math.abs(p.pos.y - y) < 0.01 || p.tilt) { if (!p.tilt) p.pos.y = y; this.sink = false; } } this.med.prune(); this.patrol();
     this.bounds(); { const k = this.indoors; if (k !== this.wasIn) { this.wasIn = k; this.onSave?.('puerta'); } }
     this.doAction(dt);
     this.tow(dt);
@@ -912,7 +972,7 @@ export class Game {
     // ---- compañeros
     const mv = this.crew[0]; mv.look = 0;
   }
-  private lying() { const o: { x: number; z: number }[] = []; for (const i of this.ops.active) for (const p of i.patients) if (p.on) o.push(p.pos); for (const t of this.teams) if (t.aboard || t.inc) o.push(t.pos); return o; }
+  private lying() { const o: Block[] = []; if (this.cross.on) o.push({ x: this.cross.x, z: this.cross.z, wide: MARK.wide, far: MARK.far }); for (const i of this.ops.active) for (const p of i.patients) if (p.on) o.push(p.pos); for (const t of this.teams) if (t.aboard || t.inc) o.push(t.pos); return o; }
   tidyT = 0;
   // ---- choques entre personas
   private bods: Body[] = []; /** choques recientes, para las pruebas */ readonly hits: Contact[] = []; private trip0 = { t: 0, x: 0, z: 0 };
@@ -937,12 +997,12 @@ export class Game {
   }
   /** último accidente presenciado, sin comunicar */ crash: Incident | null = null;
   /** El jugador lo comunica desde el sitio y se queda con el aviso. */
-  private report0(i: Incident) { this.crash = null; this.tell(`${i.mission.call[0]} ${i.mission.place}.`); if (i.prio === 'máxima') this.alert = { i, t: 3.4 }; this.told = true; this.take(i); }
+  private report0(i: Incident) { this.crash = null; this.earn(`${i.id}:parte`, 20, 'Accidente comunicado'); this.tell(`${i.mission.call[0]} ${i.mission.place}.`); if (i.prio === 'máxima') this.alert = { i, t: 3.4 }; this.told = true; this.take(i); }
   /** la alarma general espera a que termines de hablar */ private alert: { i: Incident; t: number } | null = null;
   /** falso solo en pruebas */ crowd = true;
   // ---- jornada
   jobs = 0; shifts = 0; newsN = 0; swept = false; drops = 0;
-  private newDay() { this.jobs = this.drops = 0; this.newsN = 0; this.helped = 0; this.swept = false; }
+  private newDay() { this.career.tour = {}; this.jobs = this.drops = 0; this.newsN = 0; this.helped = 0; this.swept = false; }
   /** Horario: apertura a las 9:00, cierre al público a las 16:45, barrido y vuelta a la base. */
   private workday() {
     const h = this.d.day.hour; this.skiers.open = h >= 9 && h < 16.75;
@@ -974,7 +1034,7 @@ export class Game {
       while (this.dist(x, z) > 26) yield;
       this.d.sound.tone('ok'); this.d.hud.note(`${names[i].charAt(0).toUpperCase()}${names[i].slice(1)} despejado`);
     }
-    this.swept = true; this.say('Central', 'Recibido, pista despejada. La telecabina sigue en marcha para el personal: vuelve a la base.');
+    this.swept = true; this.earn('barrido', 120, 'Último barrido'); this.say('Central', 'Recibido, pista despejada. La telecabina sigue en marcha para el personal: vuelve a la base.');
     this.goal('Vuelve a la base y termina la jornada', { ...this.spot('rest'), label: 'Base' }); this.script = null;
   }
   /** Tu litera: dormir hasta mañana o echar una siesta. Te levantas al lado de la cama. */
@@ -987,7 +1047,7 @@ export class Game {
   }
   private endDay() {
     this.d.input.release(); const n = this.jobs;
-    this.d.hud.sheet('Fin de la jornada', `${this.d.day.clock}. ${this.swept ? 'Pista barrida y cerrada.' : 'El último barrido lo ha hecho otra patrulla.'}`, [{ label: 'Empezar el día siguiente', run: () => this.go(() => { this.shifts++; this.newDay(); this.d.day.hour = 8.7; this.park(); this.walk.place(HOME.x, HOME.z, HOME.h); this.set('walk'); this.d.chase.snapWalk(this.walk); this.d.tracks.clear(); this.bag = false; this.d.model.setBag(false); this.callT = 25; this.goal('Entra en la base y equípate en tu taquilla'); }) }, { label: 'Seguir de guardia', run: () => {} }], { stats: [['Avisos resueltos', String(n)], ['Por otros equipos', String(this.helped)], ...(this.ops.active.length ? [['Pasan al turno de noche', String(this.ops.active.length)] as [string, string]] : []), ['Caídas', String(this.drops)], ['Turno', String(this.shifts + 1)]] });
+    this.d.hud.sheet('Fin de la jornada', `${this.d.day.clock}. ${this.swept ? 'Pista barrida y cerrada.' : 'El último barrido lo ha hecho otra patrulla.'}`, [{ label: 'Empezar el día siguiente', run: () => this.go(() => { this.shifts++; this.newDay(); this.d.day.hour = 8.7; this.park(); this.walk.place(HOME.x, HOME.z, HOME.h); this.set('walk'); this.d.chase.snapWalk(this.walk); this.d.tracks.clear(); this.bag = false; this.d.model.setBag(false); this.callT = 25; this.goal('Entra en la base y equípate en tu taquilla'); }) }, { label: 'Seguir de guardia', run: () => {} }], { stats: [['Avisos resueltos', String(n)], ['Por otros equipos', String(this.helped)], ...(this.ops.active.length ? [['Pasan al turno de noche', String(this.ops.active.length)] as [string, string]] : []), ['Caídas', String(this.drops)], ['Turno', String(this.shifts + 1)], ['Rango', this.career.title], ['Experiencia', `${this.career.xp} XP`], ['Créditos', String(this.career.credits)]] });
   }
   private hurt(n: number) { if (this.calm !== null && this.sled.loaded && this.sled.by) this.calm = Math.max(0, this.calm - n); }
   private beacon(dt: number) {
@@ -1007,7 +1067,7 @@ export class Game {
       const f = [Math.sin(phys.heading), -Math.cos(phys.heading)]; s.pull(phys.pos.x - f[0] * 0.30, phys.pos.z - f[1] * 0.30); rig.tow = s.grips;
     } else if (s.by === 'mano' && this.mode === 'walk') { const q = this.patient.pos; rig.tow = null; this.hauling(dt); if (Math.hypot(s.pos.x - q.x, s.pos.z - q.z) < 5) s.by = null;
     } else { rig.tow = null; if (s.by === 'mano') s.by = null; this.haul = null; if (s.by === 'moto') { const m = this.moto; s.pull(m.pos.x - Math.sin(m.heading) * 1.56, m.pos.z + Math.cos(m.heading) * 1.56); } }
-    s.update(dt); const hand = s.by === 'mano'; this.walk.drag = hand ? 0.35 : 0; this.walk.hands = hand ? s.grips : null; this.walk.hold = damp(this.walk.hold, hand && this.haul && this.haul.t > 0.01 || this.haul?.t! < 0 ? 1 : 0, 8, dt);
+    s.update(dt); const hand = s.by === 'mano'; this.walk.drag = hand ? 0.35 : 0; if (hand || !(this.med.owns || this.cross.owns)) this.walk.hands = hand ? s.grips : null; if (hand || !(this.med.owns || this.cross.owns)) this.walk.hold = damp(this.walk.hold, hand && this.haul && this.haul.t > 0.01 || this.haul?.t! < 0 ? 1 : 0, 8, dt);
     if (s.by && moving) { const h = s.heading; tracks.trail('sled', s.pos.x, s.pos.z, Math.sin(h), -Math.cos(h), 0.30, 0.5); } else if (!s.by) tracks.cut('sled');
     if (this.sled.loaded) {
       const p = this.patient; p.act = 'lie'; p.heading = s.heading; p.tilt = this.tiltQ(s);
@@ -1042,7 +1102,8 @@ export class Game {
   // ---------------------------------------------------------------- presentación
   present(dt: number, camera = true) {
     const { rig, phys, chase, tracks, spray, sound, hud, input, model } = this.d, cam = chase.cam;
-    model.setBag(this.bag || !!this.free);
+    model.setBag(this.bag || !!this.free, !this.med.shown, !this.med.inside); this.dress();
+    if (this.mode === 'walk') { if (!this.cross.drive(dt)) this.med.drive(dt, this.cur?.hold && this.med.active ? Math.min(1, this.held / this.cur.hold) : 0); }
     this.storm = damp(this.storm, this.stormTo, 0.35, dt); if (Math.abs(this.storm - this.stormTo) < 0.002) this.storm = this.stormTo;
     this.weather(dt);
     this.syncMoto(dt);
@@ -1059,9 +1120,10 @@ export class Game {
     this.heli.settle(dt); if (this.mode === 'fly') this.aboard(dt);
     model.root.visible = this.trip?.phase !== 'viaje' || this.trip.pod !== undefined;
     spray.update(dt, this.mode === 'ski' ? phys : this.still, rig);
+    this.med.draw(dt); this.cross.draw();
     const me = this.pos;
     if (camera) {
-      const lock = hud.open; if (!lock) chase.drag(input.dx, input.dy, this.mode === 'walk' || this.mode === 'fly' || this.mode === 'ride'); input.dx = input.dy = 0;
+      const lock = hud.open; if (this.med.active && this.med.first) { if (!lock) this.med.gaze(input.dx, input.dy); } else if (!lock) chase.drag(input.dx, input.dy, this.mode === 'walk' || this.mode === 'fly' || this.mode === 'ride'); input.dx = input.dy = 0;
       if (this.mode === 'walk') chase.walk(dt, this.walk, this.inside, this.busy === 'work' || this.busy === 'kneel' ? 1 : this.walk.low * 0.55);
       else if (this.trip?.pod !== undefined) chase.walk(dt, this.walk, false, 0);
       else if (this.mode === 'ride' && this.trip!.phase === 'viaje') { const c = this.d.base.lift.cabs[this.trip!.cab], q = this.walk.pos; chase.cabin(dt, q.x, q.y + 1.38, q.z, c.yaw); }
@@ -1069,13 +1131,13 @@ export class Game {
       else if (this.mode === 'fly') this.lens(dt);
       else { chase.extra = damp(chase.extra, this.mode === 'drive' ? 1.5 : this.sled.by === 'ski' ? 1.5 : 0, 2, dt); chase.update(dt, this.mode === 'ski' ? phys : this.moto); }
     }
-    if (camera) this.boarding.blend(cam, dt); model.bones.head.scale.setScalar(this.boarding.firstPerson ? 0.001 : 1); this.boarding.people(dt, cam);
+    if (camera) this.boarding.blend(cam, dt); const eye = camera ? this.med.camera(dt, cam) : 0; model.bones.head.scale.setScalar(this.boarding.firstPerson || eye > 0.62 ? 0.001 : 1); this.boarding.people(dt, cam);
     for (const p of this.crew) p.update(dt, cam, me); for (const p of this.folk) p.update(dt, cam, me);
     for (const t of this.teams) for (const p of t.who) p.update(dt, cam, me); this.d.base.guests = this.guests;
     this.van.update(dt, cam, spray);
     this.skiers.draw(dt, cam, tracks);
     this.heli.update(dt, spray, cam); this.glow(cam);
-    this.motoRoot.visible = true; { const k = this.kitSkis, w = this.walk, on = !!this.prep && this.mode === 'walk'; k.visible = on; this.packed.visible = (this.mode === 'walk' || this.mode === 'fly') && this.bag && !on && !this.indoors && !this.spill.active; if (on) { const s = Math.sin(w.heading), c = -Math.cos(w.heading), x = w.pos.x + s * 0.42, z = w.pos.z + c * 0.42, W = this.d.world; k.position.set(x, W.height(x, z) + 0.02, z); k.rotation.set(Math.atan((W.height(x + s * 0.7, z + c * 0.7) - W.height(x - s * 0.7, z - c * 0.7)) / 1.4), -w.heading, 0, 'YXZ'); } }
+    this.motoRoot.visible = true; { const k = this.kitSkis, w = this.walk, on = !!this.prep && this.mode === 'walk'; k.visible = on; this.packed.visible = (this.mode === 'walk' || this.mode === 'fly') && this.bag && !on && !this.indoors && !this.spill.active && !this.med.skiOff && !this.cross.on && !this.cross.moving; if (on) { const s = Math.sin(w.heading), c = -Math.cos(w.heading), x = w.pos.x + s * 0.42, z = w.pos.z + c * 0.42, W = this.d.world; k.position.set(x, W.height(x, z) + 0.02, z); k.rotation.set(Math.atan((W.height(x + s * 0.7, z + c * 0.7) - W.height(x - s * 0.7, z - c * 0.7)) / 1.4), -w.heading, 0, 'YXZ'); } }
     sound.update({ mode: this.mode === 'fly' || this.mode === 'ride' ? 'walk' : this.mode, speed: this.mode === 'fly' ? this.speed * 0.4 : this.speed, groom: this.mode === 'ski' ? phys.groom : 1, steer: phys.steer, skid: phys.skid, landed: phys.landed, crashed: phys.crashed, inside: this.inside, gas: this.moto.gas, engine: this.mode === 'drive' ? 1 : 0,
       heli: this.heliHeard(cam.position, dt), storm: this.storm, van: { dist: this.van.pos.distanceTo(cam.position), speed: this.van.speed, on: this.van.here, horn: this.van.horn }, sled: this.heardSled(cam.position), siren: this.heardSiren(cam), motion: phys.mode === 'ski' });
     phys.landed = phys.crashed = 0;
@@ -1120,7 +1182,7 @@ export class Game {
     hud.clock(this.free ? mmss(this.free.t) : this.mission ? mmss(this.time) : this.d.day.clock);
     if (this.mode !== 'walk') hud.speed(this.speed); if (this.mode === 'fly') hud.mode(this.heli.onGround ? 'walk' : 'fly');
     hud.patient(this.sled.loaded ? this.calm : null, this.calm !== null && this.calm <= 0);
-    hud.swap(this.mode === 'fly' && this.boarding.inside ? (this.boarding.outside ? 'Vista interior' : 'Vista exterior') : this.free || this.travel || this.mode === 'fly' || this.mode === 'ride' ? null : this.mode === 'walk' ? (this.inside ? null : 'Esquís') : this.speed < 2.4 ? (this.mode === 'ski' ? 'A pie' : 'Bajar') : null);
+    hud.swap(this.med.active ? (this.med.idle && !this.med.hand ? 'Levantarte' : null) : this.cross.busy ? null : this.mode === 'fly' && this.boarding.inside ? (this.boarding.outside ? 'Vista interior' : 'Vista exterior') : this.free || this.travel || this.mode === 'fly' || this.mode === 'ride' ? null : this.mode === 'walk' ? (this.inside ? null : 'Esquís') : this.speed < 2.4 ? (this.mode === 'ski' ? 'A pie' : 'Bajar') : null);
     if (!t) { hud.dist(this.free && this.best ? `Mejor ${mmss(this.best)}` : ''); hud.marker(0, 0, null); return; }
     const d = this.dist(t.x, t.z);
     hud.dist(this.sig ? `Señal ${this.sig > 0.8 ? 'muy fuerte' : this.sig > 0.55 ? 'fuerte' : this.sig > 0.28 ? 'media' : 'débil'}` : d < 6 ? '' : `${Math.round(d / 5) * 5} m`);
@@ -1140,6 +1202,7 @@ export class Game {
     for (const h of [this.amb, this.air, this.clinic]) if (h.root.visible && n(h.pos)) o.push(h.root);
     for (const t of this.teams) { if (n(t.moto.pos)) o.push(t.root); if (n(t.sled.pos)) o.push(t.sled.root); }
     for (const q of [...this.crew, ...this.folk, ...this.skiers.list, ...this.locals.list, ...this.teams.flatMap((t) => t.who)]) if (q.fig.root.visible && n(q.pos)) o.push(q.fig.root);
+    o.push(...this.med.casters(), ...this.cross.casters());
     return o;
   }
 }

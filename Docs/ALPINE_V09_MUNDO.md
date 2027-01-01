@@ -194,6 +194,58 @@ Un ala nueva de 25 × 18 m al norte del garaje viejo, que sigue en su sitio, igu
 
 **Falta:** las duchas y las taquillas del vestuario son solo mobiliario, los portones están siempre abiertos y dormir funde a negro, sin animación de tumbarse. La base tiene una sola planta.
 
+## 12 · Mochila médica, esquís en cruz y trayectoria
+
+Primera entrega del documento «ALPINE WEB — MASTER PROMPT» del 1 de enero de 2027: fase C completa en lo básico, señalización con esquís y base de la fase E.
+
+**Mochila y atención.** La hoja de botones «Valorar / Material» ya no existe. Ahora cada paso se hace con las manos, en primera persona (V cambia de vista):
+
+1. Arrodillarse, valorar al herido y escuchar lo que le pasa.
+2. Dejar los esquís, quitarse la mochila, sostenerla y posarla en la nieve.
+3. Recorrer la cremallera, levantar la tapa y ver los compartimentos.
+4. Elegir con izquierda y derecha: férula, collarín, manta o vendaje. El objeto señalado sobresale de su hueco y es el mismo que se coge.
+5. Ponerlo manteniendo la acción. Si no es el adecuado, el herido lo dice, se retira y vuelve a su sitio.
+6. Cerrar, colgarse la mochila y recoger los esquís.
+
+Lo puesto se queda en el herido: la férula y las vendas siguen el miembro, el collarín va al cuello y la manta cae sobre el cuerpo con pliegues. La mochila se puede dejar abierta en la nieve e irse: no se mueve, y la partida la recuerda. Es una representación, no una guía de primeros auxilios.
+
+**Esquís en cruz.** A pie y ladera arriba del herido, «Clavar los esquís en cruz». Los visitantes frenan y abren la trazada. Hay que recogerlos para volver a esquiar.
+
+**Experiencia, créditos y rangos.** Los créditos son la mitad de la experiencia. No hay compras con dinero y el material médico está siempre disponible.
+
+| Hecho | XP |
+|---|---|
+| Rescate, según prioridad | 120, 160, 220 o 300 |
+| Rescate limpio | 40 |
+| Atención acertada a la primera | 30 |
+| Accidente señalizado | 25 |
+| Accidente comunicado | 20 |
+| Pista revisada entera, una vez al día | 40 |
+| Último barrido | 120 |
+| Luz repuesta | 40 |
+| Ronda de patrulla | 10 |
+
+Seis rangos, de rescatista en prácticas a jefe de patrulla. En el vestuario, «Ver rango y equipo» da acceso a colores de esquís, uniforme, casco, mochila y moto. **Cambian el aspecto, no el rendimiento.** Cada hecho se paga una sola vez, también al cargar.
+
+**Comprobado:** `node scripts/mochila.mjs` con `flujo`, `errores`, `guardado`, `cruz`, `carrera` y `tactil`; `tests/career.test.ts`; las ocho misiones completas. Capturas y vídeos en `Docs/Capturas/v0.9/Mundo/12_mochila`.
+
+**Falta:** oxígeno, mascarilla y guantes; que un compañero ayude en la atención; conos y cierre temporal de la pista; experiencia por ayudar a compañeros; equipo nuevo con modelo propio, no solo color. En la camilla, la manta colocada deja paso a la funda naranja de siempre.
+
+## Documento maestro · qué queda
+
+| Fase | Estado |
+|---|---|
+| A. Caídas y animaciones | Hecha antes (secciones de caídas y choques). Falta pulido |
+| B. NPC y accidentes | Hecha antes. Falta más variedad |
+| C. Mochila médica | Hecha, con lo que falta de la sección 12 |
+| D. Pacientes y camillas | Solo férulas, vendas, collarín y manta. Falta la camilla detallada y el traspaso continuo |
+| E. Experiencia y progresión | Base hecha |
+| F. Ambulancia y motos | Pendiente. Las piernas de los sanitarios sentados y los esquís de la moto siguen mal |
+| G. Mundo y edificios | En parte hecha. Falta la estación de arriba |
+| H. Gráficos | En curso, en `ALPINE_V09_VISUAL.md` |
+| Tableta y preparación de la jornada | Pendiente |
+| Multijugador | No existe. Necesitaría un servidor en tiempo real y cuentas, con coste mensual |
+
 ## Inicio del juego · pedido el 1 de enero de 2027
 
 El turno empieza dentro de la base de rescate, delante de las taquillas. La bajada suelta desde la cima ya no está en ningún menú, tecla ni botón del mando, y las bajadas guardadas por versiones anteriores no se ofrecen al continuar. Con una partida guardada se sigue donde se dejó. Probado con teclado, pantalla táctil y mando simulado (`e2e.mjs`) y con `guardado.mjs libre`.

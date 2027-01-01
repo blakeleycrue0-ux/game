@@ -73,7 +73,7 @@ function material(o: Outfit) {
   return shader({
     uniforms: {
       cJ: c(o.jacket), cS: c(o.second), cP: c(o.pants), cH: c(o.helmet), cT: c(o.stripe), cL: c(o.lens), cB: c(o.pack), cK: c(o.ski),
-      uRescue: { value: o.rescue ? 1 : 0 }, uBag: { value: o.bag ? 1 : 0 },
+      uRescue: { value: o.rescue ? 1 : 0 }, uBag: { value: o.bag ? 1 : 0 }, uFace: { value: 0 },
     },
     vertex: /* glsl */ `
       #include <skinning_pars_vertex>
@@ -89,11 +89,11 @@ function material(o: Outfit) {
         vec4 w = modelMatrix * vec4(transformed, 1.0);
         vW = w.xyz; vN = mat3(modelMatrix) * objectNormal;
         gl_Position = projectionMatrix * viewMatrix * w;
-        if (uBag < 0.5 && vM < 2) vAO = mix(vAO, 1.0, smoothstep(-0.06, 0.02, position.z) * smoothstep(0.88, 0.96, position.y));
-        if (uBag < 0.5 && (vM == 8 || vM == 9 || vM == 10)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        if (uBag < 0.9 && vM < 2) vAO = mix(vAO, 1.0, smoothstep(-0.06, 0.02, position.z) * smoothstep(0.88, 0.96, position.y));
+        if ((uBag < 0.5 && vM == 10) || (uBag < 0.9 && (vM == 8 || vM == 9))) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragment: SHADOWS + /* glsl */ `
-      uniform vec3 cJ, cS, cP, cH, cT, cL, cB, cK; uniform float uRescue;
+      uniform vec3 cJ, cS, cP, cH, cT, cL, cB, cK; uniform float uRescue, uFace;
       varying vec3 vW, vN, vR, vRN; varying float vAO; flat varying int vM;
       float aa(float d){ return fwidth(d) * 0.75 + 1e-5; }
       float ln(float d, float w){ float a = aa(d); return 1.0 - smoothstep(w - a, w + a, abs(d)); }
@@ -119,6 +119,7 @@ function material(o: Outfit) {
         return uDayK * mix(snow, sky, smoothstep(ridge - 0.03, ridge + 0.03, R.y)) + uSunCol * pow(max(dot(R, uSunDir), 0.0), 220.0) * 5.0;
       }
       void main(){
+        if (uFace > 0.5 && vR.y > 1.47 && abs(vR.x) < 0.125) discard; // vista en primera persona: la propia cabeza no tapa
         vec3 N = normalize(vN), V = normalize(cameraPosition - vW), r = vR;
         float ax = abs(r.x), front = step(r.z, 0.03), camD = distance(cameraPosition, vW);
         vec3 alb = vec3(0.02); float gl = 0.08, cloth = 0.0, seam = 0.0, refl = 0.0, bump = 0.0, mirror = 0.0, sss = 0.0;
@@ -311,7 +312,9 @@ export class Figure {
     this.mesh.frustumCulled = false;
     this.root.add(this.mesh);
   }
-  setBag(v: boolean) { (this.mesh.material as THREE.ShaderMaterial).uniforms.uBag.value = v ? 1 : 0; }
+  /** `pack` falso: lleva el arnés y la radio, pero la mochila está en otra parte */ setBag(v: boolean, pack = true, radio = true) { (this.mesh.material as THREE.ShaderMaterial).uniforms.uBag.value = v ? (pack ? 1 : radio ? 0.7 : 0.4) : 0; }
+  /** oculta la cabeza a la cámara en primera persona */ faceless(v: boolean) { (this.mesh.material as THREE.ShaderMaterial).uniforms.uFace.value = v ? 1 : 0; }
+  /** cambia colores del equipo sin tocar la malla */ dye(o: Partial<Pick<Outfit, 'jacket' | 'second' | 'pants' | 'helmet' | 'stripe' | 'pack' | 'ski'>>) { const u = (this.mesh.material as THREE.ShaderMaterial).uniforms, K = { jacket: 'cJ', second: 'cS', pants: 'cP', helmet: 'cH', stripe: 'cT', pack: 'cB', ski: 'cK' } as const; for (const k of Object.keys(o) as (keyof typeof K)[]) (u[K[k]].value as THREE.Color).set(o[k]!); }
   /** 0 cerca, 1 medio, 2 lejos */ setLod(k: number) { this.mesh.geometry = this.geo[k]; }
   dispose() { this.mesh.skeleton.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }

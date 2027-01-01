@@ -32,7 +32,7 @@ export class Person {
   pos = new THREE.Vector3(); heading = 0; speed = 0; act: Act = 'stand'; look = 0; tilt: THREE.Quaternion | null = null; /** agarres en mundo */ hands: [THREE.Vector3, THREE.Vector3] | null = null; /** agachado 0..1 */ low = 0; /** apoyos en un vehículo */ body: Body | null = null;
   /** estatura respecto al adulto de referencia */ size = 1; resize(k: number) { this.size = this.rig.size = k; this.fig.root.scale.setScalar(k); return this; }
   on = true; /** sentado en la silla, con esquís o con tabla */ skis = true;
-  private posed = false; private hold = 0; private last: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
+  /** segundos que lleva en la misma postura y a la vista */ still = 0; private posture: Act = 'stand'; private posed = false; private hold = 0; private last: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   constructor(scene: THREE.Object3D, private w: World, outfit: Outfit) { this.fig = new Figure(outfit); this.rig = new Rig(this.fig, w); this.rig.poles = false; scene.add(this.fig.root); this.fig.root.visible = false; }
   place(x: number, z: number, h: number, act: Act = 'stand') { this.pos.set(x, this.w.height(x, z), z); this.heading = h; this.act = act; this.speed = 0; this.tilt = null; this.hands = null; this.low = 0; this.on = true; this.yaw = 0; this.posed = false; return this; }
   /** Gira sobre el sitio sin prisa, con pasos. */
@@ -65,6 +65,6 @@ export class Person {
     if (this.hands) { this.last[0].copy(this.hands[0]); this.last[1].copy(this.hands[1]); this.hold = this.posed ? Math.min(1, this.hold + dt / 0.45) : 1; } else this.hold = Math.max(0, this.hold - dt / 0.45);
     const k = this.hold * this.hold * (3 - 2 * this.hold);
     this.rig.walk(this.posed ? dt : 1, { pos: this.pos, heading: this.heading, speed: this.speed, act: this.act, look: this.look, tilt: this.tilt, hands: k > 0 && this.act !== 'climb' ? this.last : null, hold: k, low: this.low, body: this.body, skis: this.skis });
-    this.posed = true;
+    this.posed = true; this.still = this.act === this.posture ? this.still + dt : 0; this.posture = this.act;
   }
 }

@@ -75,8 +75,9 @@ export class Pose {
 }
 
 const _h = new THREE.Vector3();
+const _slope = new THREE.Vector3();
 export type Act = 'silla' | 'mesa' | 'reposa' | 'talk' | 'shovel' | 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point' | 'ride' | 'climb';
-export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null; /** firmeza del agarre 0..1 */ hold?: number; /** agachado 0..1 */ low?: number; /** en la silla: con los esquís puestos */ skis?: boolean; /** cuerpo dirigido por apoyos (`climb`) */ body?: Body | null }
+export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null; /** firmeza del agarre 0..1 */ hold?: number; /** agachado 0..1 */ low?: number; /** de rodillas: giro e inclinación añadidos del torso */ turn?: number; bow?: number; /** en la silla: con los esquís puestos */ skis?: boolean; /** cuerpo dirigido por apoyos (`climb`) */ body?: Body | null }
 
 export class Rig {
   private lean = new Spring(0, 2.1, 0.78);
@@ -237,8 +238,8 @@ export class Rig {
       for (const i of act === 'wave' ? [0, 1] : [1]) { const s = i ? 1 : -1; p.hand[i].set(s * (0.34 + 0.13 * k), act === 'wave' ? 1.93 : 1.45, act === 'wave' ? -0.10 : -0.62); p.elbow[i].set(s, -0.3, 0.2); p.grip[i].set(-s * 0.6, 0.6, -0.2).normalize(); }
     } else if (act === 'kneel' || act === 'work') {
       const k = act === 'work' ? 1 : 0, a = t * 3.1;
-      p.P.set(0.0, 0.515 + br, 0.05);
-      e(0, 0.24 + 0.10 * k, 0, p.q[0]); e(0, 0.40 + 0.16 * k, 0, p.q[1]); e(0.05 * Math.sin(a * 0.5) * k, 0.55 + 0.20 * k + br, 0, p.q[2]); e(look * 0.6 + 0.12 * Math.sin(a * 0.31) * k, 0.62 + 0.10 * k, 0, p.q[3]);
+      const tn = w.turn ?? 0, bw = w.bow ?? 0; p.P.set(0.0, 0.515 + br - bw * 0.05, 0.05 - bw * 0.10);
+      e(tn * 0.18, 0.24 + 0.10 * k + bw * 0.5, 0, p.q[0]); e(tn * 0.55, 0.40 + 0.16 * k + bw, 0, p.q[1]); e(tn + 0.05 * Math.sin(a * 0.5) * k, 0.55 + 0.20 * k + br + bw * 1.1, 0, p.q[2]); e(tn * 0.5 + look * 0.6 + 0.12 * Math.sin(a * 0.31) * k, 0.62 + 0.10 * k + bw * 0.6, 0, p.q[3]);
       p.foot[0].set(-0.17, 0, -0.30); p.fq[0].setFromAxisAngle(UP, 0.12); p.knee[0].set(-0.32, 0.25, -1);
       p.foot[1].set(0.15, 0.135, 0.43); p.fq[1].setFromAxisAngle(XAX, -1.12); p.knee[1].set(0.10, -0.55, -1);
       for (const i of [0, 1]) {
@@ -296,6 +297,7 @@ export class Rig {
     this.origin.set(w.pos.x, w.pos.y, w.pos.z);
     p.turn(_q1.setFromAxisAngle(UP, -w.heading));
     if (w.tilt) p.turn(w.tilt);
+    else if ((act === 'lie' || act === 'hurt') && Math.abs(w.pos.y - this.field.height(w.pos.x, w.pos.z)) < 0.25) p.turn(_q1.setFromUnitVectors(UP, this.field.normal(w.pos.x, w.pos.z, _slope, 0.8))); // tumbado sigue la ladera
     if (w.hands) for (const i of [0, 1]) p.hand[i].lerp(_h.copy(w.hands[i]).sub(this.origin).divideScalar(K), w.hold ?? 1);
     // ---- apoyo fijo: el pie que pisa se queda clavado; el que vuela corrige hasta su sitio
     const free = !w.tilt && (act === 'stand' || act === 'talk' || act === 'shovel' || act === 'radio' || act === 'wave' || act === 'point');

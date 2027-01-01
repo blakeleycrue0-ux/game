@@ -184,7 +184,7 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
           N = normalize(N + (ln.x > ln.z ? vec3(0, 0, 1) : vec3(1, 0, 0)) * smoothstep(0.42, 0.5, abs(f)) * sign(f) * 0.25 * det); gl = 0.07;
         } else if (vM == 3) { alb *= 0.80 + 0.28 * n1 + 0.16 * (n2 - 0.5); }
         else if (vM == 4) { alb *= 0.82 + 0.30 * n2; gl = 0.42; spec = 0.13; }
-        else if (vM == 7) { alb *= 0.84 + 0.26 * n2; vec2 wv = q * 420.0; float wa = max(fwidth(wv.x), fwidth(wv.y)); alb *= 1.0 + 0.22 * sin(wv.x) * sin(wv.y) * (1.0 - smoothstep(0.8, 2.6, wa)); }
+        else if (vM == 7) { alb *= 0.84 + 0.26 * n2; vec2 wv = q * 1500.0; float wa = max(fwidth(wv.x), fwidth(wv.y)); alb *= 1.0 + 0.16 * sin(wv.x) * sin(wv.y) * (1.0 - smoothstep(0.8, 2.6, wa)); }
         else if (vM == 8) { vec4 t = texture2D(uSign, vU); alb = pow(t.rgb, vec3(2.2)); gl = 0.12; }
         else if (vM == 9) {
           vec2 t = fract(q / 0.60) - 0.5; float j = max(groove(abs(t.x) - 0.5, 0.008), groove(abs(t.y) - 0.5, 0.008));

@@ -29,6 +29,9 @@ export class Hud {
     $('patientB').style.transform = `scaleX(${Math.max(0.02, v / 100).toFixed(3)})`; p.classList.toggle('bad', v <= 35 || warn);
   }
   note(s: string, sec = 2) { const n = $('note'); n.textContent = s; n.classList.add('on'); this.noteT = sec; }
+  /** premios: pasan de uno en uno, sin tapar el aviso principal */ private gains: [string, string][] = []; private gainT = 0;
+  gain(n: string, why: string) { this.gains.push([n, why]); }
+  private award(dt: number) { const e = $('gain'); if (this.gainT > 0) { if ((this.gainT -= dt) <= 0.4) e.classList.remove('on'); return; } const g = this.gains.shift(); if (!g) return; put($('gainN'), g[0]); put($('gainT'), g[1]); e.classList.add('on'); this.gainT = 2.9; }
   /** Frase de alguien. Si llega por radio, abre canal; si está delante, se oye tal cual. */
   say(who: string, text: string, own = false, prio: number = PRIO.mision) { this.air.push({ who, text, way: own ? 'own' : ON_AIR.get(who) ?? 'face', prio }); }
   /** Prueba de radio desde los ajustes. */
@@ -69,6 +72,7 @@ export class Hud {
   count(n: number) { const e = $('bCount'); e.hidden = !n; put(e, String(n)); }
   fade(v: boolean) { $('fade').classList.toggle('on', v); }
   update(dt: number) {
+    this.award(dt);
     if (this.noteT > 0 && (this.noteT -= dt) <= 0) $('note').classList.remove('on');
     const was = this.air.busy; this.air.tick(dt); if (was && !this.air.busy) this.idle();
     const q = this.q; if (q && !this.air.busy && (q.t -= dt) <= 0) { this.drop(); q.end?.(); }

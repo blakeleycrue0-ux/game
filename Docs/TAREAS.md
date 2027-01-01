@@ -36,6 +36,7 @@ Mundo abierto (rama `claude/alpine-v0.9-mundo`): guardado automático, choques, 
 | 5 | Estación del valle y telesilla | Probado. Falta tu aprobación. La estación de arriba sigue como estaba |
 | 6 | Focos, señales y mantenimiento | Probados focos, cierres, paneles y cañones. Faltan más averías y trabajos |
 | 7 | Realismo gráfico avanzado (`Docs/ALPINE_V09_VISUAL.md`) | En curso. Hechos los rayos de sol; quedan casi todos los bloques |
+| 8 | Mochila médica, esquís en cruz y experiencia (documento maestro, fases C y E) | Probado. Falta tu aprobación. Resto en `Docs/ALPINE_V09_MUNDO.md` |
 
 ## Las siete prioridades generales de realismo · pedidas el 1 de enero de 2027
 

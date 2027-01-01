@@ -44,7 +44,7 @@ export function sledCover(patient: boolean) {
   return geo(b);
 }
 
-export function snowmobileGeometry() {
+export function snowmobileGeometry(hull = RED) {
   const b = new Builder();
   // oruga y túnel
   const trk = (y0: number, y1: number, z0: number, z1: number) => { const p: P3[] = [], n = 7, r = (y1 - y0) / 2; for (let k = 0; k <= n; k++) { const a = -Math.PI / 2 + (k / n) * Math.PI; p.push([0, (y0 + y1) / 2 + Math.sin(a) * r, z1 + Math.cos(a) * r]); } for (let k = 0; k <= n; k++) { const a = Math.PI / 2 + (k / n) * Math.PI; p.push([0, (y0 + y1) / 2 + Math.sin(a) * r, z0 + Math.cos(a) * r]); } return p; };
@@ -55,7 +55,7 @@ export function snowmobileGeometry() {
   b.loft([{ z: -0.35, y: 0.42, w: 0.27, u: 0.05, d: 0.08, r: 1 }, { z: 1.34, y: 0.42, w: 0.27, u: 0.05, d: 0.08, r: 1 }], M.metal, 0x34383d, 16); b.quad([-0.24, 0.10, 1.42], [0.24, 0.10, 1.42], [0.25, 0.40, 1.33], [-0.25, 0.40, 1.33], M.rubber, BLACK); b.quad([0.24, 0.10, 1.42], [-0.24, 0.10, 1.42], [-0.25, 0.40, 1.33], [0.25, 0.40, 1.33], M.rubber, BLACK);
   // carrocería: morro afilado, capó con nervio central, costados abiertos y paragolpes
   const hood: [number, number, number, number, number][] = [[-1.40, 0.40, 0.05, 0.03, 0.03], [-1.36, 0.41, 0.17, 0.06, 0.07], [-1.24, 0.43, 0.27, 0.11, 0.11], [-1.05, 0.455, 0.335, 0.175, 0.14], [-0.82, 0.48, 0.365, 0.25, 0.16], [-0.58, 0.51, 0.36, 0.305, 0.17], [-0.36, 0.54, 0.32, 0.33, 0.17], [-0.18, 0.56, 0.25, 0.30, 0.15], [0.02, 0.56, 0.18, 0.20, 0.12]];
-  b.loft(hood.map(([z, y, ww, u, d]) => ({ z, y, w: ww, u, d })), M.sled, RED, 40);
+  b.loft(hood.map(([z, y, ww, u, d]) => ({ z, y, w: ww, u, d })), M.sled, hull, 40);
   b.loft([[-1.14, 0.60, 0.05, 0.02], [-0.98, 0.665, 0.085, 0.045], [-0.7, 0.785, 0.10, 0.055], [-0.45, 0.855, 0.09, 0.04], [-0.32, 0.87, 0.05, 0.015]].map(([z, y, w2, u]) => ({ z, y, w: w2, u, d: 0.06 })), M.paint, BLACK, 16);
   for (const s of [-1, 1]) {
     // faro hundido, toma de aire con lamas, panel lateral y cruz
@@ -81,8 +81,8 @@ export function snowmobileGeometry() {
   for (const s of [-1, 1]) { b.box(s > 0 ? 0.25 : -0.40, 0.245, -0.30, s > 0 ? 0.40 : -0.25, 0.27, 1.10, M.metal, 0x34383d); b.pipe([[s * 0.40, 0.26, 1.10], [s * 0.40, 0.29, -0.28], [s * 0.36, 0.48, -0.42]], 0.016, M.metal, BLACK, 6);
     // tren delantero y esquís
     b.pipe([[s * 0.20, 0.42, -0.78], [s * 0.50, 0.26, -0.82]], 0.02, M.metal, 0x34383d, 7); b.pipe([[s * 0.20, 0.34, -0.60], [s * 0.50, 0.24, -0.82]], 0.017, M.metal, 0x34383d, 7); b.tube([s * 0.28, 0.58, -0.75], [s * 0.47, 0.28, -0.82], 0.034, M.metal, 0x23272c, 12); for (let k = 0; k < 7; k++) { const t = 0.12 + k * 0.11; b.tube([s * (0.28 + 0.19 * t), 0.58 - 0.30 * t, -0.75 - 0.07 * t], [s * (0.28 + 0.19 * (t + 0.05)), 0.58 - 0.30 * (t + 0.05), -0.75 - 0.07 * (t + 0.05)], 0.048, M.metal, 0x8e1710, 12, 0.048, false); } void 0; b.tube([s * 0.51, 0.38, -0.84], [s * 0.53, 0.06, -0.80], 0.024, M.metal, 0x34383d, 8);
-    const sk: [number, number, number][] = [[-1.52, 0.20, 0.05], [-1.42, 0.10, 0.075], [-1.26, 0.035, 0.082], [-1.0, 0.012, 0.085], [-0.45, 0.012, 0.085], [-0.34, 0.03, 0.07]]; for (let i = 0; i < sk.length - 1; i++) { const [z0, y0, w0] = sk[i], [z1, y1, w1] = sk[i + 1], x = s * 0.53; b.quad([x - w0, y0 + 0.02, z0], [x - w1, y1 + 0.02, z1], [x + w1, y1 + 0.02, z1], [x + w0, y0 + 0.02, z0], M.gloss, BLACK); b.quad([x + w0, y0, z0], [x + w1, y1, z1], [x - w1, y1, z1], [x - w0, y0, z0], M.gloss, BLACK); for (const e of [-1, 1]) b.tube([x + e * w0, y0 + 0.01, z0], [x + e * w1, y1 + 0.01, z1], 0.013, M.rubber, RED, 5, 0.013, false); }
-    b.pipe([[s * 0.53, 0.19, -1.50], [s * 0.53, 0.22, -1.30], [s * 0.53, 0.05, -1.08]], 0.011, M.metal, RED, 6); }
+    const sk: [number, number, number][] = [[-1.52, 0.20, 0.05], [-1.42, 0.10, 0.075], [-1.26, 0.035, 0.082], [-1.0, 0.012, 0.085], [-0.45, 0.012, 0.085], [-0.34, 0.03, 0.07]]; for (let i = 0; i < sk.length - 1; i++) { const [z0, y0, w0] = sk[i], [z1, y1, w1] = sk[i + 1], x = s * 0.53; b.quad([x - w0, y0 + 0.02, z0], [x - w1, y1 + 0.02, z1], [x + w1, y1 + 0.02, z1], [x + w0, y0 + 0.02, z0], M.gloss, BLACK); b.quad([x + w0, y0, z0], [x + w1, y1, z1], [x - w1, y1, z1], [x - w0, y0, z0], M.gloss, BLACK); for (const e of [-1, 1]) b.tube([x + e * w0, y0 + 0.01, z0], [x + e * w1, y1 + 0.01, z1], 0.013, M.rubber, hull, 5, 0.013, false); }
+    b.pipe([[s * 0.53, 0.19, -1.50], [s * 0.53, 0.22, -1.30], [s * 0.53, 0.05, -1.08]], 0.011, M.metal, hull, 6); }
   // enganche alto para las varas de la camilla
   b.tube([0, 0.36, 1.54], [0, 0.88, 1.56], 0.022, M.metal, 0x34383d, 8); b.tube([-0.31, 0.86, 1.56], [0.31, 0.86, 1.56], 0.018, M.metal, 0x34383d, 8);
   b.tube([0, 0.36, 1.34], [0, 0.36, 1.56], 0.022, M.metal, STEEL, 8);

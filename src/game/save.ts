@@ -40,6 +40,7 @@ export interface Snapshot {
   lift: ReturnType<Game['d']['base']['lift']['save']>; chair?: ReturnType<Game['d']['base']['chair']['save']>; infra?: ReturnType<Game['d']['infra']['save']>; crowd: ReturnType<Game['skiers']['save']>; /** caída del jugador y material suelto */ fall?: { p: ReturnType<Game['d']['phys']['saveFall']>; spill: ReturnType<Game['spill']['save']> }; /** personal y paseantes */ locals?: ReturnType<Game['locals']['save']>; teams: ReturnType<Game['teams'][0]['save']>[];
   /** texto de la tarea cuando no hay misión */ idle: string;
   free: { t: number; top: number; falls: number; on: boolean } | null;
+  /** mochila y material puesto, esquís en cruz y trayectoria: las partidas anteriores no los traen */ med?: ReturnType<Game['med']['save']>; cross?: { x: number; z: number; h: number }; career?: ReturnType<Game['career']['save']>;
 }
 
 const P3 = (p: { x: number; z: number }, h: number): V3 => [p.x, p.z, h];
@@ -67,7 +68,7 @@ export function snapshot(g: Game): Snapshot {
     ops: { n: g.ops.count, t: g.ops.t, mine: g.inc?.id ?? null, call: (g.calling ?? asked)?.id ?? null, siren: g.siren && { id: g.siren.i.id, t: g.siren.t },
       list: g.ops.list.filter((i) => keep.has(i)).map((i) => ({ id: i.id, m: known(i.mission), prio: i.prio, born: i.born, clock: i.clock, state: i.state, log: i.log.map((l) => ({ ...l })), p: who(i.patients), f: who(i.friends), by: i.by, vehicles: [...i.vehicles], left: isFinite(i.left) ? i.left : null, result: i.result, due: i.due, warned: i.warned, ctx: i.ctx ? task(i.ctx as Ctx) : undefined })) },
     task: g.plot && g.script && (g.inc || g.plot === 'barrido') ? { ...task(g), plot: g.plot } : null,
-    men: { hurt: g.hurtP.map(man), pals: g.pals.map(man), mate: man(g.mate) }, lift: lift.save(), chair: d.base.chair.save(), infra: d.infra.save(), crowd: g.skiers.save(), fall: mode === 'ski' || g.spill.active ? { p: d.phys.saveFall(), spill: g.spill.save() } : undefined, locals: g.locals.save(), teams: g.teams.map((t) => t.save((q) => ref(g, q))), idle: g.goalText.slice(0, 120), free: g.free && { ...g.free },
+    men: { hurt: g.hurtP.map(man), pals: g.pals.map(man), mate: man(g.mate) }, lift: lift.save(), chair: d.base.chair.save(), infra: d.infra.save(), crowd: g.skiers.save(), fall: mode === 'ski' || g.spill.active ? { p: d.phys.saveFall(), spill: g.spill.save() } : undefined, locals: g.locals.save(), teams: g.teams.map((t) => t.save((q) => ref(g, q))), idle: g.goalText.slice(0, 120), free: g.free && { ...g.free }, med: g.med.save((q) => ref(g, q)), cross: g.cross.save(), career: g.career.save(),
   };
   return JSON.parse(JSON.stringify(s)); // copia suelta: nada de lo guardado cambia después
 }
@@ -97,6 +98,7 @@ export function restore(g: Game, s: Snapshot) {
     const list: Incident[] = s.ops.list.map((i) => ({ id: i.id, mission: mission(i.m), type: mission(i.m).title, prio: i.prio, x: mission(i.m).x, z: mission(i.m).z, born: i.born, clock: i.clock, state: i.state, log: i.log, patients: men(i.p), friends: men(i.f), by: i.by, vehicles: i.vehicles, left: i.left ?? Infinity, result: i.result, due: i.due, warned: i.warned,
       ctx: i.ctx ? ({ ...i.ctx, script: null, stepActs: [], goal: '', target: null } satisfies Ctx) : undefined })), inc = (id: number | null) => list.find((i) => i.id === id) ?? null;
     g.ops.refill(list, s.ops.n, s.ops.t); if (s.ops.siren) { const i = inc(s.ops.siren.id); if (i) g.siren = { i, t: s.ops.siren.t, horn: true }; }
+    g.career.restore(s.career); g.dress();
     // ---- vehículos
     const M = s.moto, L = s.sled; g.moto.place(M[0], M[1], M[2]); { const q = s.spare ?? [SPARE.x, SPARE.z, SPARE.h]; g.putSpare(q[0], q[1], q[2]); } g.sled.place(L.at[0], L.at[1], L.at[2]); g.sled.by = L.by; g.sled.load(L.loaded); g.staged = W(s.staged); g.vanWant = s.vanWant;
     s.flags.forEach((f, i) => { const m = g.flags[i]; m.position.set(f[0], w.height(f[0], f[1]), f[1]); m.rotation.y = f[2]; m.visible = true; });
@@ -127,7 +129,7 @@ export function restore(g: Game, s: Snapshot) {
     } else if (!s.free) { const c = inc(s.ops.call); g.goal(typeof s.idle === 'string' ? s.idle : ''); if (c && c.state === 'PENDIENTE') g.call(c); }
     if (s.free) { g.free = { ...s.free }; g.goal(typeof s.idle === 'string' ? s.idle : ''); }
     if (g.siren) { const i = g.siren.i; d.hud.alarm('Emergencia · prioridad máxima', `${i.type}. ${i.mission.place}`); }
-    g.settled();
+    g.med.restore(s.med, who, g.patient, g.mission); g.cross.restore(s.cross); g.settled();
   } finally { g.loading = false; }
 }
 

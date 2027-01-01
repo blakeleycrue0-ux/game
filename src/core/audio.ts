@@ -127,11 +127,17 @@ export class Sound {
     if (!shut) { burst(0, 0.05, 'bandpass', 1500, 2, 0.16); burst(0.05, 0.95, 'bandpass', 420, 0.9, 0.09, 700); } else { burst(0, 0.16, 'lowpass', 260, 0.8, 0.5); burst(0.01, 0.06, 'bandpass', 1900, 2, 0.10); }
   }
   /** Ruidos de la ambulancia: pestillo, portazo, pisada en la caja, ruedas de la camilla y anclaje. `v` ya incluye la distancia. */
-  prop(k: 'pestillo' | 'portazo' | 'paso' | 'rueda' | 'ancla', v: number) {
+  prop(k: 'pestillo' | 'portazo' | 'paso' | 'rueda' | 'ancla' | 'cremallera' | 'tela' | 'velcro' | 'nieve' | 'hebilla' | 'clava', v: number) {
     const c = this.c; if (!c || v < 0.04) return; const t = c.currentTime, hit = (at: number, len: number, type: BiquadFilterType, f: number, q: number, g0: number) => { const s = c.createBufferSource(), w = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; w.type = type; w.frequency.value = f; w.Q.value = q; g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(g0 * v, t + at + 0.004); g.gain.exponentialRampToValueAtTime(0.0004, t + at + len); s.connect(w).connect(g).connect(this.out); s.start(t + at, Math.random() * 2, len + 0.02); };
     if (k === 'pestillo') { hit(0, 0.05, 'bandpass', 1700, 3, 0.55); hit(0.07, 0.09, 'bandpass', 620, 2, 0.5); }
     else if (k === 'portazo') { hit(0, 0.26, 'lowpass', 170, 1, 1.5); hit(0, 0.11, 'bandpass', 520, 1.2, 0.6); hit(0.03, 0.05, 'bandpass', 2100, 3, 0.28); }
     else if (k === 'paso') hit(0, 0.13, 'lowpass', 210, 1.2, 0.8);
+    else if (k === 'cremallera') { for (let i = 0; i < 46; i++) { const u = i / 46; hit(u * 1.25 + Math.random() * 0.008, 0.022, 'bandpass', 2300 + 1500 * Math.sin(u * Math.PI) + Math.random() * 300, 5, 0.16 + 0.10 * Math.sin(u * Math.PI)); } }
+    else if (k === 'tela') { hit(0, 0.24, 'bandpass', 900 + Math.random() * 300, 0.7, 0.15); hit(0.07, 0.20, 'highpass', 3200, 0.7, 0.06); }
+    else if (k === 'velcro') { for (let i = 0; i < 20; i++) hit(i * 0.014 + Math.random() * 0.006, 0.02, 'highpass', 2500 + Math.random() * 1500, 0.8, 0.16); }
+    else if (k === 'nieve') { hit(0, 0.20, 'lowpass', 420, 0.8, 0.7); hit(0.01, 0.16, 'bandpass', 1700, 0.8, 0.14); }
+    else if (k === 'hebilla') { hit(0, 0.03, 'bandpass', 3100, 6, 0.5); hit(0.035, 0.04, 'bandpass', 1900, 5, 0.4); }
+    else if (k === 'clava') { hit(0, 0.18, 'lowpass', 300, 1, 1.1); hit(0, 0.14, 'bandpass', 2000, 0.9, 0.24); }
     else if (k === 'rueda') { hit(0, 0.10, 'bandpass', 380 + Math.random() * 160, 2, 0.20); hit(0.05, 0.04, 'bandpass', 2600, 4, 0.05); }
     else { hit(0, 0.04, 'bandpass', 2300, 5, 0.6); hit(0.05, 0.12, 'bandpass', 420, 2, 0.7); }
   }
