@@ -253,7 +253,7 @@ Basta con mantener la acción al principio; lo demás sigue solo. Mientras dura 
 
 **Comprobado:** `node scripts/camillas.mjs` con `dos`, `solo`, `puesta`, `manta`, `entrega`, `aire`, `equipo`, `guardar` y `cancelar`, y `node scripts/relevo.mjs` con la ambulancia. Miden que ninguna parte del cuerpo pase de 5 m/s, que las manos queden a menos de 22 cm del agarre y que nada del cuerpo ni del material atraviese la manta. Capturas y vídeos en `Docs/Capturas/v0.9/Mundo/13_camillas`.
 
-**Falta:** la botella de la camilla es decorativa; no se puede elegir entre llevarlo en brazos o en camilla; tu compañero ayuda a cargar, pero la manta y las correas las pones tú.
+**Falta:** la botella de la camilla es decorativa; no se puede elegir entre llevarlo en brazos o en camilla; tu compañero ayuda a cargar, pero la manta y las correas las pones tú; la cámara de juego no encuadra la escena y a veces deja fuera a tu compañero.
 
 ## Documento maestro · qué queda
 
