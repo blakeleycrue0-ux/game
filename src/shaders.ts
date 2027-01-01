@@ -115,7 +115,7 @@ vec3 lamps(vec3 p, vec3 N){
   vec3 o = vec3(0.0);
   for (int i = 0; i < 8; i++) { if (i >= uLampN) break; vec3 d = uLamps[i].xyz - p; float r2 = dot(d, d); o += uLamps[i].w * (0.30 + 0.70 * max(dot(N, d) / sqrt(r2 + 1e-3), 0.0)) / (1.0 + r2 * 0.16) * smoothstep(34.0, 10.0, sqrt(r2)); }
   o *= vec3(1.0, 0.77, 0.51); if (uFloodK.x + uFloodK.y + uFloodK.z + uFloodK.w > 0.001) o += floods(p, N);
-  if (uHead.w > 0.0) { vec3 d = p - uHead.xyz; float r = length(d), a = dot(d / max(r, 1e-3), uHeadD); o += vec3(0.86, 0.94, 1.0) * uHead.w * smoothstep(0.76, 0.995, a) * (0.35 + 0.65 * max(dot(N, -d / max(r, 1e-3)), 0.0)) / (1.0 + r * r * 0.022) * smoothstep(0.3, 1.2, r); }
+  if (uHead.w > 0.0) { vec3 d = p - uHead.xyz; float r = length(d), a = dot(d / max(r, 1e-3), uHeadD); o += vec3(0.86, 0.94, 1.0) * uHead.w * pow(smoothstep(0.55, 1.0, a), 3.2) * (0.35 + 0.65 * max(dot(N, -d / max(r, 1e-3)), 0.0)) / (1.0 + r * r * 0.022) * smoothstep(0.3, 1.2, r); }
   if (uAux > 0.0) {
     for (int i = 0; i < 3; i++) if (uPt[i].w > 0.001) { vec3 d = uPt[i].xyz - p; float r2 = dot(d, d); o += uPtC[i] * uPt[i].w * (0.35 + 0.65 * max(dot(N, d) / sqrt(r2 + 1e-3), 0.0)) / (1.0 + r2 * 0.035) * smoothstep(48.0, 12.0, sqrt(r2)); }
     for (int i = 0; i < 2; i++) if (uSp[i].w > 0.001) { vec3 d = p - uSp[i].xyz; float r = length(d), a = dot(d / max(r, 1e-3), uSpD[i]); o += vec3(1.0, 0.95, 0.86) * uSp[i].w * (0.75 * smoothstep(0.90, 0.985, a) + 0.25 * smoothstep(0.72, 0.95, a)) * (0.35 + 0.65 * max(dot(N, -d / max(r, 1e-3)), 0.0)) / (1.0 + r * r * 0.006) * smoothstep(0.2, 1.0, r); }

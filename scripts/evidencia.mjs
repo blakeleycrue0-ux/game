@@ -7,7 +7,7 @@ const arg = (k, d) => { const a = process.argv.find((q) => q.startsWith(`--${k}=
 const [W, H] = arg('size', names[0]?.startsWith('v_') ? '854x480' : '1280x720').split('x').map(Number), dir = arg('dir', 'shots/ev'), pre = arg('pre', ''); mkdirSync(dir, { recursive: true });
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--allow-file-access-from-files'] });
 const page = await b.newPage({ viewport: { width: W, height: H } }), errs = []; page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => m.type() === 'error' && errs.push(m.text().slice(0, 400)));
-await page.goto(`file://${resolve(arg('html', 'jugar/mountain-rescue.html'))}?dev&fixed&q=${arg('q', 'alta')}`); await page.waitForFunction(() => window.game?.state === 'menu', null, { timeout: 60000 });
+await page.goto(`file://${resolve(arg('html', 'jugar/mountain-rescue.html'))}?dev&fixed&q=${arg('q', 'alta')}${arg('mas', '')}`); await page.waitForFunction(() => window.game?.state === 'menu', null, { timeout: 60000 });
 await page.addStyleTag({ content: '#dev{display:none!important} #menu,#fade{transition:none!important}' });
 await page.evaluate(() => {
   const G = game; G.manual(true); const E = (window.E = {});

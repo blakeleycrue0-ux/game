@@ -256,7 +256,7 @@ async function boot() {
     shadows.updateTrees(ahead, home !== heliHome || moved || vanMoved); heliHome = home;
     shadows.updateNear(game.casters(), focus);
     game.heli.fx.render(renderer);
-    if (tier.post && !params.has('nopost')) (post ??= new Post(renderer)).render(scene, cam); else renderer.render(scene, cam);
+    if (tier.post && !params.has('nopost')) { post ??= new Post(renderer); post.glow = !params.has("noglow"); post.render(scene, cam); } else renderer.render(scene, cam);
     hud.update(dt);
   };
 
