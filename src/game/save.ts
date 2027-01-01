@@ -41,7 +41,7 @@ export interface Snapshot {
 }
 
 const P3 = (p: { x: number; z: number }, h: number): V3 => [p.x, p.z, h];
-const ref = (g: Game, p: Person | null) => { if (!p) return null; const a = g.hurtP.indexOf(p); if (a >= 0) return `h${a}`; const b = g.pals.indexOf(p); return b >= 0 ? `p${b}` : null; };
+const ref = (g: Game, p: Person | null) => { if (!p) return null; const a = g.hurtP.indexOf(p); if (a >= 0) return `h${a}`; const b = g.pals.indexOf(p); if (b >= 0) return `p${b}`; const c = (g.skiers.list as Person[]).indexOf(p); return c >= 0 ? `v${c}` : null; };
 const known = (m: Mission): string | Mission => (MISSIONS.includes(m) ? m.id : { ...m });
 const mission = (m: string | Mission): Mission => { if (typeof m !== 'string') return m; const q = MISSIONS.find((k) => k.id === m); if (!q) throw new Error(`Aviso desconocido: ${m}`); return q; };
 const man = (p: Person): Man => ({ on: p.on, x: p.pos.x, y: p.pos.y, z: p.pos.z, h: p.heading, a: p.act });
@@ -90,7 +90,7 @@ export function restore(g: Game, s: Snapshot) {
     // ---- gente
     const fill = (a: Person[], m: Man[]) => { while (a.length < m.length) a.push(g.grow(a.length)); m.forEach((q, i) => set(a[i], q)); }, set = (p: Person, q: Man) => { p.place(q.x, q.z, q.h, q.a); p.pos.y = q.y; p.on = q.on; };
     fill(g.hurtP, s.men.hurt); fill(g.pals, s.men.pals); set(g.mate, s.men.mate);
-    const who = (r: string | null) => (r ? (r[0] === 'h' ? g.hurtP : g.pals)[Number(r.slice(1))] ?? null : null), men = (a: string[]) => a.map((r) => { const p = who(r); if (!p) throw new Error('Falta una persona'); return p; });
+    const who = (r: string | null) => (r ? (r[0] === 'h' ? g.hurtP : r[0] === 'v' ? (g.skiers.list as Person[]) : g.pals)[Number(r.slice(1))] ?? null : null), men = (a: string[]) => a.map((r) => { const p = who(r); if (!p) throw new Error('Falta una persona'); return p; });
     // ---- incidencias
     const list: Incident[] = s.ops.list.map((i) => ({ id: i.id, mission: mission(i.m), type: mission(i.m).title, prio: i.prio, x: mission(i.m).x, z: mission(i.m).z, born: i.born, clock: i.clock, state: i.state, log: i.log, patients: men(i.p), friends: men(i.f), by: i.by, vehicles: i.vehicles, left: i.left ?? Infinity, result: i.result, due: i.due, warned: i.warned,
       ctx: i.ctx ? ({ ...i.ctx, script: null, stepActs: [], goal: '', target: null } satisfies Ctx) : undefined })), inc = (id: number | null) => list.find((i) => i.id === id) ?? null;

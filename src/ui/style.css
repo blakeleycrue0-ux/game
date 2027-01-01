@@ -185,3 +185,4 @@ body[data-pad].has-touch #act kbd { display: block; }
 #saves [hidden] { display: none; } #savesP { margin-top: 10px; font-size: 17px; line-height: 1.4; } #savesI { margin-top: 16px; font-size: 14px; line-height: 1.45; color: #3d454f; } #saves .plain { color: #171b21; }
 @media (pointer: fine) { #menu .plain { height: 32px; margin-top: 4px; } }
 #sheet:has(~ #menu.dim:not(.off)) { visibility: hidden; } /* en pausa, la hoja abierta no se mezcla con el menú */
+#hud:has(~ #menu.dim:not(.off)) { opacity: 0; } /* ni la radio ni el velocímetro */

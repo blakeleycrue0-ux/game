@@ -98,7 +98,7 @@ const pad = async (raw = false) => {
   await set(I.o, 1); await gs(p, 1.3); await set(I.o, 0); ok(Math.abs((await st(p)).z - 25) < 3, T + '○ mantenido reinicia la bajada');
   await press(I.opt); ok((await st(p)).s === 'pause', T + 'Options pausa'); await press(I.opt); ok((await st(p)).s === 'run', T + 'Options reanuda');
   if (!raw) {
-    await press(I.opt); await press(13); await press(I.x); await tick(); a = await st(p); ok(a.mode === 'walk', T + 'la cruceta y ✕ eligen en la pausa');
+    await press(I.opt); await press(13); await press(13); await press(I.x); await tick(); a = await st(p); ok(a.mode === 'walk', T + 'la cruceta y ✕ eligen en la pausa');
     await p.evaluate(() => { const s = game.g.spot('locker'); game.g.walk.place(s.x, s.z, 0); }); await gs(p, 0.3); ok(await p.textContent('#act kbd') === '△', T + 'se enseña △ en la acción'); await press(I.tri); ok((await st(p)).bag, T + '△ interactúa');
   }
   await p.evaluate(() => { fake.on = false; }); await tick(); ok((await st(p)).s === 'pause', T + 'al desconectarse, pausa');

@@ -33,7 +33,7 @@ export class Walk {
     const hx = Math.sin(this.heading), hz = -Math.cos(this.heading);
     this.vel.x = damp(this.vel.x, hx * go, 20, dt); this.vel.z = damp(this.vel.z, hz * go, 20, dt);
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
-    this.w.push(this.pos, 0.30, this.vel);
+    this.w.push(this.pos, 0.30, this.vel); this.w.nets?.block(this, this.pos, 0.30, this.vel);
     for (const o of this.near(this.pos.x, this.pos.z) ?? []) {
       const dx = this.pos.x - o.x, dz = this.pos.z - o.z, R = o.r + 0.28, d = Math.hypot(dx, dz) || 1e-3;
       if (d < R) { this.pos.x = o.x + (dx / d) * R; this.pos.z = o.z + (dz / d) * R; }

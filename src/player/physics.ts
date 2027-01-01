@@ -1,5 +1,6 @@
 /** Física del esquí. Sin dependencias de render: se puede simular en tests. */
 import { clamp, clamp01, damp, lerp, smoothstep, wrapAngle } from '../core/math';
+import type { Barrier, Nets } from '../world/nets';
 
 export interface Ground {
   height(x: number, z: number): number;
@@ -7,7 +8,8 @@ export interface Ground {
   groomAt(x: number, z: number): number;
   iceAt?(x: number, z: number): number;
 }
-export interface Obstacle { x: number; y: number; z: number; r: number; h: number; /** radio de ramas bajas: frena sin derribar */ brush?: number }
+export interface Obstacle { x: number; y: number; z: number; r: number; h: number; /** radio de ramas bajas: frena sin derribar */ brush?: number; /** sin indicar, un árbol */ kind?: Kind }
+export type Kind = 'arbol' | 'roca' | 'poste' | 'colchoneta';
 export interface Controls { steer: number; brake: number; tuck: number; jump: boolean }
 
 export type Mode = 'ski' | 'air' | 'fall' | 'getup';
@@ -42,17 +44,20 @@ export class SkierPhysics {
   load = 1;
   /** canto metido −1..1: va por detrás del mando, y es lo que de verdad agarra */
   edge = 0;
+  /** desequilibrio tras un empujón 0..1 y hacia qué lado */ wobble = 0; wobbleSide = 1; wobbleT = 0;
   private vy0 = 0;
   /** carga remolcada 0..1: frena peor y gira más despacio */
   tow = 0;
   /** colisión con construcciones: devuelve la velocidad del golpe */
   walls: ((p: Vec, v: Vec) => number) | null = null;
+  /** redes de seguridad */ nets: Nets | null = null; private held: { b: Barrier; side: number } | null = null; /** cuánto cede la red */ netDepth = 0;
+  /** último golpe contra algo fijo, con su tipo */ struck: { kind: Kind | 'red' | 'muro'; hard: number } | null = null;
   private jumpHeld = 0;
   private grid: Map<number, Obstacle[]> = new Map();
   private n = new Vec(0, 1, 0);
 
   constructor(private g: Ground, obstacles: Obstacle[], share?: SkierPhysics) {
-    if (share) this.grid = share.grid;
+    if (share) { this.grid = share.grid; this.nets = share.nets; }
     for (const o of obstacles)
       for (let i = Math.floor((o.x - (o.brush ?? o.r) - 1) / 8); i <= Math.floor((o.x + (o.brush ?? o.r) + 1) / 8); i++)
         for (let j = Math.floor((o.z - (o.brush ?? o.r) - 1) / 8); j <= Math.floor((o.z + (o.brush ?? o.r) + 1) / 8); j++) {
@@ -71,7 +76,7 @@ export class SkierPhysics {
     this.heading = heading;
     this.mode = 'ski';
     this.modeT = this.steer = this.brake = this.tuck = this.yawRate = this.latAcc = this.slip = this.skid = this.edge = this.vy0 = 0; this.load = 1;
-    this.airT = this.impact = this.crouch = this.push = this.jumpHeld = 0;
+    this.airT = this.impact = this.crouch = this.push = this.jumpHeld = this.wobble = this.netDepth = 0; this.held = null;
     this.g.normal(x, z, this.normal);
   }
 
@@ -80,7 +85,8 @@ export class SkierPhysics {
     this.landed = 0; this.crashed = 0;
     this.impact = damp(this.impact, 0, 5, dt);
     const active = this.mode === 'ski' || this.mode === 'air';
-    const st = active ? c.steer : 0;
+    let st = active ? c.steer : 0;
+    if (this.wobble > 0) { this.wobbleT += dt; this.wobble = Math.max(0, this.wobble - dt / 1.4); st = clamp(st * (1 - 0.6 * this.wobble) + Math.cos(this.wobbleT * 7) * 0.6 * this.wobble * this.wobbleSide, -1, 1); }
     // el cuerpo tiene masa: cuanto más rápido, más cuesta cargar el canto; soltarlo es algo más ágil
     const quick = 1 - smoothstep(5, 24, this.vel.len());
     this.steer = damp(this.steer, st, Math.abs(st) > Math.abs(this.steer) && st * this.steer >= 0 ? lerp(3.9, 5.6, quick) : lerp(5.4, 7.6, quick), dt);
@@ -94,6 +100,7 @@ export class SkierPhysics {
     // lo que notan las piernas: aceleración vertical más la de la curva
     const ay = clamp((this.vel.y - this.vy0) / dt, -12, 28); this.vy0 = this.vel.y;
     this.load = damp(this.load, this.mode === 'air' ? 0 : clamp(Math.hypot(1 + ay / G, this.latAcc / G), 0.1, 2.6), 9, dt);
+    this.net();
     this.collide();
   }
 
@@ -282,18 +289,45 @@ export class SkierPhysics {
 
   crash() {
     if (this.mode === 'fall' || this.mode === 'getup') return;
-    this.mode = 'fall'; this.modeT = 0; this.crashed = Math.max(1, this.speed);
+    this.mode = 'fall'; this.modeT = 0; this.wobble = 0; this.crashed = Math.max(1, this.speed);
     this.jumpHeld = 0; this.crouch = 0; this.push = 0;
   }
 
+  /** Empujón de otra persona: cambia la velocidad y, según de dónde venga, desequilibra o tira. De lado se aguanta menos que de frente. */
+  bump(dx: number, dz: number): 'roza' | 'pierde' | 'cae' {
+    const fx = Math.sin(this.heading), fz = -Math.cos(this.heading), along = dx * fx + dz * fz, side = dx * -fz + dz * fx; this.vel.x += dx; this.vel.z += dz;
+    if (this.mode === 'fall' || this.mode === 'getup') return 'cae';
+    const k = (Math.abs(side) * 1.25 + Math.abs(along) * 0.85) * (1 + 0.6 * this.wobble) * (this.mode === 'air' ? 1.5 : 1); this.impact = Math.max(this.impact, clamp01(k / 5));
+    if (k > 3.1) { this.crash(); return 'cae'; } if (k < 0.8) return 'roza';
+    this.wobble = clamp01(Math.max(this.wobble, k / 3.1)); this.wobbleSide = side < 0 ? -1 : 1; this.wobbleT = 0; return 'pierde';
+  }
+
   near(x: number, z: number) { return this.grid.get(Math.floor(x / 8) * 65536 + Math.floor(z / 8)); }
+
+  /** Pierde el equilibrio sin caer, hacia el lado del golpe. */
+  private sway(k: number, x: number, z: number) { this.wobble = clamp01(Math.max(this.wobble, k)); this.wobbleSide = x * Math.cos(this.heading) + z * Math.sin(this.heading) < 0 ? -1 : 1; this.wobbleT = 0; }
+  /** La red cede como un muelle muy amortiguado: frena, devuelve un poco y nunca se atraviesa. */
+  private net() {
+    const { pos, vel } = this, R = 0.3, dt = 1 / HZ; this.netDepth = 0; if (!this.nets) return; const near = this.nets.near(pos.x, pos.z); if (!near) { this.held = null; return; }
+    const on = (b: Barrier, m: number) => { const t = ((pos.x - b.ax) * (b.bx - b.ax) + (pos.z - b.az) * (b.bz - b.az)) / b.len; return t >= -m && t <= b.len + m; }, off = (b: Barrier, x = pos.x, z = pos.z) => (x - b.ax) * b.nx + (z - b.az) * b.nz;
+    if (this.held && !on(this.held.b, 0)) { const h = this.held, n = near.find((b) => on(b, 0.05) && Math.abs(off(b)) < 2 && b.nx * h.b.nx + b.nz * h.b.nz > 0.5); if (n) h.b = n; else if (!on(h.b, 0.4)) this.held = null; }
+    if (!this.held) for (const b of near) {
+      if (!on(b, 0)) continue; const d = off(b), was = off(b, pos.x - vel.x * dt * 1.5, pos.z - vel.z * dt * 1.5), side = was >= 0 ? 1 : -1, vn = (vel.x * b.nx + vel.z * b.nz) * side; if (d * side >= R || d * side < -0.6 || vn >= 0) continue;
+      this.held = { b, side }; const hard = -vn; if (hard > 0.8) this.struck = { kind: 'red', hard }; this.impact = Math.max(this.impact, clamp01(hard / 10));
+      if (hard > 5.5) this.crash(); else if (hard > 1.8) this.sway(hard / 5.5, b.nx * side, b.nz * side); break;
+    }
+    const h = this.held; if (!h) return; const nx = h.b.nx * h.side, nz = h.b.nz * h.side, d = off(h.b) * h.side; if (d >= R) { this.held = null; return; }
+    const deep = R - d; let vn = vel.x * nx + vel.z * nz; const old = vn; vn += (30 * deep - (vn < 0 ? 3.4 : 9) * vn) * dt; if (deep > 1.35) { pos.x += nx * (deep - 1.35); pos.z += nz * (deep - 1.35); vn = Math.max(vn, 0); } vel.x += (vn - old) * nx; vel.z += (vn - old) * nz;
+    const tx = -nz, tz = nx, vt = vel.x * tx + vel.z * tz, k = vt * Math.min(1, 1.3 * dt); vel.x -= tx * k; vel.z -= tz * k; // los esquís se enganchan en la malla
+    this.netDepth = Math.min(deep, 1.35); if (this.mode !== 'air') pos.y = this.g.height(pos.x, pos.z); this.nets.press(this, pos.x + nx * (deep - R), pos.z + nz * (deep - R), -nx, -nz, this.netDepth + (this.mode === 'fall' ? 0.45 : 0.12));
+  }
 
   private collide() {
     const { pos, vel } = this;
     this.brush = 0;
     if (this.walls) {
       const hit = this.walls(pos, vel);
-      if (hit > 0) { if (this.mode !== 'air') pos.y = this.g.height(pos.x, pos.z); if (hit > 4.2) { vel.scale(0.45); this.crash(); } }
+      if (hit > 0) { if (this.mode !== 'air') pos.y = this.g.height(pos.x, pos.z); if (hit > 1) this.struck = { kind: 'muro', hard: hit }; if (hit > 4.2) { vel.scale(0.45); this.crash(); } }
     }
     const list = this.near(pos.x, pos.z);
     if (!list) return;
@@ -313,9 +347,11 @@ export class SkierPhysics {
       if (vn >= 0) continue;
       // golpe medido con la velocidad real sobre la ladera, no solo con su proyección horizontal
       const hard = -vn * vel.len() / Math.max(0.1, Math.hypot(vel.x, vel.z));
-      const e = 1.22;
+      const kind = o.kind ?? 'arbol', soft = kind === 'colchoneta', e = soft ? 1.04 : kind === 'roca' ? 1.12 : 1.22; if (hard > 1) this.struck = { kind, hard };
       vel.x -= vn * e * nx; vel.z -= vn * e * nz;
-      if (hard > 4.2) {
+      if (soft) { // la espuma se come el golpe: se para, se desequilibra y solo cae si venía fuerte
+        vel.scale(0.55); this.impact = Math.max(this.impact, clamp01(hard / 9)); if (hard > 7) this.crash(); else if (hard > 2) this.sway(hard / 7, nx, nz);
+      } else if (hard > (kind === 'roca' ? 3.4 : 4.2)) {
         // un choque absorbe energía: el cuerpo no rebota como una bola
         vel.scale(0.45);
         this.crash();

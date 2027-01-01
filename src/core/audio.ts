@@ -174,6 +174,7 @@ export class Sound {
     for (const [f, d, l] of P[k]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.09, t + d + 0.008); g.gain.setValueAtTime(0.09, t + d + l); g.gain.linearRampToValueAtTime(0, t + d + l + 0.03); o.connect(g).connect(this.out); o.start(t + d); o.stop(t + d + l + 0.05); }
     if (k === 'radio') { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = 1700; f.Q.value = 1.2; g.gain.setValueAtTime(0.16, t); g.gain.linearRampToValueAtTime(0, t + 0.28); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random() * 2, 0.3); }
   }
+  /** golpe entre personas: seco y amortiguado por la ropa */ knock(v: number) { if (this.c && v > 0.03) this.thump(clamp01(v) * 0.8); }
   private thump(k: number) {
     const c = this.c!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
     s.buffer = this.noise; f.type = 'lowpass';

@@ -305,7 +305,7 @@ export class Rig {
 
     // ---------- objetivos
     const lat = clamp(p.latAcc / 9.81, -1.35, 1.35);
-    const lean = this.lean.step(ski ? (Math.atan(lat) * 0.80 + p.edge * 0.10) * smoothstep(1.5, 7, v) : p.steer * 0.10, dt);
+    const lean = this.lean.step(ski ? (Math.atan(lat) * 0.80 + p.edge * 0.10) * smoothstep(1.5, 7, v) + Math.cos(p.wobbleT * 7) * 0.34 * p.wobble * p.wobbleSide : p.steer * 0.10, dt);
     const fast = smoothstep(5, 9, v);
     const hockey = p.brake * fast, snow = p.brake * (1 - fast);
     const skiYaw = this.skiYaw.step(ski ? p.stopSide * hockey * 1.12 : 0, dt);
@@ -428,7 +428,7 @@ export class Rig {
       const s = i ? 1 : -1;
       this.plant[i] = Math.max(0, this.plant[i] - dt / 0.55);
       const pl = Math.sin(Math.PI * clamp01(this.plant[i])) ;
-      const bounce = this.handY[i].step((p.impact - 0.2 * Math.abs(p.latAcc) / 20) * -0.12 + chatter * 1.4 + air * (0.14 + 0.05 * Math.sin(t * 3 + i)), dt);
+      const bounce = this.handY[i].step((p.impact - 0.2 * Math.abs(p.latAcc) / 20) * -0.12 + chatter * 1.4 + p.wobble * (0.26 + 0.16 * Math.sin(p.wobbleT * 7 + i * 3.1)) + air * (0.14 + 0.05 * Math.sin(t * 3 + i)), dt);
       const shd = ch.clone().add(LIMB[i].shd.clone().applyQuaternion(qC));
       const st = Math.sin(this.stroke), stF = push * (1 - tuck);
       const bal = clamp(lean * s, -1, 1); // brazo exterior algo más alto y abierto

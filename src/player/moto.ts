@@ -40,7 +40,7 @@ export class Moto {
     const gx = Math.sin(this.heading), gz = -Math.cos(this.heading);
     vel.set(gx * vf - gz * vs, 0, gz * vf + gx * vs);
     pos.x += vel.x * dt; pos.z += vel.z * dt;
-    let hit = 0;
+    let hit = (this.w.nets?.block(this, pos, 0.95, vel) ?? 0) * 0.6;
     for (const o of [1, -1]) { // morro y cola
       const q = { x: pos.x + gx * o * 0.75, y: pos.y, z: pos.z + gz * o * 0.75 }, x0 = q.x, z0 = q.z;
       hit = Math.max(hit, this.w.push(q, 0.55, vel));

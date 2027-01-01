@@ -3,6 +3,7 @@ import type { Ground } from '../player/physics';
 import type { Aabb } from './build';
 import type { Log } from './under';
 import type { HeightField } from './terrain';
+import type { Nets } from './nets';
 import { AID, BASE, LIFT_BOT, LIFT_TOP } from './layout';
 import { GAR, PAD_H, ROOM } from './base';
 
@@ -11,6 +12,7 @@ export class World implements Ground {
   readonly capsules: { x0: number; z0: number; x1: number; z1: number; r: number; y0: number; y1: number }[] = [];
   /** cabinas dentro de las estaciones */
   cabins: World['capsules'] = [];
+  nets: Nets | null = null;
   onPad(x: number, z: number) { return Math.hypot(x - PAD_H.x, z - PAD_H.z) < PAD_H.r; }
   private logs = new Map<number, Log[]>();
   constructor(readonly field: HeightField, readonly solids: Aabb[], logs: Log[] = []) {

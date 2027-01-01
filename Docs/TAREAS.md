@@ -23,6 +23,8 @@ Seis fases, con su estado detallado en `Docs/ALPINE_V09_PROGRESO.md`.
 
 Mejoras de interacción en paralelo (rama `claude/alpine-v0.9-interacciones`), con su estado en `Docs/ALPINE_V09_INTERACCIONES.md`: helicóptero y ambulancia (rama `claude/alpine-v0.9-ambulancia`) hechos y pendientes de tu aprobación; telecabinas, equipos, telesillas, animaciones médicas e instalaciones, pendientes.
 
+Mundo abierto (rama `claude/alpine-v0.9-mundo`): guardado automático, choques, redes y colchonetas hechos, a falta de tu aprobación; lo demás, en `Docs/ALPINE_V09_MUNDO.md`. Después va el realismo visual: `Docs/ALPINE_V09_VISUAL.md`.
+
 ## Prioridades pendientes · pedidas el 31 de diciembre de 2026
 
 Versión estable de partida: `v0.8-rescate` (copia jugable en `jugar/anteriores/mountain-rescue-v0.8.html`). Está en prueba por el usuario: ambulancia, radio, helicóptero, animaciones y mundo abierto. No se empieza ninguna de estas tareas hasta recibir sus notas y las fotografías de Sierra Nevada.
