@@ -73,7 +73,7 @@ export function snapshot(g: Game): Snapshot {
   return JSON.parse(JSON.stringify(s)); // copia suelta: nada de lo guardado cambia después
 }
 
-const LATE = ['pasa', 'suelta', 'gira', 'vuelve', 'mete', 'monta', 'alza', 'cierra', 'listo'];
+const LATE = ['pasa', 'arropa', 'suelta', 'gira', 'vuelve', 'mete', 'monta', 'alza', 'cierra', 'listo'];
 /** Comprueba que los datos tienen la forma esperada y que ningún número se ha estropeado. */
 export function check(s: unknown): asserts s is Snapshot {
   const q = s as Snapshot, fail = (t: string) => { throw new Error(`Partida dañada: ${t}`); };

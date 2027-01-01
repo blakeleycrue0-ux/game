@@ -10,6 +10,7 @@ import type { Obstacle } from '../player/physics';
 import type { Tracks } from '../player/snowfx';
 import type { World } from '../world/ground';
 import { FINISH_Z, pisteAt } from '../world/layout';
+import { dress } from './bedding';
 import { Sled } from './sled';
 import { CREW, Person } from './people';
 import type { Handover } from './handover';
@@ -171,13 +172,17 @@ export class Team {
     if (m.evac === 'heli') { yield* this.byAir(i, p, reach, beside, s0); return; }
     // ---- a la camilla: lo levantan entre los dos y lo llevan andando
     const L = this.sled; if (this.at < 4) { this.h.state(i, 'EVACUACIÓN'); this.patient = p; p.act = 'lie'; const bed = () => new THREE.Vector3(0, 0.10, -0.02).applyMatrix4(L.root.matrixWorld), a0 = p.pos.clone(), h0 = p.heading, ends = (k: number): P2 => { const hh = p.heading; return [p.pos.x + Math.sin(hh) * k, p.pos.z - Math.cos(hh) * k]; };
-    yield* reach.call(this, [ends(1.2), ends(-1.2)]); const b1 = bed(), dist = a0.distanceTo(b1), turn = wrapAngle(L.heading - h0), T = Math.max(3.2, dist / 0.62); a0.y = this.h.world.height(a0.x, a0.z) + 0.08; t = 0;
+    yield* reach.call(this, [ends(1.2), ends(-1.2)]); const b1 = bed(), dist = a0.distanceTo(b1), turn = wrapAngle(L.heading - h0), T = Math.max(3.2, dist / 0.62), lat = (a0.x - L.pos.x) * Math.cos(L.heading) + (a0.z - L.pos.z) * Math.sin(L.heading) >= 0 ? 1 : -1, near = (j: number, u: number): P2 => { const [x, z] = ends(j ? -1.36 : 1.3), k = j ? 0 : 0.66 * lat * smoothstep(0.55, 0.9, u); return [x + Math.cos(L.heading) * k, z + Math.sin(L.heading) * k]; }; a0.y = this.h.world.height(a0.x, a0.z) + 0.08; t = 0;
     while (t < T) {
       t += this.dt; const u = smoothstep(0.08, 0.96, t / T); p.pos.lerpVectors(a0, b1, u); p.pos.y += Math.sin(Math.min(1, u * 1.0) * Math.PI) * 0.34; p.heading = h0 + turn * u; p.tilt = null;
-      for (const j of [0, 1]) { const q = this.who[j], [x, z] = ends(j ? -1.2 : 1.2), v = Math.hypot(x - q.pos.x, z - q.pos.z) / Math.max(this.dt, 1e-3); q.pos.set(x, this.h.world.height(x, z), z); q.speed = Math.min(1, v); q.heading = wrapAngle(p.heading + (j ? 0 : Math.PI)); q.low = 0.75 * (1 - 0.6 * Math.sin(u * Math.PI)); q.hands = this.grab(j, p); }
+      for (const j of [0, 1]) { const q = this.who[j], [x, z] = near(j, u), v = Math.hypot(x - q.pos.x, z - q.pos.z) / Math.max(this.dt, 1e-3); q.pos.set(x, this.h.world.height(x, z), z); q.speed = Math.min(1, v); q.heading = wrapAngle(p.heading + (j ? 0 : Math.PI)); q.low = 0.75 * (1 - 0.6 * Math.sin(u * Math.PI)); q.hands = this.grab(j, p); }
       yield;
     }
-    this.who.forEach((q) => { q.hands = null; q.low = 0; q.speed = 0; }); L.load(true); this.h.say(n, 'Paciente en la camilla.', 'Bajamos al puesto médico.'); this.phase = 'evacuando'; this.at = 4; }
+    this.who.forEach((q) => { q.hands = null; q.low = 0; q.speed = 0; }); L.load(true);
+    // manta y correas, uno a cada lado
+    const sheet = p.cover('trineo', p.wrap?.k ?? 0, 0, 1), by = (j: number, r: number, f: number): P2 => { const s = (j ? 1 : -1) * r, C = Math.cos(L.heading), S = Math.sin(L.heading); return [L.pos.x + C * s + S * f, L.pos.z + S * s - C * f]; };
+    yield* reach.call(this, [by(0, 0.85, 1.3), by(1, 0.85, -1.3)]); yield* reach.call(this, [by(0, 0.72, -0.1), by(1, 0.72, -0.1)]); this.who.forEach((q) => { q.act = 'work'; }); L.stock = false; while (!dress(sheet, this.dt)) yield; this.who.forEach((q) => { q.act = 'stand'; });
+    this.h.say(n, 'Paciente en la camilla.', 'Bajamos al puesto médico.'); this.phase = 'evacuando'; this.at = 4; }
     if (this.at < 5) { if (!this.aboard) { yield* reach.call(this, [this.side(0), this.side(1)]); yield* this.board(); }
     yield* this.drive(this.route(DOCK), 8.2, 2.2); this.running = false; yield* this.leave(); this.at = 5; } const c = this.h.clinic; if (this.patient) { while (c.state !== 'espera' || c.patient || this.h.clinicTaken()) yield;
     c.take(p, { x: L.pos.x, z: L.pos.z, h: L.heading }, () => { L.load(false); this.patient = null; }, () => { p.on = false; }); while (this.patient) yield; }
@@ -200,7 +205,7 @@ export class Team {
     if (m.speed > 0.05) s.pull(m.pos.x - Math.sin(m.heading) * 1.56, m.pos.z + Math.cos(m.heading) * 1.56);
     const far = Math.hypot(m.pos.x - me.x, m.pos.z - me.z), close = far < 260; this.root.visible = s.root.visible = far < 480; /* más lejos no llega a un píxel */ if (close || m.speed < 0.05) s.update(dt); else s.pos.y = this.h.world.height(s.pos.x, s.pos.z);
     this.pose(dt); if (this.aboard) this.ride();
-    if (this.patient && s.loaded) { const p = this.patient; p.act = 'lie'; p.heading = s.heading; p.tilt = this.pq.copy(s.root.quaternion).multiply(this.q2.setFromAxisAngle(UP, s.heading)); p.pos.copy(this.v.set(0, 0.10, -0.02).applyMatrix4(s.root.matrixWorld)); }
+    if (this.patient && s.loaded) { const p = this.patient; if (!p.wrap) p.cover('trineo'); p.act = 'lie'; p.heading = s.heading; p.tilt = this.pq.copy(s.root.quaternion).multiply(this.q2.setFromAxisAngle(UP, s.heading)); p.pos.copy(this.v.set(0, 0.10, -0.02).applyMatrix4(s.root.matrixWorld)); }
     if (close && m.speed > 0.4) { const a = Math.sin(m.heading), c = -Math.cos(m.heading), t = this.h.tracks; t.trail('m' + this.name, m.pos.x - a * 0.5, m.pos.z - c * 0.5, a, c, 0.27, 0.8); t.trail('s' + this.name, s.pos.x, s.pos.z, Math.sin(s.heading), -Math.cos(s.heading), 0.30, 0.5); } else { this.h.tracks.cut('m' + this.name); this.h.tracks.cut('s' + this.name); }
     // control de continuidad: nada puede saltar de sitio
     const j = Math.hypot(m.pos.x - this.last.x, m.pos.z - this.last.z); this.stat.dist += j; this.stat.jump = Math.max(this.stat.jump, j - 20 * dt, ...this.who.map((p, i) => Math.hypot(p.pos.x - this.lastP[i].x, p.pos.z - this.lastP[i].z) - 20 * dt)); this.last.copy(m.pos as unknown as THREE.Vector3); this.who.forEach((p, i) => this.lastP[i].copy(p.pos));

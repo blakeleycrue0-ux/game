@@ -18,7 +18,7 @@ const play = async (id) => {
     G.g.crowd = false; I.poll = () => {}; delete g.done[id]; g.begin(m);
     const set = (o) => Object.assign(I, { steer: 0, brake: 0, tuck: 0, jump: false, gas: 0, x: 0, y: 0, act: false, run: false }, o);
     let last = '', prev = '', wp = 0, wq = 0, t = 0, stuck = 0, old = { x: 0, z: 0 }, turn = 0, hold = 0, rev = 0, still = 0;
-    for (; t < 640; t += 1 / 30) {
+    for (; t < 760; t += 1 / 30) {
       const T = g.target, p = g.pos, c = {}; const goal = g.goalText + ' [' + g.mode + ']';
       if (t % 20 < 0.03 && verboseP) log.push(`   ${t.toFixed(0)}s en ${p.x | 0},${p.z | 0} v${g.speed.toFixed(1)}`);
       if (goal !== last) { log.push(`${t.toFixed(0)}s ${goal}`); last = goal; }

@@ -8,7 +8,8 @@ import { gable, wall } from './base';
 import { Builder, M, nearOnly, structMaterial, type Aabb, type P3 } from './build';
 import { BASE } from './layout';
 import { SIGN } from './signs';
-import { sledCover, sledGeometry, snowmobileGeometry } from './vehicles';
+import { idleStraps } from './bed';
+import { sledGeometry, snowmobileGeometry } from './vehicles';
 
 /** contorno interior, tabique de la cochera y pasillo */
 export const WING = { x0: -71, x1: -46, z0: 59, z1: 77, px: -58, c0: 67, c1: 69, fl: 0.06, eave: 4.25, rise: 3.3 };
@@ -91,7 +92,7 @@ export function buildWing(mat: THREE.Material, glass: THREE.Material) {
   f.rbox(P + 0.2, 0.92, 60.2, P + 0.62, 1.2, 60.9, 0.03, M.paint, C.red); f.rbox(P + 0.45, 0.92, 62.2, P + 0.68, 1.12, 62.42, 0.02, M.metal, 0x2f5f86); f.tube([P + 0.35, 1.02, 62.31], [P + 0.8, 1.02, 62.31], 0.03, M.metal, C.steel, 8); for (let k = 0; k < 4; k++) f.tube([P + 0.3, 0.92, 61.2 + k * 0.14], [P + 0.3, 1.08, 61.2 + k * 0.14], 0.05, M.metal, [0x6c7278, 0xd0802a, 0x2f6d9a, 0x6c7278][k], 10);
   { const x0 = -55.9, x1 = -50.9, z = W.z0; for (const y of [0.15, 0.78, 1.41, 2.04]) b.box(x0, fl + y, z, x1, fl + y + 0.035, z + 0.6, M.metal, 0x767c84); for (const x of [x0, -54.25, -52.6, x1 - 0.05]) for (const o of [0, 0.55]) b.box(x, fl, z + o, x + 0.05, 2.35, z + o + 0.05, M.metal, 0x4c5157); sol(x0, z, x1, z + 0.62, 2.3);
     for (let r = 0; r < 4; r++) for (let x = x0 + 0.14, k = r; x < x1 - 0.5; k++) { const w = 0.42 + ((k * 5 + r) % 4) * 0.1, h = 0.26 + ((k * 3 + r) % 3) * 0.07, y = fl + 0.185 + r * 0.63; if ((k * 7 + r * 3) % 6 === 4) { for (let j = 0; j < 2; j++) f.tube([x + 0.2, y + 0.14, z + 0.1 + j * 0.02], [x + 0.2, y + 0.14, z + 0.45], 0.14, M.fabric, [0xb52a1c, 0x2f6d9a][k % 2], 14); } else f.rbox(x, y, z + 0.06, x + w, y + h, z + 0.54, 0.03, M.paint, [C.red, 0xd0802a, C.navy, 0x5a636c, 0x49624e][(k * 3 + r) % 5]); x += w + 0.08; } }
-  const mob = snowmobileGeometry(), sl = sledGeometry(), cover = sledCover(false), group = new THREE.Group(), put = (o: THREE.BufferGeometry, x: number, y: number, z: number, h: number) => { const m = new THREE.LOD(); m.addLevel(new THREE.Mesh(o, mat), 0); m.addLevel(new THREE.Object3D(), 70); m.position.set(x, y, z); m.rotation.y = -h; group.add(m); };
+  const mob = snowmobileGeometry(), sl = sledGeometry(), cover = idleStraps(0.19, 0.262), group = new THREE.Group(), put = (o: THREE.BufferGeometry, x: number, y: number, z: number, h: number) => { const m = new THREE.LOD(); m.addLevel(new THREE.Mesh(o, mat), 0); m.addLevel(new THREE.Object3D(), 70); m.position.set(x, y, z); m.rotation.y = -h; group.add(m); };
   // elevador con la moto en reparación
   b.box(-55.9, fl, 73.35, -52.5, 0.12, 74.45 + 0.9, M.metal, 0x3d4247); b.box(-55.7, 0.62, 73.7, -52.7, 0.70, 75.0, M.metal, 0xd9a51e); for (const z of [73.85, 74.85]) for (const s of [-1, 1]) b.tube([-54.2 - s * 1.1, 0.12, z], [-54.2 + s * 1.1, 0.62, z], 0.045, M.metal, C.steel, 8); put(mob, -54.2, 0.70, 74.35, -HP); sol(-55.9, 73.35, -52.5, 75.35, 1.9);
   // camillas de reserva, una con la funda puesta

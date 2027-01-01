@@ -5,37 +5,24 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep, wrapAngle } from '../core/math';
 import type { World } from '../world/ground';
-import { Builder, M } from '../world/build';
-import { sledCover } from '../world/vehicles';
+import { BED, castor, gurney, idleStraps, strut } from '../world/bed';
+import { type Bedding, dress } from './bedding';
 import type { Person } from './people';
 import { FOOT, Loading, OUT, type Deck } from './loading';
 
 /** Hueco por el que se sale: umbral, dirección hacia fuera, altura del piso y puerta. */
 export interface Bay { x: number; z: number; dx: number; dz: number; deck: number; /** dentro: distancia del umbral al centro de la camilla */ deep: number; wait: number; door(v: number): void; /** apertura real 0..1 */ gap(): number; /** se mueve con el vehículo */ root?: THREE.Object3D; slide?: boolean; /** dentro van a un lado de la camilla: no caben a los extremos */ /** ambulancia: la tripulación viaja dentro y la camilla va anclada a una guía */ van?: Deck }
-type State = 'dentro' | 'viaja' | 'descarga' | 'alza' | 'abre' | 'baja' | 'saca' | 'sale' | 'espera' | 'va' | 'coge' | 'pasa' | 'suelta' | 'gira' | 'vuelve' | 'mete' | 'monta' | 'cierra' | 'listo';
-const HALF = 1.24, BED = 0.60, GAP = 0.98;
-
-function gurney() {
-  const b = new Builder(), C = 0xaab0b5, Y = BED;
-  // ruedas de carga: apoyan en la guía de la ambulancia con las patas plegadas
-  for (const e of [-1, 1]) for (const s of [-1, 1]) { b.tube([s * 0.20, Y - 0.06, e * 0.98], [s * 0.20, 0.335, e * 1.04], 0.013, M.metal, 0x8d9399, 6); b.tube([s * 0.20 - 0.018, 0.33, e * 1.04], [s * 0.20 + 0.018, 0.33, e * 1.04], 0.045, M.rubber, 0x17191b, 12); }
-  for (const s of [-1, 1]) { b.pipe([[s * 0.24, Y - 0.05, -1.24], [s * 0.24, Y - 0.05, 1.24]], 0.016, M.metal, C, 7); for (const e of [-1, 1]) b.tube([s * 0.24, Y - 0.05, e * 1.06], [s * 0.24, Y - 0.05, e * 1.25], 0.021, M.rubber, 0x15171a, 8); b.pipe([[s * 0.30, Y + 0.02, -0.70], [s * 0.31, Y + 0.17, -0.67], [s * 0.31, Y + 0.17, 0.67], [s * 0.30, Y + 0.02, 0.70]], 0.011, M.metal, C, 6); }
-  for (const z of [-0.95, -0.3, 0.35, 0.95]) b.tube([-0.24, Y - 0.05, z], [0.24, Y - 0.05, z], 0.012, M.metal, C, 6);
-  b.rbox(-0.285, Y - 0.035, -0.98, 0.285, Y + 0.045, 0.98, 0.035, M.fabric, 0x23303d);
-  return b.geometry();
-}
-/** patas: montante de un metro que se estira y rueda con su horquilla, por separado para poder plegarlas */
-function strut() { const b = new Builder(), C = 0x8d9399; for (const s of [-1, 1]) b.tube([s * 0.22, 0, 0], [s * 0.22, -1, 0], 0.015, M.metal, C, 7); return b.geometry(); }
-function castor() { const b = new Builder(), C = 0x8d9399; for (const s of [-1, 1]) { b.tube([s * 0.22 - 0.02, 0, 0], [s * 0.22 + 0.02, 0, 0], 0.075, M.rubber, 0x17191b, 14); b.tube([s * 0.22 - 0.026, 0, 0], [s * 0.22 + 0.026, 0, 0], 0.028, M.metal, C, 8); } b.tube([-0.22, 0, 0], [0.22, 0, 0], 0.012, M.metal, C, 6); return b.geometry(); }
+type State = 'dentro' | 'viaja' | 'descarga' | 'alza' | 'abre' | 'baja' | 'saca' | 'sale' | 'espera' | 'va' | 'coge' | 'pasa' | 'arropa' | 'suelta' | 'gira' | 'vuelve' | 'mete' | 'monta' | 'cierra' | 'listo';
+const HALF = 1.24, GAP = 0.98;
 
 export class Handover {
-  state: State = 'dentro'; readonly root = new THREE.Group(); private legs: { e: number; strut: THREE.Mesh; wheel: THREE.Mesh }[]; readonly trip: Loading; private cover: THREE.Mesh;
+  state: State = 'dentro'; readonly root = new THREE.Group(); private legs: { e: number; strut: THREE.Mesh; wheel: THREE.Mesh }[]; readonly trip: Loading; private idle: THREE.Mesh; /** manta y correas, para llevar las manos */ bedding: Bedding | null = null;
   private path: THREE.Vector2[] = []; private len: number[] = []; private s = 0; private v = 0; private t = 0; private dir = 1;
   private bay: Bay | null = null; patient: Person | null = null; private flip = 1; private src = { pos: new THREE.Vector3(), h: 0, tilt: null as THREE.Quaternion | null }; private onLift: (() => void) | null = null; private onOut: (() => void) | null = null;
   private p = new THREE.Vector3(); private q = new THREE.Quaternion(); private hands = [0, 1].map(() => [new THREE.Vector3(), new THREE.Vector3()] as [THREE.Vector3, THREE.Vector3]); private aboard = false; private heading = 0; private grip = [1, 1]; private ord: [Person, Person];
   constructor(scene: THREE.Object3D, private w: World, mat: THREE.Material, readonly a: Person, readonly b: Person, /** se lleva a pulso, sin ruedas */ carried = false) {
-    const sg = strut(), wg = castor(); this.legs = [-1, 1].map((e) => { const l = { e, strut: new THREE.Mesh(sg, mat), wheel: new THREE.Mesh(wg, mat) }; l.strut.position.set(0, BED - 0.06, e * 0.35); l.strut.visible = l.wheel.visible = !carried; this.root.add(l.strut, l.wheel); return l; }); this.cover = new THREE.Mesh(sledCover(true), mat); this.cover.position.set(0, BED - 0.155, 0); this.cover.scale.set(0.94, 1, 1); this.cover.visible = false;
-    this.root.add(new THREE.Mesh(gurney(), mat), this.cover); this.fold(() => 0, 1, false); this.root.visible = false; scene.add(this.root); this.ord = [a, b];
+    const sg = strut(), wg = castor(); this.legs = [-1, 1].map((e) => { const l = { e, strut: new THREE.Mesh(sg, mat), wheel: new THREE.Mesh(wg, mat) }; l.strut.position.set(0, BED - 0.06, e * 0.35); l.strut.visible = l.wheel.visible = !carried; this.root.add(l.strut, l.wheel); return l; }); this.idle = new THREE.Mesh(idleStraps(BED + 0.045, 0.286, -0.07), mat);
+    this.root.add(new THREE.Mesh(gurney(), mat), this.idle); this.fold(() => 0, 1, false); this.root.visible = false; scene.add(this.root); this.ord = [a, b];
     this.trip = new Loading(w, a, b, { root: this.root, onSnow: (d) => { this.s = this.bay!.deep + d; this.pose(0); }, place: (h) => { this.heading = h; if (this.aboard && this.patient) this.lay(this.patient); }, legs: (f, o, p) => this.fold(f, o, p) });
   }
   /** Pliega cada par de patas (0 en el suelo, 1 recogidas hacia `out`); con `plant` las ruedas buscan la nieve. */
@@ -67,7 +54,7 @@ export class Handover {
   /** Prepara al equipo dentro del vehículo (o fuera, esperando). */
   arrive(bay: Bay, outside = false) {
     this.bay = bay; const I = [bay.x - bay.dx * bay.deep, bay.z - bay.dz * bay.deep] as [number, number], W = [bay.x + bay.dx * bay.wait, bay.z + bay.dz * bay.wait] as [number, number];
-    this.route([I, W]); this.dir = 1; this.v = 0; this.t = 0; this.aboard = false; this.patient = null; this.cover.visible = false; this.ord = [this.a, this.b]; this.grip = [1, 1]; this.root.visible = true; this.a.on = this.b.on = true;
+    this.route([I, W]); this.dir = 1; this.v = 0; this.t = 0; this.aboard = false; this.beside = 0; this.patient = null; this.idle.visible = true; this.ord = [this.a, this.b]; this.grip = [1, 1]; this.root.visible = true; this.a.on = this.b.on = true;
     for (const m of this.ord) { m.act = 'stand'; m.tilt = null; }
     if (bay.van) { this.state = 'viaja'; this.grip = [0, 0]; this.trip.ride(bay.van, 0, 1); return; }
     if (outside) { this.s = this.total; this.state = 'espera'; } else { this.s = 0; this.state = 'abre'; } this.pose(0);
@@ -101,7 +88,7 @@ export class Handover {
   save() { return { state: this.state, t: this.t, from: this.patient ? { x: this.src.pos.x, y: this.src.pos.y, z: this.src.pos.z, h: this.src.h } : null }; }
   get clock() { return this.t; }
   /** Tripulación y paciente ya sentados en el helicóptero, que puede estar en vuelo. */
-  stow(bay: Bay, p: Person) { this.arrive(bay); this.patient = p; p.on = true; this.dir = -1; this.flip = 1; this.aboard = true; this.cover.visible = true; this.ord = [this.b, this.a]; this.slot(bay.root!, 1); for (const i of [0, 1]) this.seat(bay.root!, i, 1); this.onOut = this.onLift = null; this.to('listo'); this.t = 9; }
+  stow(bay: Bay, p: Person) { this.arrive(bay); this.patient = p; p.on = true; this.dir = -1; this.flip = 1; this.aboard = true; this.idle.visible = false; p.cover('camilla'); this.ord = [this.b, this.a]; this.slot(bay.root!, 1); for (const i of [0, 1]) this.seat(bay.root!, i, 1); this.onOut = this.onLift = null; this.to('listo'); this.t = 9; }
   hide() { this.state = 'dentro'; this.root.visible = false; this.a.on = this.b.on = false; this.a.hands = this.b.hands = null; this.bay = null; }
 
   /** Coloca camilla y sanitarios según el punto del recorrido. */
@@ -117,7 +104,7 @@ export class Handover {
   }
   private bed(out: THREE.Vector3) { return out.set(0, BED - 0.055, 0.02).applyMatrix4(this.root.matrixWorld); }
   private get lieH() { return this.heading + (this.flip * (this.dir > 0 ? 1 : -1) > 0 ? 0 : Math.PI); }
-  private lay(p: Person) { this.bed(p.pos); p.heading = this.lieH; p.act = 'lie'; p.speed = 0; this.q.copy(this.root.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)); p.tilt = this.q; this.cover.rotation.y = this.flip * this.dir > 0 ? 0 : Math.PI; }
+  private lay(p: Person) { this.bed(p.pos); p.heading = this.lieH; p.act = 'lie'; p.speed = 0; this.q.copy(this.root.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)); p.tilt = this.q; if (!p.wrap) p.cover('camilla'); }
   private run(dt: number, to: number, vm: number) { const d = to - this.s, w = Math.sign(d) * Math.min(vm, Math.sqrt(2 * 0.7 * Math.abs(d)) + 0.03); this.v += clamp(w - this.v, -1.6 * dt, 1.1 * dt); if (Math.abs(this.v * dt) >= Math.abs(d)) { this.s = to; this.v = 0; } else this.s += this.v * dt; this.pose(dt); return this.s === to; }
   private to(st: State) { this.state = st; this.t = 0; }
 
@@ -144,20 +131,34 @@ export class Handover {
         if (this.state === 'suelta') { m.hands = null; if (m.go(dt, home.x, home.y, 1.0)) { if (!m.settle(dt, home.x, home.y)) all = false; const w = wrapAngle(this.heading + Math.PI - m.heading); m.face(dt, this.heading + Math.PI); if (Math.abs(w) > 0.08) all = false; } else all = false; }
         else if (this.state === 'coge') { m.hands = null; const w = Math.atan2(-dx * e, dz * e); if (m.go(dt, wx, wz, 1.0)) { if (!m.settle(dt, wx, wz)) all = false; m.face(dt, w); if (Math.abs(wrapAngle(w - m.heading)) > 0.12) all = false; } else all = false; }
         else { const sx = wx - m.pos.x, sz = wz - m.pos.z; m.speed = Math.min(0.5, Math.hypot(sx, sz) / Math.max(dt, 1e-3)); m.pos.set(wx, this.floor(wx, wz), wz); m.hands = this.hands[i]; for (const q of [0, 1]) { const l = (q ? 1 : -1) * 0.19 * e; this.hands[i][q].set(P!.pos.x + dx * e * 0.74 - dz * l, P!.pos.y + 0.13, P!.pos.z + dz * e * 0.74 + dx * l); } } }
-      if (this.state === 'coge' && all) { this.to('pasa'); this.onLift?.(); this.onLift = null; }
+      if (this.state === 'coge' && P!.wrap) P!.wrap.straps = Math.max(0, 3 - this.t / 0.45);
+      if (this.state === 'coge' && all && (!P!.wrap || P!.wrap.straps <= 0)) { this.to('pasa'); this.onLift?.(); this.onLift = null; }
       else if (this.state === 'pasa') { // lo levantan, lo pasan por encima y lo apoyan
         P!.pos.lerpVectors(this.src.pos, bp, k); P!.pos.y = lerp(this.src.pos.y, bp.y, smoothstep(0, 0.45, k)) + Math.sin(Math.PI * k) * 0.12; P!.act = 'lie'; P!.speed = 0; const w = wrapAngle(this.lieH - this.src.h); P!.heading = this.src.h + w * k; if (this.src.tilt) P!.tilt = this.src.tilt.clone().slerp(this.q.copy(this.root.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)), k);
-        if (this.t > 2.9) { this.aboard = true; this.lay(P!); this.cover.visible = true; this.to('suelta'); } }
+        if (this.t > 2.9) { this.aboard = true; this.idle.visible = false; const c = P!.wrap; if (c) { c.on = 'camilla'; c.straps = 0; } else P!.cover('camilla', 0, 0, 1); this.lay(P!); this.to('arropa'); } }
       else if (this.state === 'suelta' && all && this.t > 0.6) { // cambian de sentido: quien iba detrás abre camino
         this.dir = -1; this.flipHold(); this.grip = [1, 1]; this.a.low = this.b.low = 0; this.v = 0; this.bend = 1; this.pose(0); this.to('vuelve'); }
       if (this.aboard && this.state !== 'pasa') this.lay(P!);
     }
+    else if (this.state === 'arropa') this.tend(dt, P!);
     else if (this.state === 'vuelve' && b.van) { if (this.run(dt, b.deep + FOOT, 1.25)) { this.grip = [0, 0]; this.trip.begin(); this.to('alza'); } }
     else if (this.state === 'vuelve') { b.door(1); const stop = this.len.length ? b.deep + 2.0 : 0; if (b.gap() < 0.8 && this.s < stop + 0.6) { this.v = Math.min(0, this.v + 3 * dt); this.s += this.v * dt; this.pose(dt); } else if (this.run(dt, 0, this.s < b.deep + 1.8 ? 0.7 : 1.25)) this.to(b.slide ? 'mete' : 'cierra'); }
     else if (this.state === 'mete') { this.near(dt, clamp(this.t / 2.8, 0, 1)); if (this.t > 2.8) this.to('monta'); }
     else if (this.state === 'monta') { this.slot(b.root!, 1); for (const i of [0, 1]) { const u = clamp((this.t - i * 0.8) / 1.7, 0, 1), m = this.ord[i]; if (u <= 0) { const o = this.seat(b.root!, i, 0).clone(); m.pos.copy(o); } else this.seat(b.root!, i, u); } if (this.t > 2.8) this.to('cierra'); }
     else if (this.state === 'cierra') { if (!b.slide) this.pose(dt); if (this.t > 0.7) b.door(0); if (this.t > 1 && b.gap() < 0.04) this.to('listo'); }
   }
+  /** El de atrás se pone al costado, extiende la manta si hace falta y abrocha las correas; el otro sujeta la cabecera. */
+  private tend(dt: number, P: Person) {
+    const m = this.ord[1], o = this.ord[0], S = Math.sin(this.heading), C = Math.cos(this.heading), c = P.wrap!, away = (this.src.pos.x - this.root.position.x) * C + (this.src.pos.z - this.root.position.z) * S > 0 ? -1 : 1, at = (lat: number, f: number) => [this.root.position.x + C * lat * away + S * f, this.root.position.z + S * lat * away - C * f] as const;
+    o.hands = null; o.low = Math.max(0, o.low - dt * 2); o.speed = 0; this.lay(P); if (this.t < 0.5) { m.hands = null; m.low = Math.max(0, m.low - dt * 2); m.speed = 0; return; }
+    // rodea la esquina y se coloca
+    if (this.beside < 2) { m.hands = null; m.low = Math.max(0, m.low - dt * 2); const [x, z] = this.beside ? at(0.66, -0.05) : at(0.80, -this.dir * 1.15), w = this.heading - away * Math.PI / 2; if (!this.beside) { if (m.go(dt, x, z, 1.0, true)) this.beside = 1; } else if (m.go(dt, x, z, 1.0)) { m.settle(dt, x, z); m.face(dt, w); if (Math.abs(wrapAngle(w - m.heading)) < 0.1) this.beside = 2; } return; }
+    const end = dress(c, dt), D = this.bedding?.of(P), e = away * (Math.cos(P.heading - this.heading) > 0 ? 1 : -1); m.speed = 0; m.low = Math.min(0.42, m.low + dt); const h = this.hands[1]; let a: THREE.Vector3 | null = null, b2: THREE.Vector3 | null = null;
+    if (c.k < 1 || c.tuck < 1) { if (D) { a = D.corner(c.k, e, 1, 1); b2 = D.corner(c.k, e, -1, 1); } } else { const n = Math.min(2, Math.floor(c.straps)); a = this.bedding?.tip(P, n, -1) ?? null; b2 = this.bedding?.tip(P, n, 1) ?? null; if (n !== this.click) { this.click = n; this.bay?.van?.hear('pestillo'); } }
+    if (a && b2) { const mx = Math.cos(m.heading), mz = Math.sin(m.heading), sw = (a.x - b2.x) * mx + (a.z - b2.z) * mz > 0, L = sw ? b2 : a, R = sw ? a : b2; for (const [i, q] of [L, R].entries()) { const dx = q.x - m.pos.x, dz = q.z - m.pos.z, d = Math.hypot(dx, dz), k = d > 0.8 ? 0.8 / d : 1; h[i].set(m.pos.x + dx * k, q.y, m.pos.z + dz * k); } m.hands = h; }
+    if (end) { m.hands = null; m.low = 0; this.beside = 0; this.click = -1; this.to('suelta'); }
+  }
+  private beside = 0; private click = -1;
   private ready = false;
   /** acompañan la camilla con las manos mientras entra o sale por la puerta */
   private near(dt: number, u: number) {

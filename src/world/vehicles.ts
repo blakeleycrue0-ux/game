@@ -7,7 +7,7 @@ const RED = 0xa3170f, BLACK = 0x131518, STEEL = 0x8d9299;
 const geo = (b: Builder) => b.geometry();
 
 /** Tiradores de la camilla en su propio espacio (punta donde agarra el patrullero). */
-export const SLED = { hx: 0.30, hy: 0.86, hz: -2.05, len: 1.95, bed: 0.25 };
+export const SLED = { hx: 0.30, hy: 0.86, hz: -2.05, len: 1.95, bed: 0.25, /** manta enrollada, sujeta a la barra de popa */ roll: [0, 0.435, 1.185] as [number, number, number] };
 
 export function sledGeometry() {
   const b = new Builder();
@@ -23,27 +23,14 @@ export function sledGeometry() {
   // varas: de la proa a las manos, con empuñaduras y freno de cadena
   for (const s of [-1, 1]) { b.pipe([[s * 0.20, 0.33, -0.92], [s * 0.27, 0.52, -1.35], [s * SLED.hx, SLED.hy - 0.03, SLED.hz + 0.30], [s * SLED.hx, SLED.hy, SLED.hz - 0.10]], 0.017, M.metal, STEEL, 8); b.tube([s * SLED.hx, SLED.hy - 0.012, SLED.hz + 0.12], [s * SLED.hx, SLED.hy, SLED.hz - 0.12], 0.024, M.rubber, RED, 8); }
   b.tube([-0.235, 0.42, -1.12], [0.235, 0.42, -1.12], 0.015, M.metal, STEEL, 6); b.pipe([[-0.20, 0.32, -0.95], [-0.1, 0.10, -1.05], [0.1, 0.10, -1.05], [0.20, 0.32, -0.95]], 0.012, M.metal, 0x55595e, 5);
-  b.pipe([[-0.24, 0.34, 1.04], [-0.24, 0.62, 1.10], [0.24, 0.62, 1.10], [0.24, 0.34, 1.04]], 0.017, M.metal, STEEL, 7);
-  // colchoneta
-  b.rbox(-0.265, 0.09, -0.78, 0.265, 0.19, 0.98, 0.04, M.fabric, 0x3a4048);
+  b.pipe([[-0.24, 0.15, 1.062], [-0.24, 0.34, 1.062], [-0.24, 0.62, 1.10], [0.24, 0.62, 1.10], [0.24, 0.34, 1.062], [0.24, 0.15, 1.062]], 0.017, M.metal, STEEL, 7);
+  // soporte de la manta y cabo de mano a lo largo de las bordas
+  for (const s of [-1, 1]) { b.pipe([[s * 0.15, 0.60, 1.10], [s * 0.15, 0.37, 1.12], [s * 0.15, 0.345, 1.19], [s * 0.15, 0.37, 1.26]], 0.008, M.metal, STEEL, 6); const X = s * 0.378, z = [-0.52, -0.16, 0.20, 0.56, 0.90]; for (let i = 0; i < z.length; i++) { b.tube([s * 0.35, 0.285, z[i]], [X + s * 0.006, 0.285, z[i]], 0.014, M.metal, STEEL, 7); if (i) { const p: P3[] = []; for (let k = 0; k <= 6; k++) { const t = k / 6; p.push([X, 0.285 - 0.055 * 4 * t * (1 - t), z[i - 1] + (z[i] - z[i - 1]) * t]); } b.pipe(p, 0.007, M.fabric, 0xd8dadc, 5); } } }
+  // colchoneta de tres piezas, ribete y reposacabezas
+  for (const [z0, z1] of [[-0.78, -0.27], [-0.264, 0.35], [0.356, 0.98]] as const) b.rbox(-0.265, 0.09, z0, 0.265, 0.19, z1, 0.034, M.fabric, 0x3a4048);
+  for (const s of [-1, 1]) b.tube([s * 0.262, 0.148, -0.74], [s * 0.262, 0.148, 0.95], 0.006, M.fabric, 0x8f979e, 5);
   return geo(b);
 }
-/** Lona y correas sobre la persona tumbada (o material recogido si no hay nadie). */
-export function sledCover(patient: boolean) {
-  const b = new Builder();
-  if (patient) {
-    // manta: cubre de pecho a pies y se mete entre las bordas
-    const N = 16, S = 12, id: number[] = [], H = (t: number) => 0.445 + 0.075 * Math.exp(-(((t - 0.10) / 0.2) ** 2)) - 0.03 * t + 0.055 * Math.exp(-(((t - 0.97) / 0.07) ** 2)), P = (i: number, k: number): P3 => { const t = i / N, a = k / S * 2 - 1, z = 0.36 - t * 1.26; return [a * (0.315 - 0.06 * t), 0.27 + (H(t) - 0.27) * Math.pow(Math.max(0, 1 - Math.abs(a) ** 2.6), 0.62) + 0.006 * Math.sin(i * 1.7 + k * 1.1), z]; };
-    for (let i = 0; i <= N; i++) for (let k = 0; k <= S; k++) { const p = P(i, k), a = P(i, Math.min(S, k + 1)), c = P(i, Math.max(0, k - 1)), d = P(Math.min(N, i + 1), k), e = P(Math.max(0, i - 1), k), u = [a[0] - c[0], a[1] - c[1], a[2] - c[2]], v = [d[0] - e[0], d[1] - e[1], d[2] - e[2]]; id.push(b.vert(p, [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], 0xc4561a, M.fabric)); }
-    for (let i = 0; i < N; i++) for (let k = 0; k < S; k++) { const a = id[i * (S + 1) + k], c = a + S + 1; b.tri(a, a + 1, c); b.tri(a + 1, c + 1, c); }
-    for (const i of [2, 6.5, 11]) for (let k = 0; k < S; k++) { const p = P(i, k), q = P(i, k + 1); b.quad([p[0], p[1] + 0.007, p[2] + 0.022], [q[0], q[1] + 0.007, q[2] + 0.022], [q[0], q[1] + 0.007, q[2] - 0.022], [p[0], p[1] + 0.007, p[2] - 0.022], M.fabric, BLACK); }
-  } else {
-    b.tube([-0.2, 0.28, 0.62], [0.2, 0.28, 0.62], 0.10, M.fabric, 0xc4561a, 14); b.tube([-0.21, 0.28, 0.36], [0.21, 0.28, 0.36], 0.085, M.fabric, 0x5a636c, 14); b.rbox(-0.2, 0.19, -0.35, 0.2, 0.40, 0.12, 0.05, M.fabric, RED); b.quad([-0.08, 0.402, -0.03], [0.08, 0.402, -0.03], [0.08, 0.402, -0.19], [-0.08, 0.402, -0.19], M.sign, 0xffffff, SIGN.cross);
-    for (const z of [0.62, 0.36, -0.12]) for (const s of [-1, 1]) b.tube([s * 0.31, 0.30, z], [s * 0.05, 0.395, z], 0.012, M.fabric, BLACK, 5);
-  }
-  return geo(b);
-}
-
 export function snowmobileGeometry(hull = RED) {
   const b = new Builder();
   // oruga y túnel

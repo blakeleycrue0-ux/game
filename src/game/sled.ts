@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { damp } from '../core/math';
 import type { World } from '../world/ground';
-import { SLED, sledCover, sledGeometry } from '../world/vehicles';
+import { idleStraps, roll } from '../world/bed';
+import { SLED, sledGeometry } from '../world/vehicles';
 
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4();
 export class Sled {
@@ -12,15 +13,17 @@ export class Sled {
   /** quién la lleva; 'mano': a pie, tirando de las varas */ by: 'ski' | 'moto' | 'mano' | null = null;
   loaded = false;
   readonly grips: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
-  private full: THREE.Mesh; private empty: THREE.Mesh;
+  /** queda la manta enrollada en la popa */ stock = true; private kit: THREE.Mesh; private empty: THREE.Mesh;
   private pitch = 0; private roll = 0; /** proa levantada al tirar a pie */ private nose = 0;
   constructor(private w: World, mat: THREE.Material) {
-    this.full = new THREE.Mesh(sledCover(true), mat); this.empty = new THREE.Mesh(sledCover(false), mat);
-    this.root.add(new THREE.Mesh(sledGeometry(), mat), this.full, this.empty);
+    this.kit = new THREE.Mesh(roll(), mat); this.kit.position.set(...SLED.roll); this.empty = new THREE.Mesh(idleStraps(0.19, 0.262), mat);
+    this.root.add(new THREE.Mesh(sledGeometry(), mat), this.kit, this.empty);
     this.load(false);
   }
-  load(v: boolean) { this.loaded = v; this.full.visible = v; this.empty.visible = !v; }
-  place(x: number, z: number, h: number) { this.pos.set(x, this.w.height(x, z), z); this.heading = h; this.by = null; this.update(1); }
+  load(v: boolean) { this.loaded = v; this.show(); }
+  /** correas sueltas si va vacía; la manta, mientras no se haya usado */ show() { this.empty.visible = !this.loaded; this.kit.visible = this.stock && !this.loaded; }
+  rollAt(p: THREE.Vector3, q: THREE.Quaternion) { this.root.updateMatrixWorld(); this.kit.getWorldQuaternion(q); return this.kit.getWorldPosition(p); }
+  place(x: number, z: number, h: number) { this.pos.set(x, this.w.height(x, z), z); this.heading = h; this.by = null; this.stock = true; this.show(); this.update(1); }
   /** Punto delantero, donde se agarran las varas. */
   hitch(out = new THREE.Vector3()) { return out.set(this.pos.x + Math.sin(this.heading) * -SLED.hz, 0, this.pos.z + Math.cos(this.heading) * SLED.hz); }
   pull(x: number, z: number) {

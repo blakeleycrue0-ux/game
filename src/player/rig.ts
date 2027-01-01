@@ -80,6 +80,7 @@ export type Act = 'silla' | 'mesa' | 'reposa' | 'talk' | 'shovel' | 'stand' | 'k
 export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null; /** firmeza del agarre 0..1 */ hold?: number; /** agachado 0..1 */ low?: number; /** de rodillas: giro e inclinación añadidos del torso */ turn?: number; bow?: number; /** en la silla: con los esquís puestos */ skis?: boolean; /** cuerpo dirigido por apoyos (`climb`) */ body?: Body | null }
 
 export class Rig {
+  /** espalda doblada y cuclillas al llegar al suelo */ private stoop = 0; private squat = 0;
   private lean = new Spring(0, 2.1, 0.78);
   private edge = new Spring(0, 3.0, 0.85);
   private hip = new Spring(0.86, 2.5, 0.62);
@@ -218,6 +219,10 @@ export class Rig {
       p.P.y -= 0.34 * low; p.P.z += 0.13 * low; p.q[3].multiply(_q0.setFromAxisAngle(XAX, 0.55 * low));
       for (const i of [0, 1]) { const s = i ? 1 : -1; p.hand[i].y -= 0.30 * low; p.hand[i].z -= 0.26 * low; p.hand[i].x -= s * 0.07 * low; p.foot[i].x += s * 0.05 * low; p.knee[i].x += s * 0.22 * low; }
     }
+    { // alcanza lo que está en el suelo: dobla también la espalda, sin prisa
+      const y = w.hands ? ((w.hands[0].y + w.hands[1].y) / 2 - w.pos.y) / K : 1, on = w.act === 'stand' && w.hands ? low : 0; this.stoop += clamp(on * clamp01((0.85 - y) / 0.45) - this.stoop, -1.5 * dt, 1.5 * dt); this.squat += clamp(on * clamp01((0.3 - y) / 0.25) - this.squat, -1.5 * dt, 1.5 * dt);
+      if (w.act === 'stand' && this.stoop > 0.002) { const b = smoothstep(0, 1, this.stoop); p.P.y -= 0.10 * b + 0.13 * this.squat; p.P.z += 0.10 * b; for (const [i, a] of [0.35, 0.62, 0.78, 0.30].entries()) p.q[i].multiply(_q0.setFromAxisAngle(XAX, -a * b)); }
+    }
     const act = w.act;
     if (act === 'radio') {
       // mano izquierda al micro del tirante, cabeza hacia él
@@ -290,7 +295,7 @@ export class Rig {
       for (const i of [0, 1]) {
         const s = i ? 1 : -1, up = h * (i ? 1 : 0);
         p.foot[i].set(s * 0.13, lerp(0.135, 0.06, up), -0.86 + 0.24 * up); p.fq[i].setFromAxisAngle(UP, -s * 0.22).multiply(_q0.setFromAxisAngle(XAX, lerp(1.38, 0.72, up))); p.knee[i].set(s * 0.15, 1, -0.15);
-        p.hand[i].set(s * 0.10, 0.36 + br, lerp(0.13, 0.0, 1)); p.elbow[i].set(s, 0.05, 0.3); p.grip[i].set(-s * 0.9, 0.1, 0.3).normalize();
+        p.hand[i].set(s * 0.10, 0.36 + br, lerp(0.13, 0.0, 1)); p.elbow[i].set(s * 0.45, -0.8, 0.25); p.grip[i].set(-s * 0.9, 0.1, 0.3).normalize();
       }
       if (h) { p.hand[1].set(0.17, 0.37 + 0.01 * Math.sin(t * 2.2), -0.36); p.hand[0].set(-0.34, 0.09, 0.28); p.elbow[0].set(-0.8, 0.3, 0.8); }
     }

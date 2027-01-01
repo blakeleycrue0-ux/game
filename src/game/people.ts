@@ -27,14 +27,19 @@ export function show(fig: Figure, cam: THREE.Camera, far = 170) {
   return v ? d : -1;
 }
 
+/** Cómo va arropado y sujeto quien viaja en camilla. */
+export interface Cover { /** manta desplegada */ k: number; /** remetida */ tuck: number; /** correas abrochadas, 0..3 */ straps: number; on: 'trineo' | 'camilla' }
 export class Person {
+  /** quienes llevan manta y correas ahora mismo */ static readonly bedded = new Set<Person>(); wrap: Cover | null = null;
+  /** Lo arropa; sin más datos, del todo. */
+  cover(on: Cover['on'], k = 1, straps = 3, tuck = 1) { Person.bedded.add(this); if (this.wrap) this.wrap.on = on; else this.wrap = { k, straps, tuck, on }; return this.wrap; }
   readonly fig: Figure; readonly rig: Rig;
   pos = new THREE.Vector3(); heading = 0; speed = 0; act: Act = 'stand'; look = 0; tilt: THREE.Quaternion | null = null; /** agarres en mundo */ hands: [THREE.Vector3, THREE.Vector3] | null = null; /** agachado 0..1 */ low = 0; /** apoyos en un vehículo */ body: Body | null = null;
   /** estatura respecto al adulto de referencia */ size = 1; resize(k: number) { this.size = this.rig.size = k; this.fig.root.scale.setScalar(k); return this; }
   on = true; /** sentado en la silla, con esquís o con tabla */ skis = true;
-  /** segundos que lleva en la misma postura y a la vista */ still = 0; private posture: Act = 'stand'; private posed = false; private hold = 0; private last: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
+  /** segundos que lleva en la misma postura y a la vista */ still = 0; private posture: Act = 'stand'; private posed = false; private hold = 0; /** agachado a la vista: nunca de golpe */ private crouch = 0; /** lo que le falta a cada mano para llegar a un agarre nuevo */ private slip: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private last: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   constructor(scene: THREE.Object3D, private w: World, outfit: Outfit) { this.fig = new Figure(outfit); this.rig = new Rig(this.fig, w); this.rig.poles = false; scene.add(this.fig.root); this.fig.root.visible = false; }
-  place(x: number, z: number, h: number, act: Act = 'stand') { this.pos.set(x, this.w.height(x, z), z); this.heading = h; this.act = act; this.speed = 0; this.tilt = null; this.hands = null; this.low = 0; this.on = true; this.yaw = 0; this.posed = false; return this; }
+  place(x: number, z: number, h: number, act: Act = 'stand') { this.pos.set(x, this.w.height(x, z), z); this.heading = h; this.act = act; this.speed = 0; this.tilt = null; this.hands = null; this.low = 0; this.on = true; this.wrap = null; this.yaw = 0; this.posed = false; return this; }
   /** Gira sobre el sitio sin prisa, con pasos. */
   face(dt: number, h: number) { const a = wrapAngle(h - this.heading); this.yaw += (clamp(a * 3, -1.9, 1.9) - this.yaw) * Math.min(1, dt * 7); this.heading = wrapAngle(this.heading + this.yaw * dt); this.speed += (0 - this.speed) * Math.min(1, dt * 8); }
   private yaw = 0;
@@ -62,9 +67,10 @@ export class Person {
     if (eye && this.act !== 'lie') { const a = wrapAngle(Math.atan2(eye.x - this.pos.x, -(eye.z - this.pos.z)) - this.heading), r = Math.hypot(eye.x - this.pos.x, eye.z - this.pos.z); look = r < 7 && Math.abs(a) < 1.9 ? clamp(a, -1.0, 1.0) : 0; }
     this.look += (look - this.look) * Math.min(1, dt * 4);
     // las manos van al agarre y lo sueltan poco a poco
-    if (this.hands) { this.last[0].copy(this.hands[0]); this.last[1].copy(this.hands[1]); this.hold = this.posed ? Math.min(1, this.hold + dt / 0.45) : 1; } else this.hold = Math.max(0, this.hold - dt / 0.45);
+    if (!this.posed) { this.crouch = this.low; this.slip[0].set(0, 0, 0); this.slip[1].set(0, 0, 0); } this.crouch += clamp(this.low - this.crouch, -2.1 * dt, 2.1 * dt);
+    if (this.hands) { for (const i of [0, 1]) { const a = this.last[i], b = this.hands[i], s = this.slip[i]; if (this.hold < 0.06) s.set(0, 0, 0); else if (a.distanceTo(b) - s.length() > 0.12 && this.posed) s.copy(a).sub(b); const l = s.length(); s.multiplyScalar(l > 1e-4 ? Math.max(0, 1 - 2.6 * dt / l) : 0); a.copy(b).add(s); } this.hold = this.posed ? Math.min(1, this.hold + dt / 0.45) : 1; } else this.hold = Math.max(0, this.hold - dt / 0.45);
     const k = this.hold * this.hold * (3 - 2 * this.hold);
-    this.rig.walk(this.posed ? dt : 1, { pos: this.pos, heading: this.heading, speed: this.speed, act: this.act, look: this.look, tilt: this.tilt, hands: k > 0 && this.act !== 'climb' ? this.last : null, hold: k, low: this.low, body: this.body, skis: this.skis });
+    this.rig.walk(this.posed ? dt : 1, { pos: this.pos, heading: this.heading, speed: this.speed, act: this.act, look: this.look, tilt: this.tilt, hands: k > 0 && this.act !== 'climb' ? this.last : null, hold: k, low: this.crouch, body: this.body, skis: this.skis });
     this.posed = true; this.still = this.act === this.posture ? this.still + dt : 0; this.posture = this.act;
   }
 }

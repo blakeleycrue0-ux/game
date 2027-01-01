@@ -229,7 +229,31 @@ Seis rangos, de rescatista en prácticas a jefe de patrulla. En el vestuario, «
 
 **Comprobado:** `node scripts/mochila.mjs` con `flujo`, `errores`, `guardado`, `cruz`, `carrera` y `tactil`; `tests/career.test.ts`; las ocho misiones completas. Capturas y vídeos en `Docs/Capturas/v0.9/Mundo/12_mochila`.
 
-**Falta:** oxígeno, mascarilla y guantes; que un compañero ayude en la atención; conos y cierre temporal de la pista; experiencia por ayudar a compañeros; equipo nuevo con modelo propio, no solo color. En la camilla, la manta colocada deja paso a la funda naranja de siempre.
+**Falta:** oxígeno, mascarilla y guantes; que un compañero ayude en la atención; conos y cierre temporal de la pista; experiencia por ayudar a compañeros; equipo nuevo con modelo propio, no solo color.
+
+## 13 · Pacientes, mantas y camillas
+
+Fase D del documento maestro.
+
+**Subirlo a la camilla.** Antes, el herido aparecía en la camilla al soltar el botón. Ahora se ve entero, unos 25 segundos:
+
+1. Con compañero, tú vas a la cabeza y él a los pies. Os agacháis, lo levantáis, lo lleváis en paralelo y lo pasáis por encima de la borda.
+2. Sin compañero, lo arrastras por las axilas, lo apoyas al lado y lo metes desde el costado.
+3. Coges la manta enrollada de la popa, te arrodillas, la despliegas y abrochas tres correas: pecho, cadera y piernas.
+
+Basta con mantener la acción al principio; lo demás sigue solo. Mientras dura no se puede soltar al paciente para esquiar.
+
+**Manta.** Cae sobre la silueta real de esa persona, con la férula, el collarín o las vendas que lleve, y se remete por los lados. Las correas pasan tensas por encima. Si ya llevaba la manta de la mochila, se usa esa. Va con él del trineo a la camilla de ruedas y a la ambulancia o al puesto médico.
+
+**Camillas.** La de ruedas tiene barandillas, colchoneta en tres piezas, empuñaduras y ruedas con horquilla. El trineo lleva colchoneta, cuerda en las bordas y ganchos para la manta.
+
+**Traspaso.** Los sanitarios sueltan las correas del trineo, lo pasan y vuelven a abrocharlo en la suya antes de moverla. La tripulación del helicóptero hace lo mismo cuando lo recoge de la nieve, y Bravo y Charlie también.
+
+**Guardado.** Si cierras mientras lo subís, al continuar el paciente está en la nieve y se repite la carga; una vez dentro, sigue dentro. No se duplica nadie ni se repite la experiencia.
+
+**Comprobado:** `node scripts/camillas.mjs` con `dos`, `solo`, `puesta`, `manta`, `entrega`, `aire`, `equipo`, `guardar` y `cancelar`, y `node scripts/relevo.mjs` con la ambulancia. Miden que ninguna parte del cuerpo pase de 5 m/s, que las manos queden a menos de 22 cm del agarre y que nada del cuerpo ni del material atraviese la manta. Capturas y vídeos en `Docs/Capturas/v0.9/Mundo/13_camillas`.
+
+**Falta:** la botella de la camilla es decorativa; no se puede elegir entre llevarlo en brazos o en camilla; tu compañero ayuda a cargar, pero la manta y las correas las pones tú.
 
 ## Documento maestro · qué queda
 
@@ -238,7 +262,7 @@ Seis rangos, de rescatista en prácticas a jefe de patrulla. En el vestuario, «
 | A. Caídas y animaciones | Hecha antes (secciones de caídas y choques). Falta pulido |
 | B. NPC y accidentes | Hecha antes. Falta más variedad |
 | C. Mochila médica | Hecha, con lo que falta de la sección 12 |
-| D. Pacientes y camillas | Solo férulas, vendas, collarín y manta. Falta la camilla detallada y el traspaso continuo |
+| D. Pacientes y camillas | Hecha, con lo que falta de la sección 13 |
 | E. Experiencia y progresión | Base hecha |
 | F. Ambulancia y motos | Pendiente. Las piernas de los sanitarios sentados y los esquís de la moto siguen mal |
 | G. Mundo y edificios | En parte hecha. Falta la estación de arriba |
