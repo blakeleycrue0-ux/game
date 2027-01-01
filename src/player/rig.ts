@@ -73,8 +73,9 @@ export class Pose {
   turn(q: THREE.Quaternion) { for (const v of this.vs()) v.applyQuaternion(q); for (const c of this.qs()) c.premultiply(q); return this; }
 }
 
+const _h = new THREE.Vector3();
 export type Act = 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point' | 'ride' | 'climb';
-export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null; /** agachado 0..1 */ low?: number; /** cuerpo dirigido por apoyos (`climb`) */ body?: Body | null }
+export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null; /** firmeza del agarre 0..1 */ hold?: number; /** agachado 0..1 */ low?: number; /** cuerpo dirigido por apoyos (`climb`) */ body?: Body | null }
 
 export class Rig {
   private lean = new Spring(0, 2.1, 0.78);
@@ -169,7 +170,7 @@ export class Rig {
   /** A pie, de rodillas, tumbado… Todo en ejes locales y luego se gira al rumbo. */
   walk(dt: number, w: Walker) {
     this.t += dt;
-    const t = this.t + this.seed, p = this.pose, v = this.gait.step(w.speed, dt), move = smoothstep(0.10, 0.75, v), run = smoothstep(2.1, 3.4, v), spr = smoothstep(3.7, 5.2, v), low = smoothstep(0, 1, w.low ?? 0);
+    const t = this.t + this.seed, p = this.pose, v = this.gait.step(Math.abs(w.speed), dt), /* marcha atrás: el mismo paso al revés */ rev = w.speed < -0.02 ? -1 : 1, move = smoothstep(0.10, 0.75, v), run = smoothstep(2.1, 3.4, v), spr = smoothstep(3.7, 5.2, v), low = smoothstep(0, 1, w.low ?? 0);
     const inv = 1 / Math.max(dt, 1e-3), yr = clamp(wrapAngle(w.heading - this.h0) * inv, -7, 7); this.h0 = w.heading;
     // el cuerpo acusa los cambios: se echa adelante al arrancar, atrás al parar y hacia dentro al girar
     const ac = this.acc.step(clamp((w.speed - this.v0) * inv, -7, 6), dt), bank = this.bank.step(clamp(yr * w.speed * 0.055, -0.22, 0.22), dt); this.v0 = w.speed;
@@ -179,7 +180,7 @@ export class Rig {
     const br = Math.sin(t * 1.6) * 0.012, look = w.look ?? 0;
     p.lift = 0;
     const duty = lerp(0.64, 0.36, run) - 0.075 * spr, T = lerp(1.18, 0.66, smoothstep(0.6, 3.4, v)) - 0.07 * spr - 0.10 * low * move, S = v * T * duty;
-    this.phase = (this.phase + (dt / T) * (v > 0.05 ? 1 : 0)) % 1;
+    this.phase = (this.phase + rev * (dt / T) * (v > 0.05 ? 1 : 0) + 1) % 1;
     const ph = this.phase * Math.PI * 2;
     // ---- base: de pie o andando
     // en reposo el peso descansa en una pierna y cambia cada pocos segundos
@@ -262,7 +263,7 @@ export class Rig {
     this.origin.set(w.pos.x, w.pos.y, w.pos.z);
     p.turn(_q1.setFromAxisAngle(UP, -w.heading));
     if (w.tilt) p.turn(w.tilt);
-    if (w.hands) for (const i of [0, 1]) p.hand[i].copy(w.hands[i]).sub(this.origin);
+    if (w.hands) for (const i of [0, 1]) p.hand[i].lerp(_h.copy(w.hands[i]).sub(this.origin), w.hold ?? 1);
     // ---- apoyo fijo: el pie que pisa se queda clavado; el que vuela corrige hasta su sitio
     const free = !w.tilt && (act === 'stand' || act === 'radio' || act === 'wave' || act === 'point');
     for (const i of [0, 1]) {

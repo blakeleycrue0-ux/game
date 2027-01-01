@@ -11,10 +11,12 @@ import { Builder, M } from './build';
 
 /** medidas útiles en ejes propios (delante = -Z) */
 export const VAN = { deck: 0.62, sill: 3.42, rear: 1.80, front: -2.45, track: 0.835, wheel: 0.374, /** cuánto baja la caja sobre las ruedas */ sit: 0.07 };
+/** eje de la camilla, centro de los asientos de los sanitarios y bisagras traseras */
+export const VAN_AXIS = -0.17, SEATS = [1.0, 1.85] as const, DOOR = { x: 0.865, z: 3.18, swing: 1.95 };
 export interface Van {
   root: THREE.Group; caster: THREE.Object3D;
   /** puertas traseras 0..1 (derecha, izquierda), dirección, giro de rueda, freno 0..1, luces azules, cruce y luz interior */
-  doors: [number, number]; steer: number; roll: number; brake: number; blue: number; head: number; cab: number;
+  doors: [number, number]; /** asientos abatibles bajados 0..1 */ seats: [number, number]; steer: number; roll: number; brake: number; blue: number; head: number; cab: number;
   sync(dt: number, eye: THREE.Vector3): void;
 }
 
@@ -81,7 +83,7 @@ const FRAG = SHADOWS + /* glsl */ `
     if (cabin) {
       // dentro solo entra la claridad de las puertas y la luz del techo
       float back = exp(-max(3.3 - vL.z, 0.0) * 0.55) * open, cab = step(vL.z, 0.1);
-      c = alb * (uSkyCol * (0.10 + 0.75 * back + 0.35 * cab) + uBounce * 0.25 * back + uLight.z * vec3(1.05, 1.02, 0.95) * (0.40 + 0.42 * max(N.y, 0.0)) * (1.0 - cab)) + envi(R, ro) * 0.05 * (back + 0.2);
+      c = alb * (uSkyCol * (0.10 + 0.75 * back + 0.35 * cab) + uBounce * 0.25 * back + uLight.z * vec3(1.05, 1.02, 0.95) * (0.56 + 0.42 * max(N.y, 0.0)) * (1.0 - cab)) + envi(R, ro) * 0.05 * (back + 0.2);
     } else {
       float a2 = ro * ro; a2 *= a2; float nh = max(dot(N, normalize(V + uSunDir)), 0.0), q = nh * nh * (a2 - 1.0) + 1.0, D = a2 / (3.1416 * q * q), ao = 0.60 + 0.40 * smoothstep(-0.75, 0.15, N.y + 0.2 + (vL.y - 0.5) * 0.3);
       c = uSunCol * nl * sh * (alb + min(D * spec * 1.6, 9.0)) + alb * (mix(uBounce * 0.98, uSkyCol * 0.80, N.y * 0.5 + 0.5) + lamps(vW, N)) * ao + envi(R, ro) * (spec + (1.0 - spec) * fr * (1.0 - ro)) * ao;
@@ -111,24 +113,44 @@ function livery(size: number) {
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; return t;
 }
 
+const Z0 = SEATS[0];
 /** Sala asistencial, asientos y puente de luces. */
 function inside() {
-  const b = new Builder(), W = 0xb9bcbb, y0 = VAN.deck, y1 = 2.42;
-  b.box(-0.88, y0 - 0.04, 0.10, 0.88, y0, 3.36, M.paint, 0x4a4f54); // suelo antideslizante
-  b.box(-0.90, y0, 0.06, 0.90, y1, 0.12, M.paint, W); b.box(-0.24, 1.45, 0.12, 0.24, 1.95, 0.135, M.paint, 0x20262c);
-  b.quad([-0.88, y1, 0.10], [0.88, y1, 0.10], [0.88, y1, 3.30], [-0.88, y1, 3.30], M.paint, 0xc6c8c6); for (const x of [-0.42, 0.42]) b.box(x - 0.07, y1 - 0.03, 0.5, x + 0.07, y1 - 0.005, 3.0, M.light, 0xffffff);
-  // izquierda: armarios con cajones y monitor; derecha: asiento abatible, oxígeno y barandilla
-  b.box(-0.88, y0, 0.14, -0.50, 1.36, 2.55, M.paint, 0xa9aeb0); b.box(-0.88, 1.56, 0.14, -0.58, 2.30, 2.75, M.paint, 0xb4b8b9); b.box(-0.895, 1.36, 0.14, -0.88, 1.56, 2.75, M.paint, 0x7d8488);
-  for (let i = 0; i < 4; i++) { const z = 0.18 + i * 0.59; b.box(-0.503, y0 + 0.03, z, -0.488, y0 + 0.36, z + 0.55, M.paint, 0x8f9598); b.box(-0.503, y0 + 0.39, z, -0.488, 1.33, z + 0.55, M.paint, 0x8f9598); b.box(-0.488, 1.10, z + 0.18, -0.475, 1.12, z + 0.37, M.metal, 0xb9bec4); b.box(-0.488, 0.88, z + 0.18, -0.475, 0.90, z + 0.37, M.metal, 0xb9bec4); b.box(-0.582, 1.60, z, -0.570, 2.26, z + 0.55, M.gloss, 0x3b444b); }
-  b.box(-0.80, 1.38, 0.7, -0.56, 1.62, 1.0, M.gloss, 0x1b1f24); b.box(-0.562, 1.42, 0.73, -0.555, 1.59, 0.97, M.light, 0x2f7f63); b.rbox(-0.84, 1.37, 1.5, -0.54, 1.60, 1.95, 0.04, M.fabric, 0xb01a12);
-  b.rbox(0.70, 1.02, 0.30, 0.79, 1.42, 0.72, 0.03, M.fabric, 0x30363d); b.rbox(0.79, 1.02, 0.30, 0.87, 1.80, 0.72, 0.03, M.fabric, 0x30363d);
-  for (const z of [1.75, 1.98]) { b.tube([0.78, y0 + 0.05, z], [0.78, 1.32, z], 0.085, M.gloss, 0xd9dbd8, 12); b.tube([0.78, 1.32, z], [0.78, 1.42, z], 0.03, M.metal, 0x9aa0a6, 8); } b.box(0.68, 0.98, 1.64, 0.88, 1.03, 2.10, M.rubber, 0x202326);
-  b.pipe([[0.18, y1 - 0.02, 0.6], [0.18, y1 - 0.12, 0.6], [0.18, y1 - 0.12, 3.0], [0.18, y1 - 0.02, 3.0]], 0.014, M.metal, 0xc9a21a, 6); b.box(0.86, 1.30, 2.3, 0.885, 1.90, 2.95, M.paint, 0x8f9598);
-  b.box(-0.80, 0.44, 3.38, 0.80, 0.50, 3.62, M.metal, 0x3a3e42); // estribo trasero
+  const b = new Builder(), W = 0xb9bcbb, y0 = VAN.deck, y1 = 2.42, C = VAN_AXIS, STEEL = 0x9aa0a6;
+  b.box(-0.88, y0 - 0.04, 0.10, 0.88, y0, 3.36, M.paint, 0x4a4f54); b.box(-0.84, y0, 3.28, 0.84, y0 + 0.006, 3.36, M.paint, 0xc9a21a); // suelo antideslizante y canto amarillo
+  b.box(-0.90, y0, 0.06, 0.90, y1, 0.12, M.paint, W); b.box(0.02, 1.45, 0.12, 0.46, 1.95, 0.135, M.paint, 0x20262c); b.box(0, 1.43, 0.118, 0.48, 1.45, 0.14, M.metal, STEEL); b.box(0, 1.95, 0.118, 0.48, 1.97, 0.14, M.metal, STEEL);
+  b.quad([-0.82, y1, 0.10], [0.82, y1, 0.10], [0.82, y1, 3.30], [-0.82, y1, 3.30], M.paint, 0xc6c8c6); for (const x of [-0.42, 0.42]) b.box(x - 0.07, y1 - 0.03, 0.5, x + 0.07, y1 - 0.005, 3.0, M.light, 0xffffff);
+  // guía de la camilla: bancada baja, dos carriles, topes y anclaje con palanca
+  b.rbox(C - 0.29, y0, 0.22, C + 0.29, y0 + 0.022, 2.74, 0.01, M.paint, 0x30353a); for (const s of [-1, 1]) { b.box(C + s * 0.245 - 0.012, y0 + 0.02, 0.22, C + s * 0.245 + 0.012, y0 + 0.055, 2.74, M.metal, STEEL); b.box(C + s * 0.20 - 0.05, y0 + 0.02, 0.20, C + s * 0.20 + 0.05, y0 + 0.16, 0.235, M.rubber, 0x17191b); }
+  b.rbox(C + 0.24, y0, Z0 - 0.17, C + 0.33, y0 + 0.17, Z0 + 0.05, 0.015, M.paint, 0x3b4147); b.tube([C + 0.31, y0 + 0.16, Z0 - 0.06], [C + 0.33, y0 + 0.27, Z0 - 0.06], 0.012, M.metal, STEEL, 7); b.tube([C + 0.33, y0 + 0.25, Z0 - 0.06], [C + 0.335, y0 + 0.30, Z0 - 0.06], 0.02, M.gloss, 0xb01a12, 8);
+  // izquierda: armarios con cajones, vitrinas con material, monitor, aspirador y mochila
+  b.box(-0.88, y0, 0.14, -0.50, 1.36, 2.55, M.paint, 0xa9aeb0); b.box(-0.84, 1.56, 0.14, -0.58, 2.30, 2.75, M.paint, 0xb4b8b9); b.box(-0.895, 1.36, 0.14, -0.88, 1.56, 2.75, M.paint, 0x7d8488); b.rbox(-0.89, 1.355, 0.14, -0.49, 1.375, 2.56, 0.008, M.gloss, 0xd4d6d4);
+  for (let i = 0; i < 4; i++) { const z = 0.18 + i * 0.59; b.box(-0.503, y0 + 0.03, z, -0.488, y0 + 0.36, z + 0.55, M.paint, 0x8f9598); b.box(-0.503, y0 + 0.39, z, -0.488, 1.33, z + 0.55, M.paint, 0x8f9598); b.box(-0.488, 1.10, z + 0.18, -0.475, 1.12, z + 0.37, M.metal, 0xb9bec4); b.box(-0.488, 0.88, z + 0.18, -0.475, 0.90, z + 0.37, M.metal, 0xb9bec4);
+    // vitrina: marco, balda y cajas a la vista
+    b.box(-0.582, 1.60, z, -0.576, 2.26, z + 0.55, M.gloss, 0x2c343a); for (const y of [1.61, 1.94]) { const n = 4; for (let q = 0; q < n; q++) { const e = (i * 7 + q * 5 + (y > 1.8 ? 3 : 0)) % 7, h = [0.09, 0.15, 0.07, 0.12, 0.10, 0.17, 0.08][e], a = z + 0.03 + q * 0.127, col = [0xd8dad6, 0xcfd6da, 0x8fa9ba, 0xd8dad6, 0xc2c8c6, 0x9fb3a4, 0xb9683f][e]; if (e === 1 || e === 5) for (const o of [0.028, 0.082]) { b.tube([-0.572, y, a + o], [-0.572, y + h - 0.03, a + o], 0.022, M.gloss, col, 8); b.tube([-0.572, y + h - 0.03, a + o], [-0.572, y + h, a + o], 0.012, M.gloss, 0x3b4147, 8); } else { b.box(-0.576, y, a, -0.566, y + h, a + 0.112, M.paint, col); b.box(-0.566, y + h * 0.3, a + 0.02, -0.565, y + h * 0.62, a + 0.092, M.paint, e === 6 ? 0xe6e6e0 : 0x5b7f98); } } b.box(-0.576, y - 0.012, z, -0.562, y, z + 0.55, M.metal, STEEL); } b.tube([-0.565, 1.86, z + 0.50], [-0.565, 2.0, z + 0.50], 0.008, M.metal, 0xc6cbd0, 6); }
+  // monitor desfibrilador con su traza, sobre peana
+  b.rbox(-0.82, 1.375, 0.66, -0.55, 1.65, 1.04, 0.02, M.gloss, 0x23282e); b.box(-0.551, 1.44, 0.72, -0.546, 1.61, 0.92, M.paint, 0x07100d); for (const [y, c] of [[1.565, 0x3fd68a], [1.515, 0x54b7e0], [1.465, 0xd9c545]] as const) { const pts: [number, number, number][] = []; for (let n = 0; n < 3; n++) { const o = 0.727 + n * 0.062; for (const [dz, dy] of [[0, 0], [0.018, 0], [0.023, 0.005], [0.028, 0], [0.032, -0.006], [0.036, 0.030], [0.040, -0.010], [0.044, 0], [0.054, 0.008]]) pts.push([-0.545, y + dy * (c === 0x3fd68a ? 1 : 0.55), o + dz]); } b.pipe(pts, 0.0016, M.light, c, 4); } for (let i = 0; i < 4; i++) b.tube([-0.552, 1.46 + i * 0.043, 0.975], [-0.542, 1.46 + i * 0.043, 0.975], 0.012, M.gloss, i ? 0x9aa1a7 : 0xc02418, 8); b.pipe([[-0.76, 1.65, 0.72], [-0.76, 1.70, 0.74], [-0.76, 1.70, 0.96], [-0.76, 1.65, 0.98]], 0.012, M.rubber, 0x15171a, 6);
+  b.rbox(-0.84, 1.37, 1.5, -0.54, 1.60, 1.95, 0.04, M.fabric, 0xb01a12); b.box(-0.545, 1.46, 1.66, -0.536, 1.51, 1.79, M.paint, 0xe6e6e0); b.box(-0.545, 1.42, 1.70, -0.535, 1.55, 1.75, M.paint, 0xe6e6e0);
+  b.rbox(-0.80, 1.37, 2.12, -0.56, 1.50, 2.42, 0.02, M.gloss, 0xc9cdcb); b.tube([-0.68, 1.50, 2.20], [-0.68, 1.62, 2.20], 0.055, M.gloss, 0xaeb9bd, 12); b.tube([-0.68, 1.62, 2.20], [-0.68, 1.64, 2.20], 0.06, M.gloss, 0x2f5f86, 12);
+  // oxígeno detrás de los armarios, con manorreductor y tubo hasta la cabecera
+  for (const x of [-0.76, -0.60]) { b.tube([x, y0 + 0.04, 2.70], [x, 1.30, 2.70], 0.07, M.gloss, 0xd9dbd8, 14); b.tube([x, 1.22, 2.70], [x, 1.33, 2.70], 0.05, M.gloss, 0xe4e6e2, 12, 0.03); b.tube([x, 1.33, 2.70], [x, 1.41, 2.70], 0.022, M.metal, STEEL, 8); b.tube([x + 0.02, 1.38, 2.70], [x + 0.07, 1.38, 2.70], 0.028, M.metal, 0xc6cbd0, 10); } for (const y of [0.86, 1.14]) b.box(-0.86, y, 2.62, -0.51, y + 0.03, 2.785, M.rubber, 0x202326);
+  // pared derecha: panel, paso de rueda, respaldos con reposacabezas y cinturón, tomas y extintor
+  b.box(0.865, y0, 0.12, 0.885, 1.90, 3.12, M.paint, 0xc2c5c3); b.quad([0.865, 1.90, 0.12], [0.865, 1.90, 3.12], [0.805, y1, 3.12], [0.805, y1, 0.12], M.paint, 0xc2c5c3); b.quad([-0.865, 1.90, 3.12], [-0.865, 1.90, 0.12], [-0.805, y1, 0.12], [-0.805, y1, 3.12], M.paint, 0xc2c5c3); b.box(0.858, 1.30, 0.12, 0.868, 1.36, 3.12, M.paint, 0x8f9598); b.rbox(0.74, y0, 1.42 - 0.02, 0.87, y0 + 0.30, 1.44, 0.01, M.paint, 0x7d8488);
+  for (const z of SEATS) { b.rbox(0.785, 1.10, z - 0.23, 0.865, 1.66, z + 0.23, 0.035, M.fabric, 0x30363d); b.rbox(0.795, 1.68, z - 0.14, 0.86, 1.86, z + 0.14, 0.03, M.fabric, 0x262b31); b.box(0.779, 1.16, z - 0.05, 0.787, 1.60, z + 0.05, M.fabric, 0x3f464e); b.box(0.84, y0 + 0.30, z - 0.21, 0.866, 1.08, z + 0.21, M.metal, 0x6f767c); for (const s of [-1, 1]) b.tube([0.80, 1.62, z + s * 0.12], [0.775, 1.12, z + s * 0.16], 0.012, M.fabric, 0x14171a, 5); b.tube([0.83, 1.98, z + 0.1], [0.83, 1.98, z + 0.14], 0.03, M.gloss, 0x15181c, 10); }
+  b.box(0.855, 1.42, 1.36, 0.868, 1.62, 1.50, M.gloss, 0xe2e4e0); for (const y of [1.47, 1.56]) b.tube([0.858, y, 1.43], [0.835, y, 1.43], 0.018, M.metal, 0xc6cbd0, 10);
+  b.tube([0.79, y0 + 0.03, 2.52], [0.79, y0 + 0.40, 2.52], 0.055, M.gloss, 0xb3150f, 12); b.tube([0.79, y0 + 0.40, 2.52], [0.79, y0 + 0.47, 2.52], 0.025, M.rubber, 0x14171a, 8); b.box(0.73, y0 + 0.20, 2.45, 0.866, y0 + 0.23, 2.59, M.metal, STEEL);
+  for (let i = 0; i < 3; i++) { b.box(0.80, 1.52 + i * 0.13, 2.36, 0.866, 1.63 + i * 0.13, 2.60, M.paint, [0x5d86a6, 0xd8dad6, 0x6f9a78][i]); b.box(0.797, 1.56 + i * 0.13, 2.44, 0.80, 1.59 + i * 0.13, 2.52, M.paint, 0x23282e); }
+  // asideros de entrada, barra del techo y gotero
+  b.pipe([[0.865, 1.24, 3.20], [0.82, 1.27, 3.26], [0.82, 1.68, 3.26], [0.865, 1.71, 3.20]], 0.014, M.metal, 0xc9a21a, 7);
+  b.pipe([[0.20, y1 - 0.02, 0.5], [0.20, y1 - 0.10, 0.5], [0.20, y1 - 0.10, 3.0], [0.20, y1 - 0.02, 3.0]], 0.014, M.metal, 0xc9a21a, 6);
+  b.pipe([[C - 0.16, y1, 1.02], [C - 0.16, 2.24, 1.02], [C - 0.12, 2.22, 1.02]], 0.007, M.metal, STEEL, 6); b.rbox(C - 0.18, 1.98, 0.96, C - 0.14, 2.22, 1.08, 0.015, M.gloss, 0xc7d3d6); b.pipe([[C - 0.16, 1.98, 1.02], [C - 0.16, 1.80, 1.02], [C - 0.20, 1.52, 1.0], [C - 0.27, 1.30, 0.98]], 0.004, M.gloss, 0xd5dde0, 5);
+  b.box(-0.80, 0.44, 3.38, 0.80, 0.50, 3.62, M.metal, 0x3a3e42); for (let i = 0; i < 5; i++) b.box(-0.78, 0.50, 3.41 + i * 0.042, 0.78, 0.504, 3.42 + i * 0.042, M.metal, 0x6d7378); // estribo trasero
   // puente de luces y módulos laterales
   b.rbox(-0.74, 2.585, -1.05, 0.74, 2.635, -0.62, 0.03, M.gloss, 0x202429); for (const s of [-1, 1]) { b.rbox(Math.min(s * 0.28, s * 0.72), 2.62, -1.02, Math.max(s * 0.28, s * 0.72), 2.735, -0.65, 0.035, M.glass, 0x123b9a); b.rbox(s * 0.80 - 0.09, 2.60, 3.02, s * 0.80 + 0.09, 2.70, 3.26, 0.03, M.glass, 0x123b9a); } b.rbox(-0.26, 2.62, -1.02, 0.26, 2.72, -0.65, 0.035, M.gloss, 0xd7d9d8);
   return b.geometry();
 }
+/** asiento abatible: bisagra en la pared, se levanta solo al ponerse de pie */
+function cushion(z: number) { const b = new Builder(); b.rbox(0.49, 1.01, z - 0.22, 0.86, 1.08, z + 0.22, 0.03, M.fabric, 0x30363d); b.rbox(0.50, 0.993, z - 0.20, 0.85, 1.015, z + 0.20, 0.008, M.paint, 0x3b4147); return b.geometry(); }
 function wheel() {
   const b = new Builder(), R = VAN.wheel, seg = 28, ring = (pts: [number, number][], mat: number, col: number) => { for (let i = 0; i < seg; i++) { const a = i / seg * 6.28319, c = (i + 1) / seg * 6.28319, P = (q: [number, number], t: number): [number, number, number] => [q[0], Math.sin(t) * q[1], Math.cos(t) * q[1]]; for (let k = 0; k < pts.length - 1; k++) b.quad(P(pts[k], a), P(pts[k], c), P(pts[k + 1], c), P(pts[k + 1], a), mat, col); } };
   // perfil de fuera (+x) a dentro
@@ -151,7 +173,7 @@ export async function loadVan(size: number): Promise<Van> {
   const mk = (uniforms: Record<string, THREE.IUniform>, defines: Record<string, number>, o = {}) => shader({ side: THREE.DoubleSide, uniforms, defines, vertex: VERT, fragment: FRAG, ...o });
   const root = new THREE.Group(), mBody = mk(pk, { PACKED: 1 }), mParts = mk(fl, {}), body = new THREE.Mesh(geo(solid), mBody), glass = new THREE.Mesh(geo(pane), mk(pk, { PACKED: 1, PANE: 1 }, { transparent: true, depthWrite: false })); glass.renderOrder = 30;
   const cabin = new THREE.Mesh(inside(), mParts), wg = wheel(), wheels = [[1, 0], [-1, 0], [1, 1], [-1, 1]].map(([x, r]) => { const h = new THREE.Group(), w = new THREE.Mesh(wg, mParts); h.position.set(x * VAN.track, VAN.wheel + VAN.sit, r ? VAN.rear : VAN.front); w.scale.x = x; h.add(w); root.add(h); return { h, w, r }; });
-  root.add(body, glass, cabin);
+  root.add(body, glass, cabin); /* la malla conserva sus medidas de furgoneta (la luz interior depende de ellas) y gira en su bisagra */ const pads = SEATS.map((z) => { const h = new THREE.Group(), m = new THREE.Mesh(cushion(z), mParts); h.position.set(0.86, 1.045, 0); m.position.copy(h.position).negate(); h.add(m); root.add(h); return h; });
   // destellos azules visibles de lejos
   const L = [[0.5, 2.70, -0.84, 0], [-0.5, 2.70, -0.84, 1], [0.8, 2.66, 3.18, 0], [-0.8, 2.66, 3.18, 1], [0.70, 0.98, -3.32, 2], [-0.70, 0.98, -3.32, 2]], lp: number[] = [], lq: number[] = [], lk: number[] = [], li: number[] = [];
   L.forEach((l, i) => { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { lp.push(l[0], l[1], l[2]); lq.push(x, y); lk.push(l[3]); } li.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
@@ -165,11 +187,11 @@ export async function loadVan(size: number): Promise<Van> {
   const plain = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: { PACKED: 1 }, uniforms: pk, vertexShader: PARTS + 'void main(){ vec3 p, n; place(p, n); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p, 1.0); }', fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }' });
   const cg = geo(solid.slice(rs[2][0], rs[2][0] + rs[2][1])), caster = new THREE.Mesh(cg, plain); caster.frustumCulled = false; caster.visible = false;
   let lod = -1; const p = new THREE.Vector3();
-  const van: Van = { root, caster, doors: [0, 0], steer: 0, roll: 0, brake: 0, blue: 0, head: 0, cab: 0,
+  const van: Van = { root, caster, doors: [0, 0], seats: [1, 1], steer: 0, roll: 0, brake: 0, blue: 0, head: 0, cab: 0,
     sync(dt, eye) {
       const D = root.position.distanceTo(eye), k = D < (lod === 0 ? 17 : 15) ? 0 : D < (lod === 1 ? 52 : 47) ? 1 : 2; if (!root.visible) { G.uPt.value[2].w = 0; G.uSp.value[1].w = 0; return; }
       if (k !== lod) { lod = k; body.geometry.setDrawRange(...rs[k]); glass.geometry.setDrawRange(...rp[k]); }
-      cabin.visible = D < 120; const U = un.uDoor.value; U.x = van.doors[0]; U.y = van.doors[1];
+      cabin.visible = D < 120; pads.forEach((m, i) => { m.visible = D < 60; m.rotation.z = -(1 - van.seats[i]) * 1.45; }); const U = un.uDoor.value; U.x = van.doors[0]; U.y = van.doors[1];
       for (const { h, w, r } of wheels) { h.rotation.y = r ? 0 : -van.steer; w.rotation.x = -van.roll; }
       const t = G.uTime.value, q = t % 0.9, b = (a: number) => Math.exp(-(((q - a) / 0.045) ** 2)) + 0.9 * Math.exp(-(((q - a - 0.14) / 0.045) ** 2)), l = van.blue * b(0.10), r = van.blue * b(0.55), nt = G.uNight.value;
       un.uBlue.value.set(l, r); un.uLight.value.set(van.head * (0.35 + 0.65 * nt), van.brake, damp(un.uLight.value.z, van.cab, 5, dt), 0);

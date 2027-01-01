@@ -21,6 +21,7 @@ export class Climb {
   readonly pos = V(); heading = 0; look = 0; readonly tilt = new THREE.Quaternion();
   /** cadera y rumbo en ejes del vehículo */
   readonly hip = V(); yaw = 0;
+  /** cuánto manda el terreno sobre la cadera (0 dentro, 1 fuera) */ out = (h: THREE.Vector3): number => (Math.abs(h.x) > 1 ? 1 : 0);
   private a = V(); private b = V(); private q = new THREE.Quaternion(); private m = new THREE.Matrix4();
   private hang(k: Key, i: number, o: THREE.Vector3) { const s = i ? 0.27 : -0.27, c = Math.cos(k.yaw), n = Math.sin(k.yaw); return o.set(k.p[0] + s * c + 0.06 * n, k.p[1] - 0.15, k.p[2] + s * n - 0.06 * c); }
   /**
@@ -34,7 +35,7 @@ export class Climb {
     const at = (n: number, g: (k: Key) => number) => { if (n <= 0 || n >= ks.length - 1) return 0; const p = ks[n - 1], q = ks[n + 1], c = ks[n], d0 = g(c) - g(p), d1 = g(q) - g(c); return d0 * d1 <= 0 ? 0 : (g(q) - g(p)) / (q.t - p.t); };
     const her = (g: (k: Key) => number) => { const u2 = u * u, u3 = u2 * u; return g(A) * (2 * u3 - 3 * u2 + 1) + g(B) * (3 * u2 - 2 * u3) + L * (at(i, g) * (u3 - 2 * u2 + u) + (i + 1 < ks.length ? at(i + 1, g) : 0) * (u3 - u2)); };
     const lift = (y: number, x: number, z: number) => (ground ? ground(x, z) * (1 - clamp01(y / 0.45)) : 0);
-    const h = this.hip.set(her((k) => k.p[0]), her((k) => k.p[1]), her((k) => k.p[2])); h.y += ground ? ground(h.x, h.z) * (1 - clamp01((h.y - 0.95) / 0.3)) * (Math.abs(h.x) > 1 ? 1 : 0.0) : 0;
+    const h = this.hip.set(her((k) => k.p[0]), her((k) => k.p[1]), her((k) => k.p[2])); h.y += ground ? ground(h.x, h.z) * (1 - clamp01((h.y - 0.95) / 0.3)) * this.out(h) : 0;
     this.yaw = her((k) => k.yaw); this.look = her((k) => k.look ?? 0); const b = this.body; b.lean = her((k) => k.lean);
     const back = (v: THREE.Vector3) => { v.x -= h.x; v.y -= h.y - HIP; v.z -= h.z; v.applyAxisAngle(UP, this.yaw); };
     for (const n of [0, 1]) {

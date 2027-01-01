@@ -21,7 +21,7 @@ Seis fases, con su estado detallado en `Docs/ALPINE_V09_PROGRESO.md`.
 | 5. Telesillas y clima | Pendiente |
 | 6. Jornada y eventos | Pendiente |
 
-Mejoras de interacción en paralelo (rama `claude/alpine-v0.9-interacciones`), con su estado en `Docs/ALPINE_V09_INTERACCIONES.md`: helicóptero hecho y pendiente de tu aprobación; ambulancia, telecabinas, equipos, telesillas, animaciones médicas e instalaciones, pendientes.
+Mejoras de interacción en paralelo (rama `claude/alpine-v0.9-interacciones`), con su estado en `Docs/ALPINE_V09_INTERACCIONES.md`: helicóptero y ambulancia (rama `claude/alpine-v0.9-ambulancia`) hechos y pendientes de tu aprobación; telecabinas, equipos, telesillas, animaciones médicas e instalaciones, pendientes.
 
 ## Prioridades pendientes · pedidas el 31 de diciembre de 2026
 

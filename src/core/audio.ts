@@ -3,7 +3,7 @@ import { clamp01, smoothstep } from './math';
 import type { Way } from './air';
 import { BREATH, bytes, type Clip } from './voices';
 
-export interface Heard { mode: 'walk' | 'ski' | 'drive'; speed: number; groom: number; steer: number; skid: number; landed: number; crashed: number; inside: boolean; gas: number; engine: number; heli: { state: string; touch: boolean; rpm: number; engine: number; load: number; dist: number; away: number }; storm: number; motion: boolean; van: { dist: number; speed: number; on: boolean };
+export interface Heard { mode: 'walk' | 'ski' | 'drive'; speed: number; groom: number; steer: number; skid: number; landed: number; crashed: number; inside: boolean; gas: number; engine: number; heli: { state: string; touch: boolean; rpm: number; engine: number; load: number; dist: number; away: number }; storm: number; motion: boolean; van: { dist: number; speed: number; on: boolean; horn: boolean };
   /** moto de otro equipo que se oye */ sled: { k: number; speed: number; gas: number }; /** sirena de la base: distancia y lado */ siren: { on: boolean; dist: number; pan: number } }
 
 export class Sound {
@@ -15,7 +15,7 @@ export class Sound {
   private noise!: AudioBuffer;
   private motor!: { g: GainNode; o: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode };
   private heli!: { out: GainNode; air: BiquadFilterNode; slap: GainNode; am: GainNode; depth: GainNode; lfo: OscillatorNode; whine: GainNode; o1: OscillatorNode; o2: OscillatorNode; jet: GainNode; jf: BiquadFilterNode; tail: GainNode; to: OscillatorNode };
-  private hiss!: { g: GainNode; f: BiquadFilterNode }; private crackle!: GainNode; private diesel!: { g: GainNode; o: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode; am: GainNode; lfo: OscillatorNode };
+  private hiss!: { g: GainNode; f: BiquadFilterNode }; private crackle!: GainNode; private horn!: { g: GainNode; o: OscillatorNode }; private diesel!: { g: GainNode; o: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode; am: GainNode; lfo: OscillatorNode };
   private tick = 0; private touched = false;
   /** salida común, tras el limitador */ private master!: GainNode; private bus!: Record<Way, AudioNode>; private vox!: GainNode; private siren!: { g: GainNode; o: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode; pan: StereoPannerNode; low: GainNode };
   private playing: AudioScheduledSourceNode[] = []; private turn = 0;
@@ -48,6 +48,7 @@ export class Sound {
       this.hiss = layer('bandpass', 1900, 0.9, 1); { const s = c.createBufferSource(), f = c.createBiquadFilter(), k = (this.crackle = c.createGain()), q = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), e = q.getChannelData(0); for (let i = 0; i < 26; i++) { const o = Math.floor(Math.random() * (e.length - 400)), a = Math.random() ** 2; for (let j = 0; j < 260; j++) e[o + j] += (Math.random() * 2 - 1) * a * Math.exp(-j / 45); } s.buffer = q; s.loop = true; f.type = 'bandpass'; f.frequency.value = 2300; f.Q.value = 0.6; k.gain.value = 0; s.connect(f).connect(k).connect(this.out); s.start(); }
       // diésel de la ambulancia
       { const g = c.createGain(), f = c.createBiquadFilter(), o = c.createOscillator(), o2 = c.createOscillator(), am = c.createGain(), lfo = c.createOscillator(), d = c.createGain(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 240; o.type = 'sawtooth'; o2.type = 'triangle'; am.gain.value = 0.75; d.gain.value = 0.25; lfo.type = 'square'; lfo.connect(d).connect(am.gain); o.connect(f); o2.connect(f); f.connect(am).connect(g).connect(this.out); o.start(); o2.start(); lfo.start(); this.diesel = { g, o, o2, f, am, lfo }; }
+      { const g = c.createGain(), f = c.createBiquadFilter(), o = c.createOscillator(); g.gain.value = 0; o.type = 'square'; o.frequency.value = 435; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.7; o.connect(f).connect(g).connect(this.out); o.start(); this.horn = { g, o }; }
       // motor de dos tiempos: dos sierras desafinadas por un filtro
       const mg = c.createGain(), mf = c.createBiquadFilter(), o = c.createOscillator(), o2 = c.createOscillator();
       mg.gain.value = 0; mf.type = 'lowpass'; mf.frequency.value = 500; o.type = 'sawtooth'; o2.type = 'square'; o.connect(mf); o2.connect(mf); mf.connect(mg).connect(this.out); o.start(); o2.start();
@@ -97,6 +98,7 @@ export class Sound {
     s(this.skid.g.gain, on * clamp01(p.skid) * smoothstep(1.5, 12, v) * 0.55, 0.04); s(this.skid.f.frequency, 1300 + 1500 * p.groom + v * 30);
     const other = p.engine ? null : p.sled, gas = other ? other.gas : p.gas, rev = 46 + gas * 34 + (other ? other.speed : v) * 5.2;
     s(this.motor.g.gain, (other ? other.k * wall : p.engine) * (0.055 + 0.075 * gas), 0.12); s(this.motor.o.frequency, rev, 0.12); s(this.motor.o2.frequency, rev * 0.502, 0.12); s(this.motor.f.frequency, (260 + rev * 6 + gas * 500) * (other ? 0.5 + 0.5 * other.k : 1), 0.12);
+    { const N = this.horn, a = p.van; s(N.g.gain, a.on && a.horn ? 0.11 * wall / (1 + Math.max(0, a.dist - 10) / 32) * smoothstep(420, 200, a.dist) : 0, 0.25); s(N.o.frequency, t % 1.1 < 0.55 ? 435 : 580, 0.008); }
     { const D = this.diesel, a = p.van, r = 27 + a.speed * 3.4; s(D.g.gain, a.on ? 0.30 * wall / (1 + Math.max(0, a.dist - 4) / 9) * smoothstep(260, 120, a.dist) : 0, 0.2); s(D.o.frequency, r, 0.2); s(D.o2.frequency, r * 2.02, 0.2); s(D.lfo.frequency, r / 2, 0.2); s(D.f.frequency, 190 + a.speed * 26, 0.2); }
     { const S = this.siren, a = p.siren, far = Math.max(0, a.dist - 6), k = a.on ? 0.34 / (1 + far / 34) * smoothstep(900, 420, a.dist) : 0; if (a.on) { if (this.wail === 0) this.wail = t; const u = ((t - this.wail) % 5.2) / 5.2, up = u < 0.42 ? 1 - Math.exp(-u * 9) : Math.exp(-(u - 0.42) * 2.6); s(S.o.frequency, 260 + 520 * up, 0.09); s(S.o2.frequency, 263 + 526 * up, 0.09); s(S.f.frequency, 700 + 700 * up, 0.09); } else this.wail = 0;
       s(S.g.gain, k * (p.inside ? 0.42 : 1), a.on ? 0.12 : 0.6); s(S.f.Q, p.inside ? 1.6 : 0.8); s(S.pan.pan, a.pan * smoothstep(3, 25, a.dist), 0.1); s(this.pa.gain, 1 / (1 + far / 30)); }
@@ -123,6 +125,15 @@ export class Sound {
   door(shut: boolean) {
     const c = this.c; if (!c || !this.master) return; const t = c.currentTime, burst = (at: number, len: number, type: BiquadFilterType, f: number, q: number, v: number, f1 = f) => { const n = Math.ceil(c.sampleRate * len), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = c.createBufferSource(), w = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; w.type = type; w.Q.value = q; w.frequency.setValueAtTime(f, t + at); w.frequency.linearRampToValueAtTime(f1, t + at + len); g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(v, t + at + Math.min(0.02, len * 0.2)); g.gain.exponentialRampToValueAtTime(0.0008, t + at + len); s.connect(w).connect(g).connect(this.master!); s.start(t + at); };
     if (!shut) { burst(0, 0.05, 'bandpass', 1500, 2, 0.16); burst(0.05, 0.95, 'bandpass', 420, 0.9, 0.09, 700); } else { burst(0, 0.16, 'lowpass', 260, 0.8, 0.5); burst(0.01, 0.06, 'bandpass', 1900, 2, 0.10); }
+  }
+  /** Ruidos de la ambulancia: pestillo, portazo, pisada en la caja, ruedas de la camilla y anclaje. `v` ya incluye la distancia. */
+  prop(k: 'pestillo' | 'portazo' | 'paso' | 'rueda' | 'ancla', v: number) {
+    const c = this.c; if (!c || v < 0.04) return; const t = c.currentTime, hit = (at: number, len: number, type: BiquadFilterType, f: number, q: number, g0: number) => { const s = c.createBufferSource(), w = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; w.type = type; w.frequency.value = f; w.Q.value = q; g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(g0 * v, t + at + 0.004); g.gain.exponentialRampToValueAtTime(0.0004, t + at + len); s.connect(w).connect(g).connect(this.out); s.start(t + at, Math.random() * 2, len + 0.02); };
+    if (k === 'pestillo') { hit(0, 0.05, 'bandpass', 1700, 3, 0.55); hit(0.07, 0.09, 'bandpass', 620, 2, 0.5); }
+    else if (k === 'portazo') { hit(0, 0.26, 'lowpass', 170, 1, 1.5); hit(0, 0.11, 'bandpass', 520, 1.2, 0.6); hit(0.03, 0.05, 'bandpass', 2100, 3, 0.28); }
+    else if (k === 'paso') hit(0, 0.13, 'lowpass', 210, 1.2, 0.8);
+    else if (k === 'rueda') { hit(0, 0.10, 'bandpass', 380 + Math.random() * 160, 2, 0.20); hit(0.05, 0.04, 'bandpass', 2600, 4, 0.05); }
+    else { hit(0, 0.04, 'bandpass', 2300, 5, 0.6); hit(0.05, 0.12, 'bandpass', 420, 2, 0.7); }
   }
   step(run: boolean, inside: boolean) {
     const c = this.c; if (!c) return;

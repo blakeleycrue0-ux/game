@@ -25,7 +25,7 @@ export class Person {
   readonly fig: Figure; readonly rig: Rig;
   pos = new THREE.Vector3(); heading = 0; speed = 0; act: Act = 'stand'; look = 0; tilt: THREE.Quaternion | null = null; /** agarres en mundo */ hands: [THREE.Vector3, THREE.Vector3] | null = null; /** agachado 0..1 */ low = 0; /** apoyos en un vehículo */ body: Body | null = null;
   on = true;
-  private posed = false;
+  private posed = false; private hold = 0; private last: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   constructor(scene: THREE.Object3D, private w: World, outfit: Outfit) { this.fig = new Figure(outfit); this.rig = new Rig(this.fig, w); this.rig.poles = false; scene.add(this.fig.root); this.fig.root.visible = false; }
   place(x: number, z: number, h: number, act: Act = 'stand') { this.pos.set(x, this.w.height(x, z), z); this.heading = h; this.act = act; this.speed = 0; this.tilt = null; this.hands = null; this.low = 0; this.on = true; this.yaw = 0; this.posed = false; return this; }
   /** Gira sobre el sitio sin prisa, con pasos. */
@@ -44,6 +44,8 @@ export class Person {
     this.pos.x += fx * s; this.pos.z += fz * s; this.pos.y = this.w.height(this.pos.x, this.pos.z);
     return false;
   }
+  /** Últimos centímetros hasta el sitio exacto, para que al agarrar algo no haya un salto; true al quedar clavado. */
+  settle(dt: number, x: number, z: number) { const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz), k = Math.min(1, 0.4 * dt / Math.max(1e-6, d)); this.pos.x += dx * k; this.pos.z += dz * k; this.pos.y = this.w.height(this.pos.x, this.pos.z); return d < 0.006; }
   update(dt: number, cam: THREE.Camera, eye?: { x: number; z: number }) {
     if (!this.on) { this.fig.root.visible = false; return; }
     this.fig.root.position.copy(this.pos); this.rig.poles = false;
@@ -52,7 +54,10 @@ export class Person {
     let look = this.look;
     if (eye && this.act !== 'lie') { const a = wrapAngle(Math.atan2(eye.x - this.pos.x, -(eye.z - this.pos.z)) - this.heading), r = Math.hypot(eye.x - this.pos.x, eye.z - this.pos.z); look = r < 7 && Math.abs(a) < 1.9 ? clamp(a, -1.0, 1.0) : 0; }
     this.look += (look - this.look) * Math.min(1, dt * 4);
-    this.rig.walk(this.posed ? dt : 1, { pos: this.pos, heading: this.heading, speed: this.speed, act: this.act, look: this.look, tilt: this.tilt, hands: this.hands, low: this.low, body: this.body });
+    // las manos van al agarre y lo sueltan poco a poco
+    if (this.hands) { this.last[0].copy(this.hands[0]); this.last[1].copy(this.hands[1]); this.hold = this.posed ? Math.min(1, this.hold + dt / 0.45) : 1; } else this.hold = Math.max(0, this.hold - dt / 0.45);
+    const k = this.hold * this.hold * (3 - 2 * this.hold);
+    this.rig.walk(this.posed ? dt : 1, { pos: this.pos, heading: this.heading, speed: this.speed, act: this.act, look: this.look, tilt: this.tilt, hands: k > 0 && this.act !== 'climb' ? this.last : null, hold: k, low: this.low, body: this.body });
     this.posed = true;
   }
 }

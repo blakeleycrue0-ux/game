@@ -20,11 +20,12 @@ import { Builder, M } from '../world/build';
 import { skisGeometry } from '../world/gear';
 import { snowmobileGeometry } from '../world/vehicles';
 import type { Craft } from '../world/smurd';
-import { VAN, type Van } from '../world/van';
+import { VAN, VAN_AXIS, type Van } from '../world/van';
 import { Heli, HELI_TEXT } from './heli';
 import { Boarding } from './boarding';
 import { Ambulance } from './ambulance';
 import { Handover, type Bay } from './handover';
+import type { Deck } from './loading';
 import { caseAt, KIT, LEVEL, MISSIONS, roamZ, type Kit, type Mission } from './missions';
 import { Board, live, RATES, room, wait, type Incident, type Rate, type Unit } from './ops';
 import { Team, type Host } from './teams';
@@ -96,7 +97,7 @@ export class Game {
     this.hurtP = [0, 3, 4, 2].map((i) => P(CLOTHES[i])); this.pals = [5, 1, 2, 4].map((i) => P(CLOTHES[i])); this.patient = this.hurtP[0]; this.friend = this.pals[0];
     const med = [P(), P(), P(), P()]; this.mate = P(); this.folk = [...this.hurtP, ...this.pals, ...med, this.mate]; for (const q of this.folk) q.on = false;
     this.kin = (o) => { const q = P(o); q.on = false; this.folk.push(q); return q; };
-    this.van = new Ambulance(scene, w, d.van); this.amb = new Handover(scene, w, base.mat, med[0], med[1]); this.air = new Handover(scene, w, base.mat, med[2], med[3], true); this.clinic = new Handover(scene, w, base.mat, this.crew[2], this.crew[3]);
+    this.van = new Ambulance(scene, w, d.van); this.amb = new Handover(scene, w, base.mat, med[0], med[1]); { const v = d.van; this.deck = { root: v.root, want: this.van.want, doors: v.doors, seats: v.seats, hear: (k) => d.sound.prop(k, Math.min(1, 3 / Math.max(3, v.root.position.distanceTo(d.chase.cam.position)))) }; } this.air = new Handover(scene, w, base.mat, med[2], med[3], true); this.clinic = new Handover(scene, w, base.mat, this.crew[2], this.crew[3]);
     const rb = new Builder(); rb.tube([0, 0, 0], [0, 1, 0], 0.012, M.fabric, 0xd8a516, 6); this.rope = new THREE.Mesh(rb.geometry(), base.mat); this.rope.visible = false; this.rope.frustumCulled = false;
     const fb = new Builder(); fb.tube([0, 0, 0], [0, 0.75, 0], 0.015, M.metal, 0x2a2d31, 6); fb.box(-0.02, 0.42, 0, 0.02, 0.74, 0.38, M.fabric, 0xff6a12); fb.tube([0, 0.75, 0], [0, 0.82, 0], 0.03, M.light, 0xff9320, 8); const fg = fb.geometry();
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(fg, base.mat); m.visible = false; this.flags.push(m); scene.add(m); }
@@ -426,17 +427,19 @@ export class Game {
   begin(m: Mission) { const i = this.ops.active.find((q) => q.mission === m) ?? this.open(m); if (this.inc === i) this.clear(); this.take(i); }
   // ---- por dónde entra y sale cada equipo
   private clinicBay(): Bay { const k = this.d.base.clinic, x = AID.x + 3 - 1 - 0.25; return { x, z: AID.z, dx: -1, dz: 0, deck: 0.05, deep: 2.9, wait: 3.0, door: (v) => { k.want = v; }, gap: () => k.open }; }
-  private vanBay(): Bay { const r = this.van.rear; return { ...r, deck: VAN.deck - VAN.sit, aisle: true, deep: 2.0, wait: 3.1, door: (v) => { this.van.open = v; }, gap: () => Math.min(...this.van.van.doors), root: this.van.van.root }; }
+  private deck: Deck = null!;
+  private vanBay(): Bay { const r = this.van.rear, h = this.van.heading; return { ...r, x: r.x + Math.cos(h) * VAN_AXIS, z: r.z + Math.sin(h) * VAN_AXIS, deck: VAN.deck - VAN.sit, deep: 2.0, wait: 3.1, door: (v) => { this.van.want[0] = this.van.want[1] = v; }, gap: () => Math.min(...this.van.van.doors), root: this.van.van.root, van: this.deck }; }
   /** Por la corredera del lado donde espera el paciente. */
   private airBay(to: { x: number; z: number }): Bay { const h = this.heli, s = Math.sin(h.heading), c = -Math.cos(h.heading), e = (to.x - h.pos.x) * -c + (to.z - h.pos.z) * s >= 0 ? 1 : -1, k = e > 0 ? 1 : 3; return { x: h.pos.x - c * 0.95 * e + s * 0.75, z: h.pos.z + s * 0.95 * e + c * 0.75, dx: -c * e, dz: s * e, deck: 0.62, deep: -2.3, wait: 4.6, door: (v) => { h.doors[k] = v; }, gap: () => h.craft.doors[k], root: h.root, slide: true }; }
-  private vm = new THREE.Matrix4(); private hm = new THREE.Matrix4();
+  private hm = new THREE.Matrix4();
   /** Ambulancia, tripulación y puesto médico: avanzan solos, haya o no un aviso delante. */
   private crews(dt: number) {
-    const { van, amb, air, clinic, heli } = this; this.vm.copy(van.van.root.matrixWorld); van.advance(dt, this.d.tracks); van.solid();
-    if (van.parked && amb.state === 'dentro' && this.mission && this.vanWant) { amb.arrive(this.vanBay()); this.say('Ambulancia', 'Ambulancia en el punto de recogida. Preparamos la camilla.'); }
+    const { van, amb, air, clinic, heli } = this; van.care = amb.state === 'viaja' || amb.done; van.advance(dt, this.d.tracks); van.solid();
+    if (van.here && amb.state === 'dentro') amb.arrive(this.vanBay());
+    if (van.parked && amb.state === 'viaja' && this.mission && this.vanWant) { amb.open(this.vanBay()); this.say('Ambulancia', 'Ambulancia en el punto de recogida. Preparamos la camilla.'); }
     { const k = this.d.base.clinic; k.open += clamp(k.want - k.open, -0.9 * dt, 0.9 * dt); }
     amb.update(dt); air.update(dt); clinic.update(dt);
-    if (amb.done) { if (van.parked) { van.open = 0; if (van.van.doors[0] < 0.03) van.depart(); } else if (van.here) amb.carry(van.van.root.matrixWorld, this.vm); else { if (amb.patient) { amb.patient.on = false; amb.patient = null; } amb.hide(); } }
+    if (amb.done) { if (van.parked) van.depart(); else if (!van.here) { if (amb.patient) { amb.patient.on = false; amb.patient = null; } amb.hide(); } }
     this.heliAt.copy(this.hm); this.hm.makeRotationFromEuler(this.he.set(heli.nose, -heli.heading, heli.bank, 'YXZ')).setPosition(heli.pos); if (air.done && !heli.onGround) air.carry(this.hm, this.heliAt); if (air.done && (heli.atBase || (heli.away > 0 && heli.landed))) { if (air.patient) { air.patient.on = false; air.patient = null; } air.hide(); }
     if (clinic.done && (this.clinicT += dt) > 9) { this.clinicT = 0; clinic.arrive(this.clinicBay()); }
   }
@@ -916,7 +919,7 @@ export class Game {
     this.heli.update(dt, spray, cam); this.glow(cam);
     this.motoRoot.visible = true; { const k = this.kitSkis, w = this.walk, on = !!this.prep && this.mode === 'walk'; k.visible = on; this.packed.visible = (this.mode === 'walk' || this.mode === 'fly') && this.bag && !on && !this.indoors; if (on) { const s = Math.sin(w.heading), c = -Math.cos(w.heading), x = w.pos.x + s * 0.42, z = w.pos.z + c * 0.42, W = this.d.world; k.position.set(x, W.height(x, z) + 0.02, z); k.rotation.set(Math.atan((W.height(x + s * 0.7, z + c * 0.7) - W.height(x - s * 0.7, z - c * 0.7)) / 1.4), -w.heading, 0, 'YXZ'); } }
     sound.update({ mode: this.mode === 'fly' || this.mode === 'ride' ? 'walk' : this.mode, speed: this.mode === 'fly' ? this.speed * 0.4 : this.speed, groom: this.mode === 'ski' ? phys.groom : 1, steer: phys.steer, skid: phys.skid, landed: phys.landed, crashed: phys.crashed, inside: this.inside, gas: this.moto.gas, engine: this.mode === 'drive' ? 1 : 0,
-      heli: this.heliHeard(cam.position, dt), storm: this.storm, van: { dist: this.van.pos.distanceTo(cam.position), speed: this.van.speed, on: this.van.here }, sled: this.heardSled(cam.position), siren: this.heardSiren(cam), motion: phys.mode === 'ski' });
+      heli: this.heliHeard(cam.position, dt), storm: this.storm, van: { dist: this.van.pos.distanceTo(cam.position), speed: this.van.speed, on: this.van.here, horn: this.van.horn }, sled: this.heardSled(cam.position), siren: this.heardSiren(cam), motion: phys.mode === 'ski' });
     phys.landed = phys.crashed = 0;
     this.interface(cam);
   }
