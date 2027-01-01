@@ -140,3 +140,7 @@ Cada pista sale de otra y llega a otra. Tienen rótulo de entrada con número, n
 **Cambio en una prueba anterior:** la de choques con árboles exigía caída a partir de 36 km/h. Con el terreno nuevo un caso llega al árbol de refilón, con 3,9 m/s de golpe, y solo frena, que es lo previsto por debajo de 4,2 m/s. La prueba ahora mira la fuerza del golpe. Sigue exigiendo que ninguno se atraviese.
 
 **Falta:** abrir y cerrar pistas y guardarlo, trucos en el aire y cañones de nieve.
+
+## Inicio del juego · pedido el 1 de enero de 2027
+
+El turno empieza dentro de la base de rescate, delante de las taquillas. La bajada suelta desde la cima ya no está en ningún menú, tecla ni botón del mando, y las bajadas guardadas por versiones anteriores no se ofrecen al continuar. Con una partida guardada se sigue donde se dejó. Probado con teclado, pantalla táctil y mando simulado (`e2e.mjs`) y con `guardado.mjs libre`.

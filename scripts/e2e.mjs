@@ -17,7 +17,7 @@ const gs = (p, sec) => p.evaluate((n) => { window._t = game.G.uTime.value + n; }
 const put = (p, x, z, h) => p.evaluate(([x, z, h]) => { game.g.walk.place(x, z, h); game.chase.snapWalk(game.g.walk); }, [x, z, h]);
 const desk = async () => {
   const p = await open({ viewport: { width: 320, height: 200 } }); let a, c;
-  await p.click('#alt', { force: true }); a = await st(p); ok(a.s === 'run' && a.mode === 'walk', 'el turno empieza a pie, en la base');
+  await p.click('#go', { force: true }); a = await st(p); ok(a.s === 'run' && a.mode === 'walk' && await p.evaluate(() => !!game.g.indoors), 'el turno empieza a pie, dentro de la base'); ok(await p.evaluate(() => ![...document.querySelectorAll('button')].some((b) => /bajada/i.test(b.textContent))), 'no hay ninguna bajada suelta en los menús'); await put(p, -35.5, 40, -Math.PI / 2); a = await st(p);
   await p.keyboard.down('KeyW'); await gs(p, 1.5); await p.keyboard.up('KeyW'); c = await st(p); ok(c.x < a.x - 1.2, 'W anda hacia la puerta');
 
   const spot = await p.evaluate(() => { const h = game.g; const s = h.spot('locker'); h.walk.place(s.x, s.z, 0); return s.label; });
@@ -38,17 +38,16 @@ const ski = async () => {
 };
 const free = async () => {
   const p = await open({ viewport: { width: 200, height: 130 } }); let a;
-  await p.click('#go', { force: true }); ok((await st(p)).mode === 'ski', 'bajada libre empieza esquiando');
+  await p.evaluate(() => game.free()); ok((await st(p)).mode === 'ski', 'descenso de prueba');
   await p.evaluate(() => { const t = game.forest.trees.find((t) => Math.abs(t.x) < 200 && t.z < -400 && t.z > -500 && t.s > 0.8 && t.kind < 5); game.phys.reset(t.x, t.z + 3, 0); game.phys.vel.set(0, -2, -12); });
   await gs(p, 0.6); a = await st(p); ok(/fall|getup/.test(a.m), 'chocar con un árbol tira al suelo');
   await p.evaluate(() => { game.manual(true); const g = game.g; game.sim(6, {}); window.LAY = game.phys.mode; g.recover(); game.sim(7, {}); g.spill.clear(); g.set('ski'); game.manual(false); }); ok(await p.evaluate(() => LAY) === 'down', 'se queda en el suelo'); ok((await st(p)).m === 'ski', 'se levanta cuando lo pides y sigue');
-  await p.evaluate(() => { game.phys.reset(0, -1210, 0); game.phys.vel.set(0, -1, -14); }); await p.waitForFunction(() => game.state === 'done', null, { timeout: 40000 });
-  await p.waitForSelector('#sheetS', { state: 'visible', timeout: 5000 }); ok(true, 'llegar abajo muestra resultados');
+  await p.evaluate(() => { game.phys.reset(0, -1210, 0); game.phys.vel.set(0, -1, -14); }); await p.waitForFunction(() => game.g.pos.z < -1236, null, { timeout: 40000 }); ok((await st(p)).s === 'run', 'llegar abajo no corta la partida');
   ok(!p.errs.length, 'sin errores (bajada) ' + p.errs.join('|')); await p.close();
 };
 const phone = async () => {
   const p = await open({ ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1 });
-  const gs = (p, sec) => p.evaluate((s) => game.step(s), sec); await p.tap('#alt'); await p.waitForTimeout(200); let a = await st(p); ok(a.s === 'run', 'táctil: empieza'); const man = (v) => p.evaluate((v) => game.manual(v), v), tap = async (q) => { await man(false); await p.waitForTimeout(500); await p.tap(q); await p.waitForTimeout(500); await man(true); }; /* Chrome solo entrega los toques si el juego pinta */ await man(true);
+  const gs = (p, sec) => p.evaluate((s) => game.step(s), sec); await p.tap('#go'); await p.waitForTimeout(200); let a = await st(p); ok(a.s === 'run', 'táctil: empieza'); await put(p, -35.5, 40, -Math.PI / 2); a = await st(p); const man = (v) => p.evaluate((v) => game.manual(v), v), tap = async (q) => { await man(false); await p.waitForTimeout(500); await p.tap(q); await p.waitForTimeout(500); await man(true); }; /* Chrome solo entrega los toques si el juego pinta */ await man(true);
   const c = await p.context().newCDPSession(p), ev = (type, touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints }), s = { x: 90, y: 560, id: 2 };
   await ev('touchStart', [s]); await ev('touchMove', [{ ...s, y: 500 }]); await gs(p, 1.4); await ev('touchEnd', []);
   let q = await st(p); ok(q.x < a.x - 1, 'táctil: palanca hacia delante anda');
@@ -85,7 +84,7 @@ const pad = async (raw = false) => {
     ok(await p.evaluate(() => document.querySelector('#padB .on')?.textContent === 'L1'), T + 'la pantalla de prueba marca lo pulsado'); await ax(0, 0); await set(4, 0); await tick(); await press(I.o); ok(!(await p.evaluate(() => game.pads.open)), T + '○ cierra la pantalla');
     await p.evaluate(() => document.activeElement.blur());
   }
-  await press(I.x); a = await st(p); ok(a.s === 'run' && a.mode === 'ski', T + '✕ en el menú empieza a esquiar'); ok(a.m === 'ski', T + 'la ✕ del menú no salta');
+  await press(I.x); a = await st(p); ok(a.s === 'run' && a.mode === 'walk', T + '✕ en el menú empieza el turno en la base'); await p.evaluate(() => { game.free(); game.g.free = null; game.g.callT = 1e9; }); a = await st(p); ok(a.m === 'ski', T + 'la ✕ del menú no salta');
   if (raw) { await gs(p, 0.8); ok((await st(p)).v < 0.3, T + 'gatillos sin tocar no reman'); await L2(0); }
   await R2(1); await gs(p, 3); a = await st(p); ok(a.v > 2, T + `R2 arranca (${a.v.toFixed(1)} m/s)`); await R2(0);
   await ax(0, 0.06); await gs(p, 0.4); ok(await p.evaluate(() => game.input.steer) === 0, T + 'la zona muerta ignora la deriva');
@@ -95,10 +94,10 @@ const pad = async (raw = false) => {
   const off = () => p.evaluate(() => game.chase.off); await ax(RX, 1); await gs(p, 0.4); const o1 = await off(); ok(o1 > 0.2, T + 'stick derecho mueve la cámara'); await ax(RX, 0); await press(I.r3); await gs(p, 0.5); ok(Math.abs(await off()) < o1 * 0.2, T + 'R3 la recentra');
   await p.evaluate(() => { game.phys.reset(0, -300, 0); game.phys.vel.set(0, -1, -5); game.phys.crash(3); }); for (let i = 0; i < 200 && !(await p.evaluate(() => game.phys.mode === 'down' && game.phys.modeT > 1)); i++) await gs(p, 0.05); await set(I.o, 1); await tick(); a = await st(p); await set(I.o, 0); ok(a.m === 'getup', T + '○ levanta tras caer');
   for (let i = 0; i < 40 && (await st(p)).m !== 'ski'; i++) await gs(p, 0.25); ok((await st(p)).m === 'ski', T + 'y se puede seguir');
-  await set(I.o, 1); await gs(p, 1.3); await set(I.o, 0); ok(Math.abs((await st(p)).z - 25) < 3, T + '○ mantenido reinicia la bajada');
+  a = await st(p); await set(I.o, 1); await gs(p, 1.3); await set(I.o, 0); c = await st(p); ok(Math.hypot(c.x - a.x, c.z - a.z) < 30 && c.z < -250, T + '○ mantenido ya no te manda a la cima');
   await press(I.opt); ok((await st(p)).s === 'pause', T + 'Options pausa'); await press(I.opt); ok((await st(p)).s === 'run', T + 'Options reanuda');
   if (!raw) {
-    await press(I.opt); await press(13); await press(13); await press(I.x); await tick(); a = await st(p); ok(a.mode === 'walk', T + 'la cruceta y ✕ eligen en la pausa');
+    await press(I.opt); await press(13); await press(I.x); await p.waitForTimeout(600); ok(/guardad/i.test(await p.textContent('#saveNow')), T + 'la cruceta y ✕ eligen en la pausa'); await press(I.opt); await p.evaluate(() => game.begin());
     await p.evaluate(() => { const s = game.g.spot('locker'); game.g.walk.place(s.x, s.z, 0); }); await gs(p, 0.3); ok(await p.textContent('#act kbd') === '△', T + 'se enseña △ en la acción'); await press(I.tri); ok((await st(p)).bag, T + '△ interactúa');
   }
   await p.evaluate(() => { fake.on = false; }); await tick(); ok((await st(p)).s === 'pause', T + 'al desconectarse, pausa');

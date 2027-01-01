@@ -48,7 +48,8 @@ export interface Deps { world: World; scene: THREE.Scene; input: Input; sound: S
 
 const DOORSTEP = { x: 44.4, z: AID.z }; // camilla ante las puertas del puesto médico
 const PICKUP = { x: 13.6, z: -1289 }; // detrás de la ambulancia
-const HOME = { x: -35.5, z: 40, h: -Math.PI / 2 };
+/** el turno empieza dentro de la base, delante de las taquillas */
+const HOME = { x: -50.6, z: 41.4, h: -2.5 };
 const MOTO0 = { x: -49.4, z: 51.6, h: Math.PI / 2 }, SLED0 = { x: -41.6, z: 44.6, h: Math.PI / 2 };
 
 export interface Ctx { script: Script | null; calm: number | null; time: number; falls: number; wrong: number; lost: number; sig: number; stormTo: number; stepActs: Action[]; goal: string; target: Game['target']; at: number; memo: Memo }
@@ -147,8 +148,9 @@ export class Game {
     this.free = null; this.mission = null; this.script = null; this.calm = null; this.target = null; this.stormTo = this.storm = 0; this.time = 0; this.callT = this.rate === 'tranquila' ? 24 : 7; this.d.day.hour = 8.7; this.newDay();
     this.park(true); this.d.tracks.clear(); this.d.spray.clear(); this.d.hud.hush();
     this.walk.place(HOME.x, HOME.z, HOME.h); this.set('walk'); this.d.chase.snapWalk(this.walk); this.ringing = false; this.d.hud.ring(false);
-    this.d.hud.goal(this.bag ? 'De patrulla. Esquía o espera un aviso' : 'Entra en la base y equípate en tu taquilla');
+    this.d.hud.goal(this.bag ? 'De patrulla. Esquía o espera un aviso' : 'Equípate en tu taquilla');
   }
+  /** Descenso suelto desde la cima: solo para las pruebas; no está en ningún menú. */
   startFree() {
     this.startShift(); this.free = { t: 0, top: 0, falls: 0, on: false }; this.d.day.hour = 10;
     this.d.phys.reset(START.x, START.z); this.d.rig.reset(); this.set('ski'); this.d.chase.extra = 0; this.d.chase.snap(this.d.phys); this.d.hud.goal('Bajada libre hasta el valle');
