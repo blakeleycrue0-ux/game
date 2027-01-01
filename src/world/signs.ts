@@ -1,6 +1,6 @@
 /** Atlas de rótulos, plano de la estación y marcas: un único lienzo de 1024². */
 import * as THREE from 'three';
-import { AID, AREA, BASE, LIFT_BOT, LIFT_TOP, RUNS } from './layout';
+import { AID, AREA, BASE, CHAIR, LIFT_BOT, LIFT_TOP, RUNS } from './layout';
 import { COLOR, LEVEL_NAME } from './runs';
 import type { HeightField } from './terrain';
 
@@ -15,6 +15,7 @@ export const SIGN = {
   paper1: uv(1796, 4, 80, 113), paper2: uv(1880, 4, 80, 113), paper3: uv(1964, 4, 80, 113), photo1: uv(1796, 124, 122, 84), photo2: uv(1922, 124, 122, 84), photo3: uv(1796, 212, 248, 140),
   heliSign: uv(1372, 556, 224, 165), clock: uv(1604, 556, 120, 120), ext: uv(1732, 556, 90, 90), aed: uv(1828, 556, 90, 90), exit: uv(1924, 556, 120, 45), keys: uv(1604, 682, 256, 80), pass: uv(1604, 780, 380, 60), tele: uv(1604, 850, 432, 60),
   park: uv(1604, 918, 436, 102), shut: uv(1378, 918, 220, 102),
+  chair: uv(1376, 728, 220, 44), barDown: uv(1376, 776, 220, 44), barUp: uv(1376, 824, 220, 44), wait: uv(1376, 872, 220, 42),
 };
 /** rótulo y disco de cada pista, por número */
 export const runSign = (n: number): R => uv(1028, 620 + (n - 1) * 44, 342, 42), runDisc = (n: number): R => uv(1028, 620 + (n - 1) * 44, 42, 42);
@@ -37,13 +38,13 @@ export function drawMap(f: HeightField, w = 1016, h = 520, labels = true) {
   g.putImageData(im, 0, 0);
   const path = (pts: [number, number][], col: string, lw: number, dash: number[] = []) => { g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(sx(z), sy(x)) : g.moveTo(sx(z), sy(x)))); g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash); g.lineCap = g.lineJoin = 'round'; g.stroke(); };
   const thick = (r: (typeof RUNS)[number]) => (r.n === 1 ? 9 : 6), pts = (r: (typeof RUNS)[number]) => r.path.filter((_, i) => i % 3 === 0 || i === r.path.length - 1).map((p) => [p.x, p.z] as [number, number]);
-  for (const r of [...RUNS].reverse()) { path(pts(r), '#fff', thick(r) + 3); path(pts(r), COLOR[r.level], thick(r)); } path([[LIFT_TOP.x, LIFT_TOP.z], [LIFT_BOT.x, LIFT_BOT.z]], '#22262c', 3, [10, 7]);
+  for (const r of [...RUNS].reverse()) { path(pts(r), '#fff', thick(r) + 3); path(pts(r), COLOR[r.level], thick(r)); } path([[LIFT_TOP.x, LIFT_TOP.z], [LIFT_BOT.x, LIFT_BOT.z]], '#22262c', 3, [10, 7]); path([[CHAIR.top.x, CHAIR.top.z], [CHAIR.bot.x, CHAIR.bot.z]], '#22262c', 3, [3, 6]);
   g.setLineDash([]);
   for (const r of RUNS) { const p = r.path[Math.floor(r.path.length * (r.n === 1 ? 0.62 : r.n === 5 ? 0.42 : 0.5))], X = sx(p.z), Y = sy(p.x), q = w / 1016; g.fillStyle = COLOR[r.level]; g.beginPath(); g.arc(X, Y, 11 * q, 0, 7); g.fill(); g.lineWidth = 2 * q; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.font = `700 ${14 * q}px "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(r.n), X, Y + 1); g.textAlign = 'left'; }
   if (!labels) return c;
   g.font = '600 21px "Helvetica Neue", Arial, sans-serif'; g.textBaseline = 'middle';
   const tag = (x: number, z: number, t: string, dx = 16, dy = 0) => { const X = sx(z), Y = sy(x); g.fillStyle = '#16191e'; g.beginPath(); g.arc(X, Y, 7, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = '#fff'; g.strokeText(t, X + dx, Y + dy); g.fillText(t, X + dx, Y + dy); };
-  tag(BASE.x, BASE.z, 'Base de rescate', -20, 30); tag(AID.x, AID.z, 'Puesto médico', -100, -28); tag(LIFT_BOT.x, LIFT_BOT.z, 'Telecabina', -80, 28);
+  tag(BASE.x, BASE.z, 'Base de rescate', -20, 30); tag(AID.x, AID.z, 'Puesto médico', -100, -28); tag(LIFT_BOT.x, LIFT_BOT.z, 'Telecabina', -80, 28); tag(CHAIR.bot.x, CHAIR.bot.z, 'Telesilla Mirador', 14, 0);
   return c;
 }
 
@@ -105,4 +106,6 @@ function extras(g: CanvasRenderingContext2D, F: string, cross: (x: number, y: nu
   for (const r of RUNS) { const y = 620 + (r.n - 1) * 44; box(1028, y, 342, 42, '#f4f3ee'); g.fillStyle = COLOR[r.level]; g.fillRect(1028, y, 42, 42); g.fillRect(1366, y, 4, 42); txt(String(r.n), 1049, y + 23, 30, '#fff', 700, 'center'); txt(r.name, 1080, y + 15, 22, '#16191e'); txt(LEVEL_NAME[r.level], 1080, y + 33, 14, '#4a4f55', 400); }
   box(1604, 918, 436, 102, '#16181b'); txt('SNOWPARK', 1620, 942, 34, '#fff', 700); txt('Casco obligatorio. Mira antes de saltar y espera tu turno.', 1620, 968, 15, '#d8dadc', 400, 'left', 410); for (const [i, [t, c]] of ([['Pequeña', '#2f8f4a'], ['Media', '#1d5fae'], ['Grande', '#b3261e']] as const).entries()) { box(1620 + i * 138, 984, 128, 28, c); txt(t, 1684 + i * 138, 999, 17, '#fff', 600, 'center'); }
   box(1378, 918, 220, 102, '#f3c21b'); box(1384, 924, 208, 90, '#b0170f'); txt('PISTA', 1488, 950, 32, '#fff', 700, 'center'); txt('CERRADA', 1488, 988, 32, '#fff', 700, 'center');
+  // telesilla
+  for (const [t, y, bg, fg] of [['Telesilla Mirador', 728, '#24282d', '#fff'], ['Baja la barra', 776, '#1d5fae', '#fff'], ['Levanta la barra', 824, '#1d5fae', '#fff'], ['Espera aquí', 872, '#f3c21b', '#16191e']] as const) { box(1376, y, 220, y === 872 ? 42 : 44, bg); txt(t, 1486, y + 23, 23, fg, 600, 'center', 206); }
 }

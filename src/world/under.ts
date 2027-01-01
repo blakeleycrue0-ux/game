@@ -1,6 +1,6 @@
 /** Sotobosque: hierba seca, matas de ramillas, piedras y troncos caídos. Todo cerca de la cámara; se aparta al pasar. */
 import * as THREE from 'three';
-import { AREA, LIFT_BOT, liftX, PADS, pisteAt } from './layout';
+import { AREA, LIFT_BOT, lineGap, PADS, pisteAt } from './layout';
 import type { HeightField } from './terrain';
 import type { Tree } from './forest';
 import type { Rock } from './rocks';
@@ -17,7 +17,7 @@ export function placeLogs(f: HeightField, trees: Tree[], rocks: Rock[]): Log[] {
   for (let k = 0; k < trees.length && out.length < 420; k += 1 + ((r() * 26) | 0)) {
     const t = trees[k]; if (t.kind > 6 || t.dens < 0.25) continue;
     const a = r() * 6.283, d = lerp(1.6, 2.8, r()), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d, len = lerp(2.2, 5.2, r()), rot = r() * 6.283;
-    if (f.edgeAt(x, z) < 6 + len / 2 || Math.abs(x) > 370 || z < AREA.z0 + 8 || z > 84 || Math.abs(x - liftX(z)) < 8 || Math.abs(x - pisteAt(z)[0]) > 150) continue;
+    if (f.edgeAt(x, z) < 6 + len / 2 || Math.abs(x) > 370 || z < AREA.z0 + 8 || z > 84 || lineGap(x, z) < 8 || Math.abs(x - pisteAt(z)[0]) > 150) continue;
     if (rocks.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + len / 2) ** 2)) continue;
     const e = len / 2, y0 = f.height(x - Math.sin(rot) * e, z - Math.cos(rot) * e), y1 = f.height(x + Math.sin(rot) * e, z + Math.cos(rot) * e), R = lerp(0.13, 0.25, r());
     out.push({ x, z, y: (y0 + y1) / 2 + R * 0.35, rot, len, r: R, tilt: Math.atan2(y0 - y1, len) });

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Builder, M, structMaterial, type Aabb, type P3 } from './build';
 import { AID, BASE, LIFT_BOT, LIFT_TOP } from './layout';
 import { bakeFloors } from './floorao';
+import { buildChair } from './chair';
 import { buildLift } from './lift';
 import { SIGN } from './signs';
 import { furnish } from './furnish';
@@ -255,19 +256,19 @@ export function buildBase(f: HeightField, sign: THREE.Texture) {
   v.box(X0 - 3.52, 2.60, A.z - 2.2, X0 - 3.42, 3.10, A.z + 2.2, M.paint, C.black); v.quad([X0 - 3.525, 2.62, A.z - 1.75], [X0 - 3.525, 2.62, A.z + 1.75], [X0 - 3.525, 3.08, A.z + 1.75], [X0 - 3.525, 3.08, A.z - 1.75], M.sign, 0xffffff, SIGN.aid);
   v.box(X0 - 2.2, 2.68, A.z - 0.7, X0 - 1.9, 2.75, A.z + 0.7, M.light, 0xffe6c0); v.solid.push({ x0: X0, x1: X1, z0: Z0, z1: Z1, y0: 0, y1: 5.6 });
   const aid = add(v, mat, A.y); add(vg, glass, A.y, 60);
-  const lift = buildLift(f, mat, glass, group);
+  const lift = buildLift(f, mat, glass, group), chair = buildChair(f, mat, glass, group);
 
   bakeFloors([{ x0: R.x0, z0: R.z0, w: 18.4, d: 24, y: fl }, ...[LIFT_TOP, LIFT_BOT].map((q) => ({ x0: q.x - 8, z0: q.z - 9.4, w: 16, d: 18.8, y: q.y + 0.13 }))], [house.geometry, lift.casters[0].geometry, lift.casters[1].geometry]);
 
   const lifted = (s: Aabb[], y: number) => s.map((q) => ({ ...q, y0: q.y0 + y - (q.y0 === 0 ? 1 : 0), y1: q.y1 + y }));
-  const solids = [...lifted(b.solid, BASE.y), ...lifted(v.solid, A.y), ...lift.solids];
+  const solids = [...lifted(b.solid, BASE.y), ...lifted(v.solid, A.y), ...lift.solids, ...chair.solids];
   return {
-    group, mat, solids, house, aid, lift,
+    group, mat, solids, house, aid, lift, chair,
     /** puertas del puesto médico: pedido y apertura real */ clinic: { want: 0, open: 0 },
     /** farolas, apliques de la entrada, garaje, helipuerto y marquesina del puesto médico */
-    lamps: [...posts, { x: DOOR.x + 1.6, y: BASE.y + 3.6, z: 40, p: 8, day: 0 }, { x: GAR.x1 + 1.2, y: BASE.y + 3.0, z: (GAR.z0 + GAR.z1) / 2, p: 6, day: 0 }, { x: PAD_H.x, y: BASE.y + 3.4, z: PAD_H.z, p: 6, day: 0 }, { x: X0 - 2, y: A.y + 2.6, z: A.z, p: 7, day: 0 }],
+    lamps: [...posts, ...chair.lamps, { x: DOOR.x + 1.6, y: BASE.y + 3.6, z: 40, p: 8, day: 0 }, { x: GAR.x1 + 1.2, y: BASE.y + 3.0, z: (GAR.z0 + GAR.z1) / 2, p: 6, day: 0 }, { x: PAD_H.x, y: BASE.y + 3.4, z: PAD_H.z, p: 6, day: 0 }, { x: X0 - 2, y: A.y + 2.6, z: A.z, p: 7, day: 0 }],
     /** solo lo que da sombra */
-    casters: [house, aid, ...lift.casters],
+    casters: [house, aid, ...lift.casters, ...chair.casters],
     /** quien más cruza la puerta principal */ guests: [] as { x: number; z: number }[],
     /** girofaros: 0 apagados, 1 emergencia general. `glow` es el destello de este instante */ alarm: { on: 0, glow: 0, at: new THREE.Vector3(), mast: new THREE.Vector3(MAST.x + 0.6, BASE.y + 4.85, MAST.z) },
     update(dt: number, px: number, pz: number) {

@@ -96,7 +96,7 @@ async function boot() {
   const van = await loadVan(tier.shadow > 1600 ? 2048 : 1024);
   const plaza = buildPlaza(field, base.mat); scene.add(base.group, van.root, plaza.mesh);
   const world = new World(field, [...base.solids, ...plaza.solids], logs), day = new Day([...HALL_LAMPS, ...base.lamps]);
-  world.cabins = base.lift.caps;
+  world.cabins = base.lift.caps; world.chairs = base.chair.caps; const towers = [...base.lift.circles, ...base.chair.circles];
   const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
   const spray = new Spray(tier.spray, world);
   scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray * 2));
@@ -111,8 +111,8 @@ async function boot() {
   const obstacles: Obstacle[] = planted.trees.map((t) => ({ x: t.x, y: t.y, z: t.z, r: Math.max(0.1, protos[t.kind].trunk * t.s), h: protos[t.kind].height * t.s, brush: protos[t.kind].radius * t.s * (t.kind === 5 || t.kind > 7 ? 0 : 0.5) }));
   for (const r of rocks) if (r.r > 0.45) obstacles.push({ x: r.x, y: r.y, z: r.z, r: r.r * 0.78, h: r.r * r.sy * 0.85, kind: 'roca' });
   // pilonas al alcance de quien se sale de la pista: acolchadas. Las demás quedan a la vista
-  const padded = base.lift.circles.filter((c) => field.edgeAt(c.x, c.z) < 15); scene.add(new THREE.Mesh(makePads(field, padded), base.mat));
-  for (const c of base.lift.circles) obstacles.push({ ...c, y: field.height(c.x, c.z), h: padded.includes(c) ? 2.4 : 12, ...(padded.includes(c) ? { r: PAD_R, kind: 'colchoneta' as const } : { kind: 'poste' as const }) });
+  const padded = towers.filter((c) => field.edgeAt(c.x, c.z) < 15); scene.add(new THREE.Mesh(makePads(field, padded), base.mat));
+  for (const c of towers) obstacles.push({ ...c, y: field.height(c.x, c.z), h: padded.includes(c) ? 2.4 : 12, ...(padded.includes(c) ? { r: PAD_R, kind: 'colchoneta' as const } : { kind: 'poste' as const }) });
   for (const c of padded) obstacles.push({ x: c.x, z: c.z, r: 0.5, y: field.height(c.x, c.z), h: 12, kind: 'poste' });
   const nets = new Nets(field); world.nets = nets; scene.add(nets.group);
   const rails = new Rails(field), park = buildPark(field, rails, base.mat), marks = buildMarks(field, base.mat); world.rails = rails; world.metal = rails.solids(field); scene.add(park, marks.mesh); for (const q of marks.posts) obstacles.push({ ...q, y: field.height(q.x, q.z), r: 0.05, h: 2.4, kind: 'poste' });
@@ -229,7 +229,7 @@ async function boot() {
     G.uTime.value += dt;
     game.present(dt, state !== 'menu');
     if (state === 'menu') {
-      base.lift.update(dt);
+      base.lift.update(dt); base.chair.update(dt);
       // portada: el patrullero en la explanada, con la base y el macizo detrás
       const a = Math.sin(G.uTime.value * 0.05) * 0.05, tall = cam.aspect < 1, q = game.walk.pos;
       cam.position.set(q.x + (tall ? 4.9 : 4.4), q.y + 1.45, q.z + (tall ? 0.5 : 1.9) + a * 6);

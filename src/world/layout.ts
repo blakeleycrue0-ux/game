@@ -2,7 +2,7 @@
  * Diseño de la montaña: trazados, perfil de la bajada y función de altura.
  * Convención: metros, Y arriba, se baja hacia -Z, derecha = +X.
  */
-import { clamp01, lerp, smoothstep } from '../core/math';
+import { clamp, clamp01, lerp, smoothstep } from '../core/math';
 import { fbm2, noise2 } from '../core/noise';
 import { alpsHeight } from './alps';
 import { carve, CUT, gradeRuns, runsNear, type Node, type Run } from './runs';
@@ -72,13 +72,20 @@ export function profile(z: number) {
 }
 
 /** Explanadas construidas: base de rescate, puesto médico del valle y estaciones de la telecabina. */
-export interface Pad { x: number; z: number; hx: number; hz: number; blend: number; y: number; ax: number; az: number }
+export interface Pad { x: number; z: number; hx: number; hz: number; blend: number; y: number; ax: number; az: number; /** caída de la explanada hacia el este */ gx?: number }
 const pad = (x: number, z: number, hx: number, hz: number, blend: number, ax: number, az: number): Pad => ({ x, z, hx, hz, blend, ax, az, y: 0 });
 export const BASE = pad(-48, 38, 30, 25, 18, -18, 32);
 export const AID = pad(50, -1262, 20, 17, 16, 28, -1262);
 export const LIFT_TOP = pad(62, 44, 10, 11, 12, 50, 44);
 export const LIFT_BOT = pad(-66, -1292, 10, 11, 14, -52, -1292);
-export const PADS = [BASE, AID, LIFT_TOP, LIFT_BOT];
+/** telesilla del Mirador: explanadas de llegada (arriba) y de embarque (abajo) */
+export const CHAIR_TOP: Pad = { ...pad(246, -298, 25, 14, 14, 246, -298), gx: 0.05 };
+export const CHAIR_BOT: Pad = { ...pad(219, -1030, 14, 14, 15, 211, -1026), gx: 0.02 };
+/** centro de la polea de cada estación */
+export const CHAIR = { top: { x: 262, z: -296 }, bot: { x: 222, z: -1033 } };
+export const chairX = (z: number) => lerp(CHAIR.top.x, CHAIR.bot.x, (CHAIR.top.z - z) / (CHAIR.top.z - CHAIR.bot.z));
+export const PADS = [BASE, AID, LIFT_TOP, LIFT_BOT, CHAIR_TOP, CHAIR_BOT];
+export const padY = (p: Pad, x: number) => p.y + (x - p.x) * (p.gx ?? 0);
 const padDist = (p: Pad, x: number, z: number) => {
   const a = Math.abs(x - p.x) - p.hx, b = Math.abs(z - p.z) - p.hz;
   return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
@@ -89,6 +96,8 @@ export const TERRACE = { ...pad(36, 32.5, 13.5, 12.5, 9, 36, 32), gx: 0, gz: 0 }
 export const LEDGE = { x: -106, z: -924, r: 9, blend: 13, clear: 16, y: 0, gx: 0, gz: 0 };
 /** Línea de la telecabina: recta entre estaciones, cruza la pista por encima. */
 export const liftX = (z: number) => lerp(LIFT_TOP.x, LIFT_BOT.x, (LIFT_TOP.z - z) / (LIFT_TOP.z - LIFT_BOT.z));
+/** distancia lateral a la línea más cercana: por ahí el bosque va talado */
+export const lineGap = (x: number, z: number) => Math.min(Math.abs(x - liftX(z)), z < CHAIR.top.z + 6 && z > CHAIR.bot.z - 6 ? Math.abs(x - chairX(z)) + 0.5 : 1e9);
 
 /**
  * Carretera nevada del valle: entra por el este, da la vuelta en el fondo de la pista y para junto al puesto médico.
@@ -171,7 +180,7 @@ export function heightAt(x: number, z: number, s: Surface): number {
   let y = naturalHeight(x, z, s); const A = TERRACE, da = padDist(A, x, z); if (da < A.blend) y = lerp(A.y + (x - A.x) * A.gx + (z - A.z) * A.gz + noise2(x * 0.4, z * 0.4) * 0.03, y, smoothstep(0, A.blend, da));
   for (const p of PADS) {
     const d = padDist(p, x, z);
-    if (d < p.blend) y = lerp(p.y, y, smoothstep(0, p.blend, d));
+    if (d < p.blend) y = lerp(padY(p, clamp(x, p.x - p.hx, p.x + p.hx)), y, smoothstep(0, p.blend, d));
   }
   const r = roadAt(x, z); if (r.d < 17) y = lerp(r.y + noise2(x * 0.3, z * 0.3) * 0.015, y, smoothstep(3.2, 17, r.d));
   const L = LEDGE, d = Math.hypot(x - L.x, z - L.z) - L.r; if (d < L.blend) y = lerp(L.y + (x - L.x) * L.gx + (z - L.z) * L.gz + noise2(x * 0.5, z * 0.5) * 0.02, y, smoothstep(0, L.blend, d));

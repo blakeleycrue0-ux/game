@@ -1,6 +1,6 @@
 /** Distribución del bosque, LODs, impostores y sombra horneada. */
 import * as THREE from 'three';
-import { AREA, FINISH_Z, liftX, pisteAt, trailAt, trailExists, LEDGE } from './layout';
+import { AREA, FINISH_Z, lineGap, pisteAt, trailAt, trailExists, LEDGE } from './layout';
 import type { HeightField } from './terrain';
 import { fbm2, noise2 } from '../core/noise';
 import { clamp01, lerp, rng, smoothstep } from '../core/math';
@@ -25,7 +25,7 @@ export function* plantForest(f: HeightField, out: { trees: Tree[]; density: Uint
       const a = r(), b = r(), c = r(), d = r(), e = r(), g = r();
       const px = x + (a - 0.5) * step * 0.95, pz = z + (b - 0.5) * step * 0.95;
       const edge = f.edgeAt(px, pz);
-      if (edge < 2.4 || Math.abs(px - liftX(pz)) < 6.5 || Math.hypot(px - LEDGE.x, pz - LEDGE.z) < LEDGE.clear) continue; // la línea de la telecabina va talada
+      if (edge < 2.4 || lineGap(px, pz) < 6.5 || Math.hypot(px - LEDGE.x, pz - LEDGE.z) < LEDGE.clear) continue; // la línea de la telecabina va talada
       const stand = fbm2(px * 0.011 + 3, pz * 0.011, 3); // rodales y claros
       const fine = noise2(px * 0.06, pz * 0.06 + 20);
       let p = 0.40 + stand * 0.75 + fine * 0.16;
@@ -75,7 +75,7 @@ export function* plantForest(f: HeightField, out: { trees: Tree[]; density: Uint
     const q = rng(4711); let left = 420;
     for (let k = 0; k < 6000 && left > 0; k++) {
       const x = lerp(AREA.x0 + 8, AREA.x0 + AREA.w - 8, q()), z = lerp(AREA.z0 + 8, 40, q()), [cx] = pisteAt(z), n = 2 + Math.floor(q() * 5), big = q();
-      if (Math.abs(x - cx) > 150 || f.edgeAt(x, z) < 6 || Math.abs(x - liftX(z)) < 11 || Math.hypot(x - LEDGE.x, z - LEDGE.z) < LEDGE.clear + 4 || f.normal(x, z, tmpN, 2).y < 0.72) continue; left--;
+      if (Math.abs(x - cx) > 150 || f.edgeAt(x, z) < 6 || lineGap(x, z) < 11 || Math.hypot(x - LEDGE.x, z - LEDGE.z) < LEDGE.clear + 4 || f.normal(x, z, tmpN, 2).y < 0.72) continue; left--;
       for (let i = 0; i < n; i++) {
         const a = q() * 6.283, d = Math.sqrt(q()) * 3.4, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, g = q(), shrub = q() < 0.22, s = shrub ? lerp(0.5, 1.2, g) : lerp(0.35, 1.0 + big * 1.3, g * g);
         if (f.edgeAt(px, pz) < 3.5) continue;

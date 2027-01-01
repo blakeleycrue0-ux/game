@@ -24,7 +24,7 @@ interface Task { calm: number | null; time: number; falls: number; wrong: number
 interface Inc { id: number; m: string | Mission; prio: Incident['prio']; born: number; clock: string; state: State; log: Incident['log']; p: string[]; f: string[]; by: Unit | null; vehicles: string[]; left: number | null; result: string | null; due?: number; warned?: boolean; ctx?: Task }
 type Hand = ReturnType<Handover['save']> & { p: string | null };
 export interface Snapshot {
-  me: { mode: Game['mode']; x: number; y: number; z: number; h: number; yaw: number; tilt: number; in: boolean; trip: { cab: number; seat: number; from: number } | null; board: { e: number; skis: boolean; outside: boolean } | null };
+  me: { mode: Game['mode']; x: number; y: number; z: number; h: number; yaw: number; tilt: number; in: boolean; trip: { pod?: number; cab: number; seat: number; from: number } | null; board: { e: number; skis: boolean; outside: boolean } | null };
   kit: { bag: boolean; kit: number; coffee: number };
   sky: { hour: number; day: number; storm: number; stormTo: number };
   shift: { jobs: number; shifts: number; news: number; swept: boolean; drops: number; helped: number; skip: string[]; rounds: number; callT: number; chatT: number; chats: number };
@@ -35,7 +35,7 @@ export interface Snapshot {
   ops: { n: number; t: number; list: Inc[]; mine: number | null; call: number | null; siren: { id: number; t: number } | null };
   task: (Task & { plot: 'rescate' | 'barrido' }) | null;
   men: { hurt: Man[]; pals: Man[]; mate: Man };
-  lift: ReturnType<Game['d']['base']['lift']['save']>; crowd: ReturnType<Game['skiers']['save']>; /** caída del jugador y material suelto */ fall?: { p: ReturnType<Game['d']['phys']['saveFall']>; spill: ReturnType<Game['spill']['save']> }; /** personal y paseantes */ locals?: ReturnType<Game['locals']['save']>; teams: ReturnType<Game['teams'][0]['save']>[];
+  lift: ReturnType<Game['d']['base']['lift']['save']>; chair?: ReturnType<Game['d']['base']['chair']['save']>; crowd: ReturnType<Game['skiers']['save']>; /** caída del jugador y material suelto */ fall?: { p: ReturnType<Game['d']['phys']['saveFall']>; spill: ReturnType<Game['spill']['save']> }; /** personal y paseantes */ locals?: ReturnType<Game['locals']['save']>; teams: ReturnType<Game['teams'][0]['save']>[];
   /** texto de la tarea cuando no hay misión */ idle: string;
   free: { t: number; top: number; falls: number; on: boolean } | null;
 }
@@ -56,7 +56,7 @@ export function snapshot(g: Game): Snapshot {
   const hand = (q: Handover): Hand => ({ ...q.save(), p: ref(g, q.patient) }), who = (a: Person[]) => a.map((q) => ref(g, q)!).filter(Boolean);
   const open = g.ops.list.filter((i) => i.state !== 'RESUELTA' && i.state !== 'CANCELADA'), keep = new Set([...open, ...g.ops.list.slice(-24)]), asked = d.hud.asking && g.asked?.state === 'PENDIENTE' ? g.asked : null;
   const s: Snapshot = {
-    me: { mode, ...p, h, yaw: c.heading, tilt: c.tilt, in: g.inside, trip: mode === 'ride' && trip ? { cab: trip.cab, seat: trip.seat, from: trip.from } : null, board: mode === 'fly' ? b.save() : null },
+    me: { mode, ...p, h, yaw: c.heading, tilt: c.tilt, in: g.inside, trip: mode === 'ride' && trip ? { pod: trip.pod, cab: trip.cab, seat: trip.seat, from: trip.from } : null, board: mode === 'fly' ? b.save() : null },
     kit: { bag: g.bag, kit: g.kit, coffee: g.coffee }, sky: { hour: d.day.hour, day: g.day, storm: g.storm, stormTo: g.stormTo },
     shift: { jobs: g.jobs, shifts: g.shifts, news: g.newsN, swept: g.swept, drops: g.drops, helped: g.helped, skip: [...g.skip], rounds: g.rounds, callT: g.callT, chatT: g.chatT, chats: g.chats },
     done: { ...g.done }, best: g.best, moto: P3(g.moto.pos, g.moto.heading), sled: { at: P3(g.sled.pos, g.sled.heading), by: g.sled.by, loaded: g.sled.loaded },
@@ -65,7 +65,7 @@ export function snapshot(g: Game): Snapshot {
     ops: { n: g.ops.count, t: g.ops.t, mine: g.inc?.id ?? null, call: (g.calling ?? asked)?.id ?? null, siren: g.siren && { id: g.siren.i.id, t: g.siren.t },
       list: g.ops.list.filter((i) => keep.has(i)).map((i) => ({ id: i.id, m: known(i.mission), prio: i.prio, born: i.born, clock: i.clock, state: i.state, log: i.log.map((l) => ({ ...l })), p: who(i.patients), f: who(i.friends), by: i.by, vehicles: [...i.vehicles], left: isFinite(i.left) ? i.left : null, result: i.result, due: i.due, warned: i.warned, ctx: i.ctx ? task(i.ctx as Ctx) : undefined })) },
     task: g.plot && g.script && (g.inc || g.plot === 'barrido') ? { ...task(g), plot: g.plot } : null,
-    men: { hurt: g.hurtP.map(man), pals: g.pals.map(man), mate: man(g.mate) }, lift: lift.save(), crowd: g.skiers.save(), fall: mode === 'ski' || g.spill.active ? { p: d.phys.saveFall(), spill: g.spill.save() } : undefined, locals: g.locals.save(), teams: g.teams.map((t) => t.save((q) => ref(g, q))), idle: g.goalText.slice(0, 120), free: g.free && { ...g.free },
+    men: { hurt: g.hurtP.map(man), pals: g.pals.map(man), mate: man(g.mate) }, lift: lift.save(), chair: d.base.chair.save(), crowd: g.skiers.save(), fall: mode === 'ski' || g.spill.active ? { p: d.phys.saveFall(), spill: g.spill.save() } : undefined, locals: g.locals.save(), teams: g.teams.map((t) => t.save((q) => ref(g, q))), idle: g.goalText.slice(0, 120), free: g.free && { ...g.free },
   };
   return JSON.parse(JSON.stringify(s)); // copia suelta: nada de lo guardado cambia después
 }
@@ -86,7 +86,7 @@ export function restore(g: Game, s: Snapshot) {
   try {
     d.model.setBag(s.kit.bag); g.bag = s.kit.bag; g.kit = s.kit.kit; g.coffee = s.kit.coffee; d.day.hour = s.sky.hour; g.day = s.sky.day; g.storm = s.sky.storm; g.stormTo = s.sky.stormTo;
     Object.assign(g, { jobs: s.shift.jobs, shifts: s.shift.shifts, newsN: s.shift.news, swept: s.shift.swept, drops: s.shift.drops, helped: s.shift.helped, skip: [...s.shift.skip], rounds: s.shift.rounds, callT: s.shift.callT, chatT: s.shift.chatT, chats: s.shift.chats, done: { ...s.done }, best: Math.min(s.best || Infinity, g.best || Infinity) % Infinity || 0 }); g.save();
-    lift.restore(s.lift);
+    lift.restore(s.lift); d.base.chair.restore(s.chair);
     // ---- gente
     const fill = (a: Person[], m: Man[]) => { while (a.length < m.length) a.push(g.grow(a.length)); m.forEach((q, i) => set(a[i], q)); }, set = (p: Person, q: Man) => { p.place(q.x, q.z, q.h, q.a); p.pos.y = q.y; p.on = q.on; };
     fill(g.hurtP, s.men.hurt); fill(g.pals, s.men.pals); set(g.mate, s.men.mate);
@@ -105,7 +105,8 @@ export function restore(g: Game, s: Snapshot) {
     // ---- jugador
     const me = s.me, x = THREE.MathUtils.clamp(me.x, AREA.x0 + 12, -AREA.x0 - 12), z = THREE.MathUtils.clamp(me.z, AREA.z0 + 14, 90);
     g.trip = null; if (me.mode === 'ride') {
-      const t = me.trip!; if (!lift.cabs[t.cab]) throw new Error('Cabina desconocida'); g.skiers.taken = t.cab; const q = g.skiers.place(t.cab, t.seat); g.walk.place(q.x, q.z, q.h); g.walk.pos.y = q.y; g.trip = { ...t, phase: 'viaje', t: 9, a: new THREE.Vector3(q.x, q.y, q.z) }; g.set('ride'); d.chase.snapCabin(lift.cabs[t.cab].yaw, me.yaw); d.chase.face(me.yaw);
+      const t = me.trip!; if (t.pod !== undefined) { const c = d.base.chair, q = c.chairs[t.pod] && c.seat(t.pod, t.seat); if (!q) throw new Error('Silla desconocida'); g.walk.place(q.x, q.z, q.h); g.walk.pos.y = q.y - 0.6; g.trip = { ...t, phase: 'viaje', t: 9, a: new THREE.Vector3(q.x, q.y, q.z) }; g.set('ride'); g.skiers.line.guest = { pod: t.pod, seat: t.seat }; d.chase.snapWalk(g.walk, me.yaw); }
+      else { if (!lift.cabs[t.cab]) throw new Error('Cabina desconocida'); g.skiers.taken = t.cab; const q = g.skiers.place(t.cab, t.seat); g.walk.place(q.x, q.z, q.h); g.walk.pos.y = q.y; g.trip = { ...t, phase: 'viaje', t: 9, a: new THREE.Vector3(q.x, q.y, q.z) }; g.set('ride'); d.chase.snapCabin(lift.cabs[t.cab].yaw, me.yaw); d.chase.face(me.yaw); }
     } else if (me.mode === 'fly') { g.walk.place(g.heli.pos.x, g.heli.pos.z, g.heli.heading); g.set('fly'); g.boarding.restore(me.board ?? { e: 1, skis: s.kit.bag, outside: false }); d.chase.face(me.yaw); }
     else if (me.mode === 'drive') { g.set('drive'); d.chase.snap(g.moto); }
     else {

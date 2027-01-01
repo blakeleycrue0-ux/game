@@ -271,7 +271,7 @@ function apron(st: number, b: Builder, g: Builder, at: (x?: number, y?: number, 
 }
 type Uv4 = [number, number, number, number];
 
-function wheelGeometry() {
+export function wheelGeometry() {
   const b = new Builder(), R = OFF - 0.05, n = 40;
   for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, c = ((i + 1) / n) * Math.PI * 2, p = (t: number, r: number, y: number): P3 => [Math.cos(t) * r, y, Math.sin(t) * r];
     b.quad(p(a, R, -0.09), p(a, R, 0.09), p(c, R, 0.09), p(c, R, -0.09), M.rubber, 0x222527); b.quad(p(a, R - 0.22, 0.09), p(c, R - 0.22, 0.09), p(c, R, 0.09), p(a, R, 0.09), M.metal, YEL); b.quad(p(a, R, -0.09), p(c, R, -0.09), p(c, R - 0.22, -0.09), p(a, R - 0.22, -0.09), M.metal, YEL); b.quad(p(a, R - 0.22, 0.09), p(a, R - 0.22, -0.09), p(c, R - 0.22, -0.09), p(c, R - 0.22, 0.09), M.metal, YEL); }
@@ -318,7 +318,7 @@ function cabinGeometry() {
   return { body: b.geometry(), trim: trim.geometry(), pane: g.geometry(), leaf: (s: number) => L[s][0], leafPane: (s: number) => L[s][1] };
 }
 
-const cableMaterial = () => shader({
+export const cableMaterial = () => shader({
   side: THREE.DoubleSide,
   vertex: /* glsl */ `attribute float aS; varying vec3 vW; varying float vA; void main(){ vec4 v = viewMatrix * vec4(position, 1.0); float w = max(0.026, -v.z * 0.0007); vA = 0.026 / w; v.y += aS * w; vW = position; gl_Position = projectionMatrix * v; }`,
   fragment: /* glsl */ `varying vec3 vW; varying float vA; void main(){ gl_FragColor = vec4(grade(applyFog(mix(vec3(0.10, 0.12, 0.16), vec3(0.03), vA), vW)), 1.0); }`,
