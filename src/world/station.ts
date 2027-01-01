@@ -9,6 +9,7 @@ import { LIFT_BOT, STN } from './layout';
 import { SIGN } from './signs';
 
 const C = { cream: 0xd8d0c0, dark: 0x2b2420, wood: 0x6b4630, pine: 0xa87e52, stone: 0x8b8379, steel: 0x3b4147, grey: 0x8d9299, conc: 0x77767a, yel: 0xd9a514, black: 0x15171a };
+export const STN_HALF = 11.5;
 /** semiplanta, alero, cumbrera y vuelo */ const W = 11.5, E = 5.3, H = 10.4, OV = 1.5, T = 0.3;
 export const DECK_Y = 0.12;
 /** del edificio (u hacia el este, v hacia el norte, cuesta arriba) al mundo */

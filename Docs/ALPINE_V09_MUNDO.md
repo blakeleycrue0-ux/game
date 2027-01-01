@@ -178,6 +178,22 @@ Sillas de cuatro plazas; arriba se baja por Los Enebros o por La Solana. Con pol
 
 **Comprobado:** `node scripts/telesilla.mjs linea`, `gente`, `jugador` y `guardar`.
 
+## 7c · Base de rescate ampliada
+
+Un ala nueva de 25 × 18 m al norte del garaje viejo, que sigue en su sitio, igual que la casa, tu taquilla y la emisora. Los muros, huecos y cubierta son los mismos por fuera y por dentro. Se llega sin salir a la nieve: sala de descanso, garaje, galería acristalada y cochera. El pasillo no tiene cargas ni saltos.
+
+- **Motos y taller:** dos portones, moto de reserva, otra en el elevador, camillas, banco y estantería donde repones el material. Si tu moto se ha quedado lejos, coges la de reserva; la que dejaste se recoge cuando nadie la ve.
+- **Dormitorios:** dos, con cuatro literas cada uno. En la tuya, con el cartel rojo, duermes hasta mañana o echas una siesta de una hora. Mientras hay un aviso o el último barrido en marcha, no se puede.
+- **Comedor:** cocina, mesas, plano de la estación y plan del día.
+- **Vestuario:** duchas, taquillas, secabotas y esquís de repuesto si has perdido los tuyos.
+- **Helipuerto elevado:** plataforma a 1,5 m sobre pilares, con red perimetral, balizas y rampa hacia la base. El helicóptero despega y se posa arriba. Las partidas antiguas lo recolocan encima.
+- **Gente:** mecánica de motos, cocinera y un compañero comiendo. En calidad baja no están.
+- **Ventisca:** ya no nieva ni entra niebla dentro de la base ni de la estación del valle.
+
+**Comprobado:** `node scripts/base.mjs andar`, `usar`, `heli`, `gente` y `guardar`. Capturas y vídeos en `Docs/Capturas/v0.9/Mundo/11_base`.
+
+**Falta:** las duchas y las taquillas del vestuario son solo mobiliario, los portones están siempre abiertos y dormir funde a negro, sin animación de tumbarse. La base tiene una sola planta.
+
 ## Inicio del juego · pedido el 1 de enero de 2027
 
 El turno empieza dentro de la base de rescate, delante de las taquillas. La bajada suelta desde la cima ya no está en ningún menú, tecla ni botón del mando, y las bajadas guardadas por versiones anteriores no se ofrecen al continuar. Con una partida guardada se sigue donde se dejó. Probado con teclado, pantalla táctil y mando simulado (`e2e.mjs`) y con `guardado.mjs libre`.

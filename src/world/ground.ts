@@ -7,7 +7,8 @@ import type { Nets } from './nets';
 import type { Rails } from './rails';
 import { AID, BASE, LIFT_BOT, LIFT_TOP } from './layout';
 import { DECK_Y, inStation } from './station';
-import { GAR, PAD_H, ROOM } from './base';
+import { GAR, PAD_H, rampY, ROOM } from './base';
+import { inWing, LINK, WING } from './wing';
 
 export class World implements Ground {
   /** obstáculos que se mueven (helicóptero posado) */
@@ -33,10 +34,12 @@ export class World implements Ground {
   }
   height(x: number, z: number) {
     const h = this.field.height(x, z) + this.over(x, z);
-    if (x > -80 && x < -44 && z > 10 && z < 58) {
-      if (x > ROOM.x0 && x < ROOM.x1 + 0.3 && z > ROOM.z0 && z < ROOM.z1) return BASE.y + 0.08;
+    if (x > -80 && x < -43 && z > 10 && z < 78) {
+      if (x > ROOM.x0 && x < ROOM.x1 + 0.3 && z > ROOM.z0 && z < ROOM.z1 + 0.35) return BASE.y + 0.08;
       if (x > GAR.x0 && x < GAR.x1 + 0.3 && z > GAR.z0 && z < GAR.z1) return BASE.y + 0.05;
-      if (Math.hypot(x - PAD_H.x, z - PAD_H.z) < PAD_H.r) return Math.max(h, BASE.y + 0.07);
+      if (inWing(x, z, 0.3) || (x > LINK.x0 && x < LINK.x1 && z > GAR.z1 - 0.1 && z < WING.z0)) return BASE.y + WING.fl;
+      if (Math.hypot(x - PAD_H.x, z - PAD_H.z) < PAD_H.r) return BASE.y + PAD_H.y;
+      if (x > PAD_H.x && x < PAD_H.x1 && Math.abs(z - PAD_H.z) < PAD_H.w + 0.1) return Math.max(h, BASE.y + rampY(x) + 0.02);
     }
     for (const p of [LIFT_TOP, LIFT_BOT]) if (Math.abs(x - p.x) < 8.4 && Math.abs(z - p.z) < 9.4) return Math.max(h, p.y + 0.12);
     if (x < -71 && z < -1274 && inStation(x, z, 0.4)) return Math.max(h, LIFT_BOT.y + DECK_Y);

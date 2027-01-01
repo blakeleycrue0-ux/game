@@ -75,6 +75,8 @@ export function profile(z: number) {
 export interface Pad { x: number; z: number; hx: number; hz: number; blend: number; y: number; ax: number; az: number; /** caída de la explanada hacia el este */ gx?: number }
 const pad = (x: number, z: number, hx: number, hz: number, blend: number, ax: number, az: number): Pad => ({ x, z, hx, hz, blend, ax, az, y: 0 });
 export const BASE = pad(-48, 38, 30, 25, 18, -18, 32);
+/** ala norte de la base, al mismo nivel */
+export const ANNEX = pad(-58, 71, 17, 10, 11, -18, 32);
 export const AID = pad(50, -1262, 20, 17, 16, 28, -1262);
 export const LIFT_TOP = pad(62, 44, 10, 11, 12, 50, 44);
 export const LIFT_BOT = pad(-66, -1292, 10, 11, 14, -52, -1292);
@@ -88,7 +90,7 @@ export const CHAIR_BOT: Pad = { ...pad(219, -1030, 14, 14, 15, 211, -1026), gx: 
 /** centro de la polea de cada estación */
 export const CHAIR = { top: { x: 262, z: -296 }, bot: { x: 222, z: -1033 } };
 export const chairX = (z: number) => lerp(CHAIR.top.x, CHAIR.bot.x, (CHAIR.top.z - z) / (CHAIR.top.z - CHAIR.bot.z));
-export const PADS = [BASE, AID, LIFT_TOP, LIFT_BOT, STN, CHAIR_TOP, CHAIR_BOT];
+export const PADS = [BASE, ANNEX, AID, LIFT_TOP, LIFT_BOT, STN, CHAIR_TOP, CHAIR_BOT];
 export const padY = (p: Pad, x: number) => p.y + (x - p.x) * (p.gx ?? 0);
 const padDist = (p: Pad, x: number, z: number) => {
   const a = Math.abs(x - p.x) - p.hx, b = Math.abs(z - p.z) - p.hz;

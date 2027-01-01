@@ -36,7 +36,7 @@ export class Heli {
   save() { const v = (q: THREE.Vector3) => q.toArray(); return { pos: v(this.pos), vel: v(this.vel), to: v(this.to), from: v(this.from), heading: this.heading, yawTo: this.yawTo, state: this.state, phase: this.phase, n: [this.engine, this.rpm, this.load, this.nose, this.bank, this.nv, this.bv, this.yv, this.t, this.clock, this.hold, this.up, this.away], home: this.home, busy: this.busy, queued: this.queued, doors: [...this.doors], open: [...this.craft.doors] }; }
   restore(s: ReturnType<Heli['save']>) {
     this.pos.fromArray(s.pos); this.vel.fromArray(s.vel); this.to.fromArray(s.to); this.from.fromArray(s.from); Object.assign(this, { heading: s.heading, yawTo: s.yawTo, state: s.state, phase: s.phase, home: s.home, busy: s.busy, queued: s.queued });
-    [this.engine, this.rpm, this.load, this.nose, this.bank, this.nv, this.bv, this.yv, this.t, this.clock, this.hold, this.up, this.away] = s.n; for (let i = 0; i < 4; i++) { this.doors[i] = s.doors[i]; this.craft.doors[i] = s.open[i]; } this.sync(0); this.craft.root.updateMatrixWorld();
+    [this.engine, this.rpm, this.load, this.nose, this.bank, this.nv, this.bv, this.yv, this.t, this.clock, this.hold, this.up, this.away] = s.n; if (this.phase === 'suelo' && this.w.onPad(this.pos.x, this.pos.z)) this.pos.y = Math.max(this.pos.y, this.w.height(this.pos.x, this.pos.z)); if (this.home) this.to.y = this.w.height(this.to.x, this.to.z); for (let i = 0; i < 4; i++) { this.doors[i] = s.doors[i]; this.craft.doors[i] = s.open[i]; } this.sync(0); this.craft.root.updateMatrixWorld();
   }
   get root() { return this.craft.root; }
   get atBase() { return this.state === 'apagado' && this.home; }

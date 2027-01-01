@@ -7,6 +7,7 @@ import { AREA } from '../world/layout';
 import { inGarage, inRoom } from '../world/base';
 import { inHall } from '../world/lift';
 import { inStation } from '../world/station';
+import { inWing, SPARE } from '../world/wing';
 import type { Ctx, Game, Memo } from './game';
 import type { Handover } from './handover';
 import { MISSIONS, type Mission } from './missions';
@@ -30,7 +31,7 @@ export interface Snapshot {
   sky: { hour: number; day: number; storm: number; stormTo: number };
   shift: { jobs: number; shifts: number; news: number; swept: boolean; drops: number; helped: number; skip: string[]; rounds: number; callT: number; chatT: number; chats: number };
   done: Record<string, number>; best: number;
-  moto: V3; sled: { at: V3; by: 'ski' | 'moto' | 'mano' | null; loaded: boolean }; flags: V3[]; staged: string | Mission | null; van: { state: 'fuera' | 'llega' | 'parada' | 'sale'; s: number; speed: number; hush: number }; vanWant: boolean;
+  moto: V3; spare?: V3; sled: { at: V3; by: 'ski' | 'moto' | 'mano' | null; loaded: boolean }; flags: V3[]; staged: string | Mission | null; van: { state: 'fuera' | 'llega' | 'parada' | 'sale'; s: number; speed: number; hush: number }; vanWant: boolean;
   heli: ReturnType<Game['heli']['save']>; heliFor: Unit | null; heliTo: { x: number; z: number };
   hands: Record<'amb' | 'air' | 'clinic', Hand>; doorAt: V3 | null;
   ops: { n: number; t: number; list: Inc[]; mine: number | null; call: number | null; siren: { id: number; t: number } | null };
@@ -60,7 +61,7 @@ export function snapshot(g: Game): Snapshot {
     me: { mode, ...p, h, yaw: c.heading, tilt: c.tilt, in: g.inside, trip: mode === 'ride' && trip ? { pod: trip.pod, cab: trip.cab, seat: trip.seat, from: trip.from } : null, board: mode === 'fly' ? b.save() : null },
     kit: { bag: g.bag, kit: g.kit, coffee: g.coffee }, sky: { hour: d.day.hour, day: g.day, storm: g.storm, stormTo: g.stormTo },
     shift: { jobs: g.jobs, shifts: g.shifts, news: g.newsN, swept: g.swept, drops: g.drops, helped: g.helped, skip: [...g.skip], rounds: g.rounds, callT: g.callT, chatT: g.chatT, chats: g.chats },
-    done: { ...g.done }, best: g.best, moto: P3(g.moto.pos, g.moto.heading), sled: { at: P3(g.sled.pos, g.sled.heading), by: g.sled.by, loaded: g.sled.loaded },
+    done: { ...g.done }, best: g.best, moto: P3(g.moto.pos, g.moto.heading), spare: [g.spare.x, g.spare.z, g.spare.h], sled: { at: P3(g.sled.pos, g.sled.heading), by: g.sled.by, loaded: g.sled.loaded },
     flags: g.flags.filter((f) => f.visible).map((f) => P3(f.position, f.rotation.y)), staged: g.staged && known(g.staged), van: g.van.save(), vanWant: g.vanWant,
     heli: g.heli.save(), heliFor: g.heliFor, heliTo: { ...g.heliTo }, hands: { amb: hand(g.amb), air: hand(g.air), clinic: hand(g.clinic) }, doorAt: null,
     ops: { n: g.ops.count, t: g.ops.t, mine: g.inc?.id ?? null, call: (g.calling ?? asked)?.id ?? null, siren: g.siren && { id: g.siren.i.id, t: g.siren.t },
@@ -97,7 +98,7 @@ export function restore(g: Game, s: Snapshot) {
       ctx: i.ctx ? ({ ...i.ctx, script: null, stepActs: [], goal: '', target: null } satisfies Ctx) : undefined })), inc = (id: number | null) => list.find((i) => i.id === id) ?? null;
     g.ops.refill(list, s.ops.n, s.ops.t); if (s.ops.siren) { const i = inc(s.ops.siren.id); if (i) g.siren = { i, t: s.ops.siren.t, horn: true }; }
     // ---- vehículos
-    const M = s.moto, L = s.sled; g.moto.place(M[0], M[1], M[2]); g.sled.place(L.at[0], L.at[1], L.at[2]); g.sled.by = L.by; g.sled.load(L.loaded); g.staged = W(s.staged); g.vanWant = s.vanWant;
+    const M = s.moto, L = s.sled; g.moto.place(M[0], M[1], M[2]); { const q = s.spare ?? [SPARE.x, SPARE.z, SPARE.h]; g.putSpare(q[0], q[1], q[2]); } g.sled.place(L.at[0], L.at[1], L.at[2]); g.sled.by = L.by; g.sled.load(L.loaded); g.staged = W(s.staged); g.vanWant = s.vanWant;
     s.flags.forEach((f, i) => { const m = g.flags[i]; m.position.set(f[0], w.height(f[0], f[1]), f[1]); m.rotation.y = f[2]; m.visible = true; });
     g.heli.restore(s.heli); g.heliFor = s.heliFor; g.heliTo = { ...s.heliTo }; g.skiers.restore(s.crowd); g.locals.restore(s.locals); g.teams.forEach((t, i) => t.restore(s.teams[i], inc, who));
     // ---- entregas a medias: la misma maniobra, adelantada hasta donde iba
@@ -112,8 +113,8 @@ export function restore(g: Game, s: Snapshot) {
     else if (me.mode === 'drive') { g.set('drive'); d.chase.snap(g.moto); }
     else {
       // nunca dentro de una pared, de un árbol o bajo la nieve: se aparta lo justo y se apoya en el suelo
-      const p = { x, y: w.height(x, z), z }, v = { x: 0, z: 0 }; for (let n = 0; n < 8; n++) { w.push(p, 0.34, v); for (const o of d.phys.near(p.x, p.z) ?? []) { const dx = p.x - o.x, dz = p.z - o.z, D = Math.hypot(dx, dz) || 1e-3, R = o.r + 0.4; if (D < R) { p.x = o.x + (dx / D) * R; p.z = o.z + (dz / D) * R; } } }
-      if (me.in && !inRoom(p.x, p.z) && !inGarage(p.x, p.z) && inHall(p.x, p.z) < 0 && !inStation(p.x, p.z)) { p.x = x; p.z = z; }
+      const gone = !me.in && inWing(x, z, 0.5); /* partida anterior al ala norte: delante de las cocheras */ const p = { x: gone ? -43.4 : x, y: 0, z: gone ? 67.5 : z }, v = { x: 0, z: 0 }; p.y = w.height(p.x, p.z); for (let n = 0; n < 8; n++) { w.push(p, 0.34, v); for (const o of d.phys.near(p.x, p.z) ?? []) { const dx = p.x - o.x, dz = p.z - o.z, D = Math.hypot(dx, dz) || 1e-3, R = o.r + 0.4; if (D < R) { p.x = o.x + (dx / D) * R; p.z = o.z + (dz / D) * R; } } }
+      if (me.in && !inRoom(p.x, p.z) && !inGarage(p.x, p.z) && !inWing(p.x, p.z) && inHall(p.x, p.z) < 0 && !inStation(p.x, p.z)) { p.x = x; p.z = z; }
       if (me.mode === 'ski') { d.phys.reset(p.x, p.z, me.h); d.rig.reset(); g.set('ski'); d.phys.restoreFall(s.fall?.p); d.chase.snap(d.phys); if (g.sled.by === 'ski') d.phys.tow = g.sled.loaded ? 1 : 0.5; }
       else { g.walk.place(p.x, p.z, me.h); g.set('walk'); d.chase.snapWalk(g.walk, me.yaw); d.chase.tilt = me.tilt; }
     }

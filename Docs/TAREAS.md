@@ -44,7 +44,7 @@ Mundo abierto (rama `claude/alpine-v0.9-mundo`): guardado automático, choques, 
 | 1 | Personas y animaciones | En curso. Hay captura de movimiento al levantarse; el resto del movimiento sigue hecho por código |
 | 2 | Física de esquí, gravedad, choques y caídas | Probado. Falta tu aprobación |
 | 3 | Mundo abierto vivo, con rutinas que se guardan | En curso. Visitantes y personal probados; faltan más oficios y zonas |
-| 4 | Arquitectura, interiores, base y estación de telecabinas | En curso. Estación del valle probada; faltan la base grande, el restaurante y el helipuerto elevado |
+| 4 | Arquitectura, interiores, base y estación de telecabinas | En curso. Estación del valle y base de rescate ampliada con helipuerto elevado, probadas; falta el restaurante |
 | 5 | Iluminación y materiales | Pendiente. Detalle en `Docs/ALPINE_V09_VISUAL.md` |
 | 6 | Vehículos y material de rescate con interacción física | En curso. Ambulancia y camilla probadas; falta el resto |
 | 7 | Radio, emergencias, misiones abiertas y jornadas | En curso. Fase 1 de la v0.9 probada; faltan las siguientes |
@@ -60,7 +60,7 @@ Ninguna se marca como completada por añadir elementos superficiales.
 | 1 | Animaciones humanas de calidad, no movimientos robóticos | Pendiente | Movimiento hecho por código, sin captura de movimiento |
 | 2 | Tratamientos médicos con equipamiento visible sobre los pacientes | Pendiente | El material se elige y calma al paciente, pero no se ve colocado sobre él |
 | 3 | Ambulancia con interior realista y evacuación animada | Pendiente | Interior básico y evacuación con camilla; faltan detalle realista y animaciones de calidad |
-| 4 | Base de rescate mucho más grande, con dormitorios, garajes y helipuerto elevado | Pendiente | Base pequeña y helipuerto a nivel del suelo |
+| 4 | Base de rescate mucho más grande, con dormitorios, garajes y helipuerto elevado | Verificada automáticamente y visualmente. Falta tu aprobación | Ala norte de 25 × 18 m unida por dentro a la casa, y plataforma a 1,5 m con rampa (`scripts/base.mjs`) |
 | 5 | Restaurante alpino grande, explorable y lleno de NPC | Pendiente | No existe |
 | 6 | Telecabinas realistas y telesillas con operadores y pasajeros | Pendiente | Telecabina en marcha; no hay telesillas |
 | 7 | Mundo abierto con muchos más NPC y rutinas naturales | Pendiente | Pocos NPC, con rutinas sencillas |

@@ -38,6 +38,8 @@ export const G = {
   /** sombra de contacto de los suelos interiores */
   uAo: { value: null as THREE.Texture | null }, uAoR: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, uAoN: { value: 0 },
   /** interior de la base (caja en mundo) y encendido de sus lámparas */
+  /** edificios por dentro (x0, z0, x1, z1) y su tramo de altura: ahí ni nieva ni entra la ventisca */
+  uRoof: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(1e6, 1e6, 1e6, 1e6)) }, uRoofY: { value: [0, 1, 2, 3].map(() => new THREE.Vector2()) },
   uInMin: { value: new THREE.Vector3(1e6, 1e6, 1e6) },
   uInMax: { value: new THREE.Vector3(-1e6, -1e6, -1e6) },
 };
@@ -62,6 +64,8 @@ uniform sampler2D uBaked;
 uniform vec4 uArea;
 uniform sampler2D uFlood; uniform vec4 uFloodK;
 
+uniform vec4 uRoof[4]; uniform vec2 uRoofY[4];
+bool roofed(vec3 p){ for (int i = 0; i < 4; i++) { vec4 r = uRoof[i]; if (p.x > r.x && p.z > r.y && p.x < r.z && p.z < r.w && p.y > uRoofY[i].x && p.y < uRoofY[i].y) return true; } return false; }
 vec3 applyFog(vec3 c, vec3 wp){
   vec3 d = wp - cameraPosition;
   float dist = length(d);
@@ -75,7 +79,7 @@ vec3 applyFog(vec3 c, vec3 wp){
   float s = max(dot(v, uSunDir), 0.0);
   vec3 fc = uFogCol + uSunCol * (0.10 * pow(s, 5.0) + 0.05 * s);
   // ventisca: velo gris que se lo come todo a unas decenas de metros
-  od = od * vec3(0.72, 0.92, 1.25).y; vec3 T = exp(-od * vec3(0.783, 1.0, 1.359) - uStorm * uStorm * dist * 0.0135);
+  od = od * vec3(0.72, 0.92, 1.25).y; float gale = uStorm * uStorm * 0.0135; if (gale > 0.0 && roofed(cameraPosition) && roofed(wp)) gale = 0.0; vec3 T = exp(-od * vec3(0.783, 1.0, 1.359) - gale * dist);
   fc = mix(fc, vec3(0.62, 0.69, 0.80) * uDayK * (0.9 + 0.1 * v.y), uStorm);
   return c * T + fc * (1.0 - T);
 }
