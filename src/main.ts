@@ -3,7 +3,9 @@ import { HALL_LAMPS } from './world/lift';
 import * as THREE from 'three';
 import './ui/style.css';
 import { G, SUN_DIR } from './shaders';
-import { AREA, pisteAt } from './world/layout';
+import { AREA, pisteAt, RUNS } from './world/layout';
+import { JUMPS, LANES, PIECES } from './world/park';
+import { ROUTES } from './world/routes';
 import { HeightField, Terrain } from './world/terrain';
 import { makeNoiseTexture, makeSnowDetail } from './world/textures';
 import { Backdrop, makeSky } from './world/backdrop';
@@ -31,6 +33,8 @@ import { MISSIONS } from './game/missions';
 import { Shadows } from './world/shadows';
 import { buildPlaza, inPlaza } from './world/plaza';
 import { makePads, Nets, PAD_R } from './world/nets';
+import { buildPark, parkAt, Rails } from './world/rails';
+import { buildMarks } from './world/marks';
 import { SkierPhysics, type Controls, type Obstacle } from './player/physics';
 import { Figure } from './player/figure';
 import { Rig } from './player/rig';
@@ -111,6 +115,7 @@ async function boot() {
   for (const c of base.lift.circles) obstacles.push({ ...c, y: field.height(c.x, c.z), h: padded.includes(c) ? 2.4 : 12, ...(padded.includes(c) ? { r: PAD_R, kind: 'colchoneta' as const } : { kind: 'poste' as const }) });
   for (const c of padded) obstacles.push({ x: c.x, z: c.z, r: 0.5, y: field.height(c.x, c.z), h: 12, kind: 'poste' });
   const nets = new Nets(field); world.nets = nets; scene.add(nets.group);
+  const rails = new Rails(field), park = buildPark(field, rails, base.mat), marks = buildMarks(field, base.mat); world.rails = rails; world.metal = rails.solids(field); scene.add(park, marks.mesh); for (const q of marks.posts) obstacles.push({ ...q, y: field.height(q.x, q.z), r: 0.05, h: 2.4, kind: 'poste' });
   const phys = new SkierPhysics(world, obstacles.filter((o) => !(o.r === 0.1 && o.h < 1.6)));
 
   // ---------- interfaz
@@ -129,7 +134,7 @@ async function boot() {
     center: () => { if (playing()) game.center(); },
     reply: (i) => { if (!playing() || !hud.asking) return false; hud.pick(i); return true; },
   });
-  phys.nets = nets;
+  phys.nets = nets; phys.rails = rails;
   const game = new Game({ world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, van, people: tier.people, day });
   document.body.classList.toggle('has-touch', touch);
   $('bRadio').onclick = () => { if (playing()) game.radio(); };
@@ -322,7 +327,7 @@ async function boot() {
   // ganchos de prueba (scripts/)
   if (params.has('dev')) Object.assign(window, {
     game: {
-      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, saves, pisteAt, shift, snapshot, restore, voiceId, missing, clips, missions: MISSIONS,
+      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, saves, pisteAt, park: { JUMPS, LANES, PIECES, parkAt }, runs: RUNS, routes: ROUTES, marks: marks.list, shift, snapshot, restore, voiceId, missing, clips, missions: MISSIONS,
       get state() { return state; },
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },

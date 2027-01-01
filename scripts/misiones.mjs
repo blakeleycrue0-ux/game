@@ -17,7 +17,7 @@ const play = async (id) => {
     const m = MISSIONS.find((q) => q.id === id), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), cl = (v, a, b) => Math.max(a, Math.min(b, v));
     G.g.crowd = false; I.poll = () => {}; delete g.done[id]; g.begin(m);
     const set = (o) => Object.assign(I, { steer: 0, brake: 0, tuck: 0, jump: false, gas: 0, x: 0, y: 0, act: false, run: false }, o);
-    let last = '', prev = '', wp = 0, wq = 0, t = 0, stuck = 0, old = { x: 0, z: 0 }, turn = 0, hold = 0, rev = 0;
+    let last = '', prev = '', wp = 0, wq = 0, t = 0, stuck = 0, old = { x: 0, z: 0 }, turn = 0, hold = 0, rev = 0, still = 0;
     for (; t < 640; t += 1 / 30) {
       const T = g.target, p = g.pos, c = {}; const goal = g.goalText + ' [' + g.mode + ']';
       if (t % 20 < 0.03 && verboseP) log.push(`   ${t.toFixed(0)}s en ${p.x | 0},${p.z | 0} v${g.speed.toFixed(1)}`);
@@ -31,7 +31,7 @@ const play = async (id) => {
       let tx = T?.x ?? p.x, tz = T?.z ?? p.z;
       if (T?.r && g.sig) { tx = m.x; tz = m.z; } // el robot sí sabe seguir la señal
       const d = Math.hypot(tx - p.x, tz - p.z);
-      const useful = /Coger|Valorar|Poner|Abrir|Clavar|Subir a la camilla|Entregar|Atender|Asegurar|cuerda|mantas|Enganchar|Subir a la moto|Subir al helic|Llevar a bordo|esquís|Bajar de/.test(lab) && !(/Enganchar/.test(lab) && !/amilla|médico|helic|despacio|ambulancia/i.test(g.goalText)) && !(/Subir a la moto/.test(lab) && !(m.moto && (/moto/.test(g.goalText) || (g.sled.loaded && !/atiende/.test(g.goalText))))) && !(/esquís|Bajar de/.test(lab) && d > 12 && !g.stepActs.length)
+      const useful = /^Levantarse|Aceptar la mano|Recoger el|Coger|Valorar|Poner|Abrir|Arrastrar la camilla|Clavar|Subir a la camilla|Entregar|Atender|Asegurar|cuerda|mantas|Enganchar|Subir a la moto|Subir al helic|Llevar a bordo|esquís|Bajar de/.test(lab) && !(/Enganchar/.test(lab) && !/amilla|médico|helic|despacio|ambulancia/i.test(g.goalText)) && !(/Subir a la moto/.test(lab) && !(m.moto && (/moto/.test(g.goalText) || (g.sled.loaded && !/atiende/.test(g.goalText))))) && !(/esquís|Bajar de/.test(lab) && d > 12 && !g.stepActs.length)
         && !(m.moto && /Enganchar/.test(lab) && g.mode === 'walk');
       if (useful && g.speed < 2.6) c.act = Math.floor(hold) % 2 === 0 || !!g.cur?.hold; hold = useful ? hold + 0.5 : 0;
       const door = { x: DOOR.x, z: DOOR.z }, inn = inRoom(p.x, p.z), tin = inRoom(tx, tz), gar = inGarage(p.x, p.z), tgar = inGarage(tx, tz);
@@ -44,6 +44,7 @@ const play = async (id) => {
         if (m.moto && g.sled.loaded && !lab.includes('moto') && g.sled.by === 'moto') { tx = g.moto.pos.x; tz = g.moto.pos.z; }
         else if (g.sled.loaded && !g.sled.by && !m.moto) { const h = g.sled.hitch(); tx = h.x; tz = h.z; }
         else if (drop && !m.moto) { if (g.sled.by === null && m.evac !== 'cuerda') { const h = g.sled.hitch(); tx = h.x; tz = h.z; } else { if (!g.busy) g.swap(); } }
+        const lost = g.spill.items.length && !inn && !tin ? g.spill.nearest(p.x, p.z) : null; if (lost) { tx = lost.item.p.x; tz = lost.item.p.z; } // tras una caída fuerte, primero su material
         if (!c.act || !g.cur?.hold) { const a = Math.atan2(tx - p.x, -(tz - p.z)) + turn, y = G.chase.heading, q = Math.min(1, Math.hypot(tx - p.x, tz - p.z)); if (q > 0.25) { c.x = Math.sin(a - y) * q; c.y = Math.cos(a - y) * q; c.run = d > 5; } }
       } else {
         const drive = g.mode === 'drive', v = g.speed; let ax = tx, az = tz;
@@ -56,6 +57,7 @@ const play = async (id) => {
         if (v > vm || (d < 5 && !(drive && !g.sled.by))) c.brake = 1; else { c.tuck = v < 4 ? 1 : 0; c.gas = 1; }
         if (drive && !g.sled.by) { const q = g.sled.hitch(), dh = Math.hypot(q.x - p.x, q.z - p.z); if (dh < 3.6 && p.x > -44) { c.gas = 0; c.brake = v > 0.5 ? 1 : 0; } else if (v > 4) c.gas = 0; }
         if (lab === 'Quitarte los esquís' && !useful) c.act = false;
+        still = !drive && v < 0.5 && G.phys.mode === 'ski' ? still + 1 / 30 : 0; if (still > 6 && d < 45 && !g.sled.loaded) { still = 0; g.swap(); } // se ha pasado y la señal queda cuesta arriba: a pie
       }
       // atascado: rodea
       stuck += 1 / 30; if (Math.hypot(p.x - old.x, p.z - old.z) > 0.8 || g.busy || G.hud.open || /Aléjate|Pide|Espera|Quédate|trae la/.test(g.goalText)) { old = { x: p.x, z: p.z }; stuck = 0; turn *= 0.97; } if (stuck > 2.5) { turn = (Math.random() < 0.5 ? -1 : 1) * 1.1; stuck = 1; if (g.mode === 'drive') rev = 2.2; }
@@ -63,7 +65,7 @@ const play = async (id) => {
       if (lab !== prev) c.act = false; prev = lab;
       set(c); G.advance(1 / 30); g.present(1 / 30); G.hud.update(1 / 30); if (t % 2 < 0.03) await new Promise((r) => setTimeout(r));
     }
-    return { ok: !!g.done[id], t: g.time, calm: JSON.stringify(g.last), falls: g.falls, log, at: [g.pos.x | 0, g.pos.z | 0], lab: g.cur?.label };
+    return { ok: !!g.done[id], t: g.time, calm: JSON.stringify(g.last), falls: g.falls, log, at: [g.pos.x | 0, g.pos.z | 0], lab: g.done[id] ? g.cur?.label : `${g.cur?.label} ${g.mode}/${G.phys.mode} v${g.speed.toFixed(1)} t${t.toFixed(0)} rumbo${g.heading.toFixed(1)} hacia ${m.x | 0},${m.z | 0} faltan ${g.spill.items.map((q) => `${q.p.x | 0},${q.p.z | 0}`)} caídas ${g.falls}` };
   }, [id, process.argv.includes('--p'), every]).catch((e) => ({ ok: false, log: [e.message.slice(0, 900)], at: [] })); const bad = await page.evaluate(() => window.bad ?? 0); if (bad) errs.push(`${bad} reposiciones distintas`);
   console.log(r.ok && !errs.length ? 'OK  ' : 'MAL ', id, r.ok ? `${r.calm}` : `parado en ${r.at} «${r.lab}»`, errs.join('|')); if (!r.ok || errs.length) process.exitCode = 1;
   if (verbose || !r.ok) console.log(r.log.slice(-16).map((l) => '     ' + l).join('\n'));

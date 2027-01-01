@@ -24,7 +24,7 @@ const R = await p.evaluate((which) => {
     }
   }
   const L = g.skiers.list, near = (q, x, z) => { q.state = 'esqui'; q.near = false; q.path = []; q.cab = -1; q.sit = 0; q.spot = -1; q.halt = 0; q.mark = -2000; q.boss = null; q.pos.set(x, H(x, z), z); q.speed = 7; q.rig.reset(); q.mishap = 0; };
-  const away = () => { g.crowd = true; for (const q of L) { q.state = 'casa'; q.t = -1e6; q.on = false; } }, one = (q, x, z) => { q.on = true; near(q, x, z); return q; };
+  const away = () => { g.crowd = true; for (const q of L) { q.state = 'casa'; q.t = -1e6; q.on = false; } }, one = (q, x, z) => { q.on = true; q.route = G.routes[0]; near(q, x, z); return q; };
   const topple = (q, hard, dice) => { let n = 0; q.phys.dice = () => dice[Math.min(n++, dice.length - 1)]; q.phys.crash(hard); };
   if (which === 'visitantes') {
     g.walk.place(45, -300, 0); const X = G.pisteAt(-300)[0];

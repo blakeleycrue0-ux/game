@@ -9,11 +9,11 @@ export class Sled {
   readonly root = new THREE.Group();
   readonly pos = new THREE.Vector3();
   heading = 0;
-  by: 'ski' | 'moto' | null = null;
+  /** quién la lleva; 'mano': a pie, tirando de las varas */ by: 'ski' | 'moto' | 'mano' | null = null;
   loaded = false;
   readonly grips: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   private full: THREE.Mesh; private empty: THREE.Mesh;
-  private pitch = 0; private roll = 0;
+  private pitch = 0; private roll = 0; /** proa levantada al tirar a pie */ private nose = 0;
   constructor(private w: World, mat: THREE.Material) {
     this.full = new THREE.Mesh(sledCover(true), mat); this.empty = new THREE.Mesh(sledCover(false), mat);
     this.root.add(new THREE.Mesh(sledGeometry(), mat), this.full, this.empty);
@@ -33,9 +33,10 @@ export class Sled {
     const a = h(0.85, 0), b = h(-0.85, 0), l = h(0, -0.3), r = h(0, 0.3);
     this.pitch = damp(this.pitch, (a - b) / 1.7, 14, dt); this.roll = damp(this.roll, (r - l) / 0.6, 10, dt);
     this.pos.y = damp(this.pos.y, (a + b + l + r) / 4 + 0.01, 24, dt);
+    this.nose = damp(this.nose, this.by === 'mano' ? 0.11 : 0, 5, dt);
     // base ortonormal: -Z hacia delante
-    Z.set(-s, -this.pitch, -c).normalize(); X.set(-c, this.roll, s).normalize(); Y.crossVectors(Z, X).normalize(); X.crossVectors(Y, Z);
-    this.root.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z)); this.root.position.copy(this.pos); this.root.updateMatrixWorld();
+    Z.set(-s, -this.pitch - this.nose, -c).normalize(); X.set(-c, this.roll, s).normalize(); Y.crossVectors(Z, X).normalize(); X.crossVectors(Y, Z);
+    this.root.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z)); this.root.position.copy(this.pos); this.root.position.y += this.nose * 0.8; this.root.updateMatrixWorld();
     for (const i of [0, 1]) this.grips[i].set(i ? SLED.hx : -SLED.hx, SLED.hy, SLED.hz).applyMatrix4(this.root.matrixWorld);
   }
 }

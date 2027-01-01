@@ -1,3 +1,4 @@
+import { CUT, runsNear } from './runs';
 import * as THREE from 'three';
 import { AREA, heightAt, iceAt, PADS, pisteAt, trailAt, trailExists, type Surface } from './layout';
 import { clamp, clamp01, smoothstep } from '../core/math';
@@ -18,7 +19,7 @@ export class HeightField {
 
   /** Genera por franjas para poder pintar el progreso de carga. */
   *generate(): Generator<number> {
-    const s: Surface = { groom: 0, edge: 0 };
+    const s: Surface = { groom: 0, edge: 0, main: 0 };
     for (let j = 0; j < this.nz; j++) {
       for (let i = 0; i < this.nx; i++) {
         const k = j * this.nx + i;
@@ -33,7 +34,7 @@ export class HeightField {
         const x = AREA.x0 + i * 2, z = AREA.z0 + j * 2, o = (j * this.sx + i) * 4;
         let t = 0;
         for (const p of PADS) t = Math.max(t, smoothstep(4, -3, Math.max(Math.abs(x - p.x) - p.hx, Math.abs(z - p.z) - p.hz)));
-        this.surf[o] = 255 * iceAt(x, z, this.groomAt(x, z)) * (1 - t);
+        this.surf[o] = runsNear(x, z).some((h) => CUT[h.run].id === 'park' && h.d < h.h + 2) ? 0 : 255 * iceAt(x, z, this.groomAt(x, z)) * (1 - t); // el snowpark se prepara cada noche: sin placas
         this.surf[o + 1] = 255 * t;
         this.surf[o + 3] = 255;
       }
@@ -176,6 +177,7 @@ export class Terrain {
       const [px, ph] = pisteAt(z);
       let lat = x - px;
       if (trailExists(z) > 0 && Math.abs(lat) > ph + 3) lat = x - trailAt(z)[0];
+      if (Math.abs(lat) > ph) for (const h of runsNear(x, z)) if (h.d < h.h + 3 && h.d < Math.abs(lat) + 2) lat = h.side * h.d;
       v[o++] = x; v[o++] = y; v[o++] = z; v[o++] = lat;
     };
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) put(c.x + i * st, c.z + j * st, 0);

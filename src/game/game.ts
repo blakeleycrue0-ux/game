@@ -1,4 +1,5 @@
 /** Reglas del juego: modos (a pie, esquís, moto), acciones por contexto y guion de cada rescate. */
+import { CUT, runsNear } from '../world/runs';
 import * as THREE from 'three';
 import type { Input } from '../core/input';
 import type { Sound } from '../core/audio';
@@ -108,7 +109,7 @@ export class Game {
     const fb = new Builder(); fb.tube([0, 0, 0], [0, 0.75, 0], 0.015, M.metal, 0x2a2d31, 6); fb.box(-0.02, 0.42, 0, 0.02, 0.74, 0.38, M.fabric, 0xff6a12); fb.tube([0, 0.75, 0], [0, 0.82, 0], 0.03, M.light, 0xff9320, 8); const fg = fb.geometry();
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(fg, base.mat); m.visible = false; this.flags.push(m); scene.add(m); }
     scene.add(this.sled.root, this.motoRoot, this.heli.root, this.heli.fx.group, this.rope);
-    d.phys.walls = (p, v) => w.push(p, 0.32, v);
+    d.phys.walls = (p, v) => w.push(p, 0.32, v, 1.7, false);
     this.teams = (['Bravo', 'Charlie'] as const).map((n) => new Team(n, this.host(n), scene, sm, base.mat)); this.teams[0].mate = this.teams[1]; this.teams[1].mate = this.teams[0];
     this.skiers.onHurt = (p, n) => this.accident(p, n); this.skiers.onKnock = (x, z, v) => { const r = this.dist(x, z); if (r < 45) d.sound.knock((v / 9) / (1 + r / 9)); };
     this.load(); this.park(true);
@@ -557,10 +558,10 @@ export class Game {
     // ---- a la camilla
     if (this.at < 8) {
     this.goal('Sube al paciente a la camilla', { x: m.x, z: m.z });
-    let far = false;
+    let far = ''; // el marcador señala la camilla hasta que la llevas contigo; entonces, al paciente
     for (;;) {
       const close = Math.hypot(this.sled.pos.x - p.pos.x, this.sled.pos.z - p.pos.z) < 11;
-      if (!close && !far) { far = true; this.goal('Trae la camilla junto al paciente', { x: this.sled.pos.x, z: this.sled.pos.z, label: 'Camilla' }); }
+      const has = this.sled.by ? 'si' : 'no'; if (!close && far !== has) { far = has; this.goal('Trae la camilla junto al paciente', this.sled.by ? { x: m.x, z: m.z } : { x: this.sled.pos.x, z: this.sled.pos.z, label: 'Camilla' }); }
       if (close) break; yield;
     }
     this.goal('Sube al paciente a la camilla', { x: m.x, z: m.z });
@@ -766,7 +767,9 @@ export class Game {
       talk('Operadora', this.crew[0], ['El plano está en la pared. Los avisos entran por esta emisora.', 'Hoy hay placas de hielo en la azul. Frena antes de las palas.']);
       talk('Mecánico', this.crew[1], ['La moto está a punto. Con la camilla enganchada frena bastante peor.', 'Si te quedas sin nieve pisada, no sueltes el gas.']);
       if (this.locals.on) for (const q of this.locals.list) if (q.on && q.down <= 0 && this.dist(q.pos.x, q.pos.z) < 2) { const l = q.role.say; if (l) a.push({ x: q.pos.x, z: q.pos.z, r: 1.7, label: 'Hablar', prio: -1, run: () => hud.note(`${q.role.name}: ${l[Math.floor(this.day / 7) % l.length]}`, 4) }); }
-      if (!this.inside && this.nearHitch(2.2)) a.push({ x: this.sled.pos.x, z: this.sled.pos.z, r: 9, label: 'Enganchar la camilla', prio: 1, run: () => this.skisOn(true) });
+      if (!this.inside && this.nearHitch(2.2)) { // si se ha pasado del paciente, con esquís no la sube: se arrastra a pie
+        const q = this.patient.pos, up = /^Trae la camilla/.test(this.goalText) && q.y > this.sled.pos.y + 0.4; if (!/^Sube al paciente/.test(this.goalText)) a.push({ x: this.sled.pos.x, z: this.sled.pos.z, r: 9, label: up ? 'Arrastrar la camilla' : 'Enganchar la camilla', prio: 1, run: () => { if (up) { this.sled.by = 'mano'; this.haul = { t: 0, back: 0.34 }; } else this.skisOn(true); } }); }
+      if (this.sled.by === 'mano') a.push({ x: p.x, z: p.z, r: 1, label: 'Soltar la camilla', prio: 1, run: () => { this.sled.by = null; } });
       if (Math.hypot(this.moto.pos.x - p.x, this.moto.pos.z - p.z) < 2.0) a.push({ x: this.moto.pos.x, z: this.moto.pos.z, r: 2.4, label: 'Subir a la moto', prio: 2, run: () => this.mount() });
       const cab = this.door(); if (cab >= 0) { const q = this.d.base.lift.point(cab, 0.9, 0); a.push({ x: q.x, z: q.z, r: 3, label: 'Subir a la cabina', prio: 1, run: () => this.enter(cab) }); }
     } else if (m === 'ride') {
@@ -830,7 +833,7 @@ export class Game {
       if (this.sled.loaded && this.sled.by && this.moto.speed > 11.5) this.hurt((this.moto.speed - 11.5) * 1.8 * dt);
     } else if (this.mode === 'walk') {
       const w = this.walk, pr = this.prep; if (pr && (pr.t += dt) > (pr.on ? 0.95 : 0.7)) { this.prep = null; if (pr.on) { this.skisOn(); return this.after(dt); } } w.act = this.trip0.t > 0 ? (this.trip0.t > 1.9 ? 'lie' : this.trip0.t > 0.7 ? 'hurt' : 'kneel') : pr || this.pick ? 'work' : this.busy ?? (this.radioT > 0 ? 'radio' : 'stand');
-      const y = this.d.chase.heading, s = Math.sin(y), k = -Math.cos(y), stay = lock || this.busy || pr || this.pick, ix = stay ? 0 : input.x, iy = stay ? 0 : input.y;
+      const y = this.d.chase.heading, s = Math.sin(y), k = -Math.cos(y), stay = lock || this.busy || pr || this.pick || this.haul?.t! >= 0, ix = stay ? 0 : input.x, iy = stay ? 0 : input.y;
       w.step(dt, s * iy - k * ix, k * iy + s * ix, input.run, input.sprint, input.low);
       if (w.speed > 0.3) { this.stride += w.speed * dt; const L = lerp(0.68, 1.15, smoothstep(1.6, 3.6, w.speed)); if (this.stride > L) { this.stride = 0; this.foot ^= 1; const h = w.heading, e = this.foot ? 0.10 : -0.10; if (!this.inside) tracks.print(w.pos.x + Math.cos(h) * e, w.pos.z + Math.sin(h) * e, h); sound.step(w.speed > 2.4, this.inside); } }
     }
@@ -886,7 +889,7 @@ export class Game {
   private fell(speed: number) { const { hud, input, phys } = this.d; if (!speed) return; this.falls++; this.drops++; if (this.free) this.free.falls++; const n = +phys.lost[0] + +phys.lost[1]; hud.note(n > 1 ? 'Han saltado los dos esquís' : n ? 'Ha saltado un esquí' : phys.lostPoles ? 'Has perdido los bastones' : 'Al suelo', 3); input.pad.rumble(0.9, 0.7, 320); this.hurt(34); }
   /** Un visitante no se levanta tras un choque: se abre un aviso con esa misma persona. */
   private accident(p: Person, level: 1 | 2) {
-    if (this.free || this.d.hud.asking || this.ops.active.length > 2) return false; const m = { ...caseAt(level > 1 ? 5 : 1, p.pos.z, 0), x: p.pos.x, z: p.pos.z, friend: false }, i = this.ops.open(m, this.d.day.clock); i.patients = [p]; i.due = this.ops.t + 26; this.crash = i; if (!this.mission) this.d.hud.note('Hay un herido. Avisa a Central', 4); return true;
+    if (this.free || this.d.hud.asking || this.ops.active.length > 2) return false; const m = { ...caseAt(level > 1 ? 5 : 1, p.pos.z, 0), x: p.pos.x, z: p.pos.z, friend: false }, on = runsNear(p.pos.x, p.pos.z).filter((h) => h.d < h.h + 4).sort((a, b) => a.d - b.d)[0]; if (on && Math.abs(p.pos.x - pisteAt(p.pos.z)[0]) > pisteAt(p.pos.z)[1]) m.place = `Pista ${CUT[on.run].n}, ${CUT[on.run].name}`; const i = this.ops.open(m, this.d.day.clock); i.patients = [p]; i.due = this.ops.t + 26; this.crash = i; if (!this.mission) this.d.hud.note('Hay un herido. Avisa a Central', 4); return true;
   }
   /** último accidente presenciado, sin comunicar */ crash: Incident | null = null;
   /** El jugador lo comunica desde el sitio y se queda con el aviso. */
@@ -939,13 +942,27 @@ export class Game {
     const s = this.sled, { rig, tracks, phys } = this.d, moving = this.speed > 0.3;
     if (s.by === 'ski' && this.mode === 'ski') {
       const f = [Math.sin(phys.heading), -Math.cos(phys.heading)]; s.pull(phys.pos.x - f[0] * 0.30, phys.pos.z - f[1] * 0.30); rig.tow = s.grips;
-    } else { rig.tow = null; if (s.by === 'moto') { const m = this.moto; s.pull(m.pos.x - Math.sin(m.heading) * 1.56, m.pos.z + Math.cos(m.heading) * 1.56); } }
-    s.update(dt);
+    } else if (s.by === 'mano' && this.mode === 'walk') { const q = this.patient.pos; rig.tow = null; this.hauling(dt); if (Math.hypot(s.pos.x - q.x, s.pos.z - q.z) < 5) s.by = null;
+    } else { rig.tow = null; if (s.by === 'mano') s.by = null; this.haul = null; if (s.by === 'moto') { const m = this.moto; s.pull(m.pos.x - Math.sin(m.heading) * 1.56, m.pos.z + Math.cos(m.heading) * 1.56); } }
+    s.update(dt); const hand = s.by === 'mano'; this.walk.drag = hand ? 0.35 : 0; this.walk.hands = hand ? s.grips : null; this.walk.hold = damp(this.walk.hold, hand && this.haul && this.haul.t > 0.01 || this.haul?.t! < 0 ? 1 : 0, 8, dt);
     if (s.by && moving) { const h = s.heading; tracks.trail('sled', s.pos.x, s.pos.z, Math.sin(h), -Math.cos(h), 0.30, 0.5); } else if (!s.by) tracks.cut('sled');
     if (this.sled.loaded) {
       const p = this.patient; p.act = 'lie'; p.heading = s.heading; p.tilt = this.tiltQ(s);
       p.pos.copy(this.v.set(0, 0.10, -0.02).applyMatrix4(s.root.matrixWorld));
     }
+  }
+  /** Camilla a mano: `t` ≥ 0 mientras se coloca (ir a las varas y girarla hacia arriba), -1 tirando; `back`: del cuerpo a las varas. */
+  private haul: { t: number; back: number } | null = null;
+  private hauling(dt: number) {
+    const H = (this.haul ??= { t: -1, back: 0.34 }), s = this.sled, w = this.walk, q = this.patient.pos;
+    if (H.t >= 0) {
+      const h = s.hitch(this.v), X = h.x + Math.sin(s.heading) * H.back, Z = h.z - Math.cos(s.heading) * H.back, d = Math.hypot(X - w.pos.x, Z - w.pos.z), turn = wrapAngle(Math.atan2(q.x - s.pos.x, s.pos.z - q.z) - s.heading), da = wrapAngle(s.heading - w.heading);
+      if (H.t === 0) { const k = Math.min(1, (1.1 * dt) / Math.max(d, 1e-4)); w.pos.x += (X - w.pos.x) * k; w.pos.z += (Z - w.pos.z) * k; w.heading = wrapAngle(w.heading + clamp(da, -2.6 * dt, 2.6 * dt)); w.speed = d > 0.05 ? 1.1 : 0; if (d < 0.02 && Math.abs(da) < 0.05) H.t = 0.02; } // hasta las varas
+      else { H.t += dt; const r = clamp(turn * 3, -0.5, 0.5) * smoothstep(0.35, 0.9, H.t); s.heading = wrapAngle(s.heading + r * dt); const e = s.hitch(this.v); w.pos.x = e.x + Math.sin(s.heading) * H.back; w.pos.z = e.z - Math.cos(s.heading) * H.back; w.heading = s.heading; w.speed = Math.abs(r) * 2.3; if (Math.abs(turn) < 0.06) H.t = -1; } // la gira paso a paso
+      w.pos.y = damp(w.pos.y, this.d.world.height(w.pos.x, w.pos.z), 22, dt);
+    } else s.pull(w.pos.x - Math.sin(w.heading) * H.back, w.pos.z + Math.cos(w.heading) * H.back);
+    // en cuesta las varas se vencen hacia atrás: se acerca lo justo para llevarlas junto a las caderas
+    const gx = (s.grips[0].x + s.grips[1].x) / 2 - w.pos.x, gz = (s.grips[0].z + s.grips[1].z) / 2 - w.pos.z, b = -gx * Math.sin(w.heading) + gz * Math.cos(w.heading); if (H.t !== 0) H.back = clamp(H.back + clamp(0.16 - b, -0.5, 0.5) * 3 * dt, -0.6, 0.5);
   }
   private q = new THREE.Quaternion();
   /** Orientación de la camilla sin el rumbo, que ya lo pone la figura. */

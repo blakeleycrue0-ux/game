@@ -12,7 +12,7 @@ Estados: PENDIENTE · EN DESARROLLO · IMPLEMENTADA SIN VERIFICAR · VERIFICADA 
 | 3b | Caídas, esquís que se sueltan, levantarse y ayuda | VERIFICADA AUTOMÁTICAMENTE y en vídeo (falta tu aprobación) |
 | 4 | Redes naranjas y colchonetas | VERIFICADA VISUALMENTE (falta tu aprobación) |
 | 5 | Focos e iluminación nocturna | PENDIENTE |
-| 6 | Snowpark y más pistas verdes, azules, rojas y negras | EN DESARROLLO |
+| 6 | Snowpark y más pistas verdes, azules, rojas y negras | VERIFICADA AUTOMÁTICAMENTE y en vídeo (falta cerrar pistas y tu aprobación) |
 | 7 | Estación de telecabinas (referencias de Sierra Nevada recibidas) | PENDIENTE |
 | 8 | Señalización y mantenimiento | PENDIENTE |
 | 9 | Optimización y pruebas completas | PENDIENTE |
@@ -82,6 +82,8 @@ Los lejanos se simulan con una versión sencilla. Aparecen y desaparecen solo fu
 
 **Fallo corregido de paso:** si Central no podía abrir más avisos, un visitante golpeado se quedaba tumbado para siempre.
 
+**Camilla a pie:** si te pasas del paciente con la camilla, con esquís no se puede subir de vuelta. Ahora la giras y la arrastras a pie. Antes la misión se podía quedar atascada. Prueba: `node scripts/parque.mjs arrastre`.
+
 **Falta:** el vuelo de la caída, antes de tocar el suelo, sigue siendo física y código.
 
 ## 4 · Redes y colchonetas
@@ -104,3 +106,37 @@ A pie y en moto la red cede un palmo y para. Los visitantes cercanos usan la mis
 Capturas y vídeos: `Docs/Capturas/v0.9/Mundo/03_redes`.
 
 **Falta:** redes en los remontes y en zonas cerradas, que irán con la nueva estación (7) y la señalización (8). Las balizas de pista todavía no reaccionan al golpe.
+
+## 6 · Pistas y snowpark
+
+| Nº | Pista | Nivel | Longitud | Desnivel | Pendiente media / máxima |
+|---|---|---|---|---|---|
+| 1 | La Vaguada | azul | 1304 m | 347 m | 27 % / 41 % |
+| 2 | La Variante | roja | 569 m | 162 m | 29 % / 46 % |
+| 3 | Los Enebros | verde | 778 m | 126 m | 16 % / 24 % |
+| 4 | La Canal | negra | 977 m | 254 m | 26 % / 73 % |
+| 5 | El Mirador | verde | 897 m | 207 m | 23 % / 32 % |
+| 6 | La Solana | azul | 728 m | 196 m | 27 % / 48 % |
+| 7 | El Barranco | roja | 810 m | 219 m | 27 % / 45 % |
+| 8 | Snowpark | snowpark | 476 m | 135 m | 28 % / 42 % |
+| 9 | El Tubo | negra | 498 m | 136 m | 27 % / 45 % |
+
+Cada pista sale de otra y llega a otra. Tienen rótulo de entrada con número, nombre y dificultad, flechas en los desvíos, discos en los bordes y redes en las curvas exteriores cerradas. El plano de la estación las dibuja todas.
+
+**Snowpark:** tres líneas (pequeña, media y grande) con nueve saltos y doce piezas: cajones, barandillas y tubos, rectos, quebrados, curvos y en arcoíris.
+
+| Qué | Cómo |
+|---|---|
+| Saltos | Son nieve con forma. El vuelo sale de la velocidad y de la rampa, sin trayectoria preparada: de 2 a 16 m |
+| Barandillas | Te subes si llegas a su altura y alineado. Hay que mantener el equilibrio; si lo pierdes, te caes. También se puede saltar desde ellas |
+| Choque | De lado o de frente no se atraviesan |
+| Visitantes | Eligen línea según su nivel, esperan turno arriba, saltan, usan las piezas y a veces se caen |
+| Guardado | Cada visitante recupera su pista. Si guardas encima de una barandilla, vuelves de pie en el mismo punto |
+
+**Comprobado:** `node scripts/parque.mjs piezas`, `saltos`, `gente`, `turno`, `pistas` y `guardar`. Un esquiador prudente baja las siete combinaciones de pista sin caerse. Coste: mismas llamadas de dibujo que antes y algo menos de triángulos. Vídeos: `Docs/Capturas/v0.9/Mundo/06_pistas`.
+
+**Fallos corregidos de paso:** grupos que se quedaban parados para siempre esperando a un compañero descolocado; un visitante que iba a ayudar y acababa subiendo la ladera a pie cientos de metros; esquiadores empujando sin fin contra un árbol; personal atravesando las mesas de la terraza; visitantes que, tras caer fuera de la pista, bajaban un rato entre los árboles (ahora frenan, se quitan los esquís, vuelven andando a la pista y se los calzan); y gente que se calzaba los esquís entre las mesas. Pruebas nuevas: `node scripts/atascos.mjs` (unos 1.400 minutos simulados sin bloqueos de más de 100 s; con máquina lenta la prueba simula menos tiempo) y `node scripts/gente.mjs mesas`.
+
+**Cambio en una prueba anterior:** la de choques con árboles exigía caída a partir de 36 km/h. Con el terreno nuevo un caso llega al árbol de refilón, con 3,9 m/s de golpe, y solo frena, que es lo previsto por debajo de 4,2 m/s. La prueba ahora mira la fuerza del golpe. Sigue exigiendo que ninguno se atraviese.
+
+**Falta:** abrir y cerrar pistas y guardarlo, trucos en el aire y cañones de nieve.

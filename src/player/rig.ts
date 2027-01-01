@@ -326,18 +326,18 @@ export class Rig {
   update(dt: number, p: SkierPhysics) {
     this.t += dt;
     const t = this.t, v = p.speed, m = this.m;
-    const ski = p.mode === 'ski', inAir = p.mode === 'air';
+    const rail = p.mode === 'rail', ski = p.mode === 'ski' || rail, inAir = p.mode === 'air';
     if (p.crashed) { this.fallSide = p.side; this.fallYaw = this.roll = 0; }
     if (p.lie !== 'esquis' && (p.mode === 'fall' || p.mode === 'down' || p.mode === 'getup')) { this.ground(dt, p, p.lie); return; }
 
     // ---------- objetivos
     const lat = clamp(p.latAcc / 9.81, -1.35, 1.35);
-    const lean = this.lean.step(ski ? (Math.atan(lat) * 0.80 + p.edge * 0.10) * smoothstep(1.5, 7, v) + Math.cos(p.wobbleT * 7) * 0.34 * p.wobble * p.wobbleSide : p.steer * 0.10, dt);
+    const lean = this.lean.step(rail ? p.lean * 0.42 : ski ? (Math.atan(lat) * 0.80 + p.edge * 0.10) * smoothstep(1.5, 7, v) + Math.cos(p.wobbleT * 7) * 0.34 * p.wobble * p.wobbleSide : p.steer * 0.10, dt);
     const fast = smoothstep(5, 9, v);
     const hockey = p.brake * fast, snow = p.brake * (1 - fast);
-    const skiYaw = this.skiYaw.step(ski ? p.stopSide * hockey * 1.12 : 0, dt);
+    const skiYaw = this.skiYaw.step(rail ? p.slide * 1.42 : ski ? p.stopSide * hockey * 1.12 : 0, dt);
     const wedge = this.wedge.step(ski ? snow : 0, dt);
-    const edge = this.edge.step(ski ? lean * 1.12 + p.steer * 0.12 - p.stopSide * hockey * 0.52 : 0, dt);
+    const edge = this.edge.step(rail ? -p.slide * 0.06 : ski ? lean * 1.12 + p.steer * 0.12 - p.stopSide * hockey * 0.52 : 0, dt);
     this.edgeAngle = edge;
     const tuckT = p.tuck * smoothstep(5.5, 9, v) * (ski ? 1 : 0.4);
     const tuck = this.tuck.step(tuckT, dt);
@@ -379,7 +379,7 @@ export class Rig {
     const rel = (f: number, r: number, u: number) => V().addScaledVector(F, f).addScaledVector(R, r).addScaledVector(U, u);
 
     // ---------- esquís
-    const stance = 0.142 + 0.022 * smoothstep(5, 18, v) + 0.20 * wedge + 0.05 * Math.abs(lean) + 0.03 * hockey;
+    const stance = 0.142 + 0.022 * smoothstep(5, 18, v) + 0.20 * wedge + 0.05 * Math.abs(lean) + 0.03 * hockey + (rail ? 0.11 * Math.abs(Math.sin(skiYaw)) : 0);
     const feet = pose.foot;
     const q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
     for (const i of [0, 1]) {
@@ -393,7 +393,7 @@ export class Rig {
       const gy = this.field.height(w.x, w.z);
       let roll = edge + (i ? 1 : -1) * wedge * -0.22;
       if (air > 0.01 || fall > 0.01) nrm.lerp(U, clamp01(air + ff)).normalize();
-      w.y = lerp(gy, C.y + off.y, clamp01(air + (inAir ? 1 : 0)));
+      w.y = lerp(gy, C.y + off.y, clamp01(air + (inAir || rail ? 1 : 0)));
       // recogida de piernas en el aire
       w.addScaledVector(U, 0.10 * air * smoothstep(0.1, 0.4, p.airT));
       w.addScaledVector(nrm, Math.abs(Math.sin(roll)) * 0.036 + 0.006);

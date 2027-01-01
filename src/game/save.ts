@@ -29,7 +29,7 @@ export interface Snapshot {
   sky: { hour: number; day: number; storm: number; stormTo: number };
   shift: { jobs: number; shifts: number; news: number; swept: boolean; drops: number; helped: number; skip: string[]; rounds: number; callT: number; chatT: number; chats: number };
   done: Record<string, number>; best: number;
-  moto: V3; sled: { at: V3; by: 'ski' | 'moto' | null; loaded: boolean }; flags: V3[]; staged: string | Mission | null; van: { state: 'fuera' | 'llega' | 'parada' | 'sale'; s: number; speed: number; hush: number }; vanWant: boolean;
+  moto: V3; sled: { at: V3; by: 'ski' | 'moto' | 'mano' | null; loaded: boolean }; flags: V3[]; staged: string | Mission | null; van: { state: 'fuera' | 'llega' | 'parada' | 'sale'; s: number; speed: number; hush: number }; vanWant: boolean;
   heli: ReturnType<Game['heli']['save']>; heliFor: Unit | null; heliTo: { x: number; z: number };
   hands: Record<'amb' | 'air' | 'clinic', Hand>; doorAt: V3 | null;
   ops: { n: number; t: number; list: Inc[]; mine: number | null; call: number | null; siren: { id: number; t: number } | null };

@@ -2,6 +2,7 @@
 import { length, travel, type Lie } from './mocap';
 import { clamp, clamp01, damp, lerp, smoothstep, wrapAngle } from '../core/math';
 import type { Barrier, Nets } from '../world/nets';
+import type { Rail, Rails } from '../world/rails';
 
 export interface Ground {
   height(x: number, z: number): number;
@@ -13,8 +14,8 @@ export interface Obstacle { x: number; y: number; z: number; r: number; h: numbe
 export type Kind = 'arbol' | 'roca' | 'poste' | 'colchoneta';
 export interface Controls { steer: number; brake: number; tuck: number; jump: boolean }
 
-/** `down`: quieto en la nieve hasta que decide levantarse */
-export type Mode = 'ski' | 'air' | 'fall' | 'down' | 'getup';
+/** `rail`: deslizando sobre una pieza del snowpark. `down`: quieto en la nieve hasta que decide levantarse */
+export type Mode = 'ski' | 'air' | 'rail' | 'fall' | 'down' | 'getup';
 export const fallen = (m: Mode) => m === 'fall' || m === 'down' || m === 'getup';
 
 const G = 9.81;
@@ -54,13 +55,14 @@ export class SkierPhysics {
   /** colisión con construcciones: devuelve la velocidad del golpe */
   walls: ((p: Vec, v: Vec) => number) | null = null;
   /** redes de seguridad */ nets: Nets | null = null; private held: { b: Barrier; side: number } | null = null; /** cuánto cede la red */ netDepth = 0;
-  /** último golpe contra algo fijo, con su tipo */ struck: { kind: Kind | 'red' | 'muro'; hard: number } | null = null;
+  /** snowpark: piezas, pieza en curso, sentido, recorrido y equilibrio −1..1 (+ a la derecha) */ rails: Rails | null = null; on: Rail | null = null; private dir = 1; private along = 0; lean = 0; private leanV = 0; get leanSpeed() { return this.leanV; } /** esquís cruzados sobre la pieza: 0 rectos */ slide: -1 | 0 | 1 = 0; /** metros deslizados en la última pieza y cómo acabó */ rode = { m: 0, ok: false }; private slipped = false; private free = 0;
+  /** último golpe contra algo fijo, con su tipo */ struck: { kind: Kind | 'red' | 'muro' | 'barandilla'; hard: number } | null = null;
   private jumpHeld = 0;
   private grid: Map<number, Obstacle[]> = new Map();
   private n = new Vec(0, 1, 0);
 
   constructor(private g: Ground, obstacles: Obstacle[], share?: SkierPhysics) {
-    if (share) { this.grid = share.grid; this.nets = share.nets; }
+    if (share) { this.grid = share.grid; this.nets = share.nets; this.rails = share.rails; }
     for (const o of obstacles)
       for (let i = Math.floor((o.x - (o.brush ?? o.r) - 1) / 8); i <= Math.floor((o.x + (o.brush ?? o.r) + 1) / 8); i++)
         for (let j = Math.floor((o.z - (o.brush ?? o.r) - 1) / 8); j <= Math.floor((o.z + (o.brush ?? o.r) + 1) / 8); j++) {
@@ -80,7 +82,7 @@ export class SkierPhysics {
   /** acaba de caerse y nadie lo ha atendido todavía */
   fresh = false;
   reset(x: number, z: number, heading = 0) {
-    this.fresh = false;
+    this.fresh = this.slipped = false; this.on = null; this.slide = 0; this.lean = 0;
     this.pos.set(x, this.g.height(x, z), z);
     this.vel.set(0, 0, 0);
     this.heading = heading;
@@ -94,9 +96,9 @@ export class SkierPhysics {
     this.modeT += dt;
     this.landed = 0; this.crashed = 0;
     this.impact = damp(this.impact, 0, 5, dt);
-    const active = this.mode === 'ski' || this.mode === 'air';
+    const active = (this.mode === 'ski' || this.mode === 'rail') || this.mode === 'air';
     let st = active ? c.steer : 0;
-    if (this.wobble > 0) { this.wobbleT += dt; this.wobble = Math.max(0, this.wobble - dt / 1.4); st = clamp(st * (1 - 0.6 * this.wobble) + Math.cos(this.wobbleT * 7) * 0.6 * this.wobble * this.wobbleSide, -1, 1); }
+    if (this.wobble > 0 && this.mode !== 'rail') { this.wobbleT += dt; this.wobble = Math.max(0, this.wobble - dt / 1.4); st = clamp(st * (1 - 0.6 * this.wobble) + Math.cos(this.wobbleT * 7) * 0.6 * this.wobble * this.wobbleSide, -1, 1); }
     // el cuerpo tiene masa: cuanto más rápido, más cuesta cargar el canto; soltarlo es algo más ágil
     const quick = 1 - smoothstep(5, 24, this.vel.len());
     this.steer = damp(this.steer, st, Math.abs(st) > Math.abs(this.steer) && st * this.steer >= 0 ? lerp(3.9, 5.6, quick) : lerp(5.4, 7.6, quick), dt);
@@ -105,13 +107,15 @@ export class SkierPhysics {
     this.tuck = damp(this.tuck, active ? c.tuck * (1 - c.brake) : 0, 4, dt);
     this.groom = damp(this.groom, this.g.groomAt(this.pos.x, this.pos.z), 10, dt);
     this.ice = damp(this.ice, this.g.iceAt?.(this.pos.x, this.pos.z) ?? 0, 8, dt);
-    if (this.mode === 'air') this.air(dt, c);
+    if (this.mode === 'rail') this.grind(dt, c);
+    else if (this.mode === 'air') this.air(dt, c);
     else this.ground(dt, c);
     // lo que notan las piernas: aceleración vertical más la de la curva
     const ay = clamp((this.vel.y - this.vy0) / dt, -12, 28); this.vy0 = this.vel.y;
     this.load = damp(this.load, this.mode === 'air' ? 0 : clamp(Math.hypot(1 + ay / G, this.latAcc / G), 0.1, 2.6), 9, dt);
     this.net();
     this.collide();
+    if (this.rails) this.metal(dt);
   }
 
   private ground(dt: number, c: Controls) {
@@ -266,6 +270,43 @@ export class SkierPhysics {
     this.mode = 'air'; this.modeT = 0; this.airT = 0; this.crouch = 0; this.push = 0;
   }
 
+  /** Engancharse a una pieza, o chocar con ella si se llega por debajo de la superficie. */
+  private metal(dt: number) {
+    const { pos, vel, mode } = this; if (mode === 'rail' || mode === 'down' || mode === 'getup') return; this.free = Math.max(0, this.free - dt);
+    const q = this.rails!.at(pos.x, pos.z, 0.62, 0.45); if (!q) return; const r = q.rail.r, v = vel.x * q.dx + vel.z * q.dz, cross = vel.x * -q.dz + vel.z * q.dx, dir = v >= 0 ? 1 : -1, dy = pos.y - q.y, go = Math.abs(v);
+    // de pie sobre la pieza: a su altura, encima del eje y más o menos en su dirección
+    if (mode !== 'fall' && !this.free && !this.tow && !this.slipped && Math.abs(q.lat) < r + 0.16 && dy > -0.20 && dy < (mode === 'air' ? 0.07 : 0.20) && go > 2 && Math.abs(cross) < go * 0.6 && vel.y < q.slope * v + 1.6) {
+      this.on = q.rail; this.dir = dir; this.along = clamp(q.s, 0.02, q.rail.len - 0.02); this.mode = 'rail'; this.modeT = 0; this.airT = this.crouch = this.push = 0; const flat = q.rail.p.kind === 'cajon';
+      this.slide = flat && Math.abs(this.steer) < 0.45 ? 0 : this.steer > 0.1 ? 1 : this.steer < -0.1 ? -1 : this.stopSide < 0 ? -1 : 1; const hit = Math.max(0, q.slope * v - vel.y); this.impact = Math.max(this.impact, clamp01(0.15 + hit / 7)); this.rode = { m: 0, ok: false };
+      this.lean = clamp(((q.lat * dir) / Math.max(r, 0.14)) * 0.16, -0.5, 0.5); this.leanV = clamp((cross * dir) / Math.max(go, 1) * 1.6 + this.steer * 0.25, -0.8, 0.8); const k = Math.hypot(1, q.slope), u = ((go + vel.y * q.slope * dir) / k) * 0.985; /* solo sigue la velocidad que va a lo largo */ vel.set(q.dx * dir * u / k, q.slope * dir * u / k, q.dz * dir * u / k); return;
+    }
+    // el hierro no se atraviesa
+    const R = r + 0.24; if (Math.abs(q.lat) >= R || dy > -0.20 || q.s < -0.25 || q.s > q.rail.len + 0.25 || pos.y + 1.2 < q.y) return;
+    const end = (dir > 0 ? q.s < 0.3 : q.s > q.rail.len - 0.3) && go > Math.abs(cross), sg = q.lat < 0 ? -1 : 1, hard = end ? go : Math.max(0, -cross * sg); if (hard > 0.8) this.struck = { kind: 'barandilla', hard };
+    if (end) { const back = dir > 0 ? -0.27 - q.s : q.s - q.rail.len - 0.27; pos.x += q.dx * back * (dir > 0 ? 1 : -1); pos.z += q.dz * back * (dir > 0 ? 1 : -1); vel.x -= v * 1.1 * q.dx; vel.z -= v * 1.1 * q.dz; }
+    else { const o = R - Math.abs(q.lat); pos.x += -q.dz * sg * o; pos.z += q.dx * sg * o; if (cross * sg < 0) { vel.x -= cross * 1.15 * -q.dz; vel.z -= cross * 1.15 * q.dx; } }
+    if (mode !== 'air') pos.y = this.g.height(pos.x, pos.z); this.impact = Math.max(this.impact, clamp01(hard / 7)); if (hard > 3.6) { vel.scale(0.5); this.crash(hard * 1.3); } else if (hard > 1.2) this.sway(hard / 3.6, -q.dz * sg, q.dx * sg);
+  }
+  /** Deslizar: gravedad y poco roce a lo largo de la pieza; el equilibrio se escapa solo y se corrige con el giro. */
+  private grind(dt: number, c: Controls) {
+    const r = this.on!, { pos, vel } = this, P = r.pts, D = this.dir; let i = 1; while (i < P.length - 1 && P[i].s < this.along) i++;
+    const a = P[i - 1], b = P[i], L = b.s - a.s, dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, sl = (b.y - a.y) / L, k = Math.hypot(1, sl); let v = vel.len();
+    v += (-G * sl * D / k - (r.p.kind === 'cajon' ? 0.05 : 0.075) * G / k - 0.0045 * v * v) * dt; if (v < 0.8) { this.slip0(c.steer || this.lean || 1); return; }
+    // cajón ancho: casi se sostiene solo; barandilla: se escapa; tubo: más
+    const wild = r.p.kind === 'cajon' ? 1.1 : r.p.kind === 'tubo' ? 3.2 + 0.8 / r.p.w * 0.3 : 4.6;
+    this.leanV += (wild * this.lean + this.steer * 8.5 + Math.sin(this.modeT * 5.3 + r.len) * 0.28 * wild / 4) * dt; this.leanV *= Math.exp(-0.9 * dt); this.lean += this.leanV * dt; if (Math.abs(this.lean) > 1) { this.slip0(this.lean); return; }
+    const s0 = this.along; this.along += (v * D * dt) / k; this.rode.m += Math.abs(this.along - s0); this.wobble = Math.max(0, Math.abs(this.lean) - 0.25); this.wobbleSide = this.lean < 0 ? -1 : 1; this.skid = damp(this.skid, 0, 10, dt); this.latAcc = damp(this.latAcc, 0, 6, dt); this.yawRate = 0;
+    this.heading = Math.atan2(dx * D, -dz * D); this.normal.set(damp(this.normal.x, -dx * sl / k, 16, dt), damp(this.normal.y, 1 / k, 16, dt), damp(this.normal.z, -dz * sl / k, 16, dt)).normalize(); vel.set(dx * D * v / k, sl * D * v / k, dz * D * v / k);
+    const t = clamp01((this.along - a.s) / L); pos.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
+    if (c.jump) this.jumpHeld = Math.min(0.55, this.jumpHeld + dt); else if (this.jumpHeld > 0) { vel.y += lerp(2.4, 3.9, this.jumpHeld / 0.55); this.jumpHeld = 0; this.off(true); return; } this.crouch = damp(this.crouch, 0.35 + (this.jumpHeld > 0 ? 0.5 : 0), 10, dt);
+    if (this.along <= 0 || this.along >= r.len) this.off(true);
+  }
+  private off(ok: boolean) { this.on = null; this.rode.ok = ok; this.slide = 0; this.wobble *= 0.5; this.free = 0.35; this.lean = this.leanV = 0; this.pos.y += 0.02; this.takeoff(); }
+  /** Se sale por un lado: cae al suelo junto a la pieza, y con velocidad no aguanta de pie. */
+  private slip0(side: number) {
+    const r = this.on!, s = side < 0 ? -1 : 1, c = Math.cos(this.heading), q = Math.sin(this.heading), v = this.vel.len(); this.off(false); this.pos.x += c * s * (r.r + 0.30); this.pos.z += q * s * (r.r + 0.30); this.vel.x += c * s * 1.1; this.vel.z += q * s * 1.1; this.slipped = v > 4.5; if (!this.slipped) { this.wobble = 0.8; this.wobbleSide = s; this.wobbleT = 0; } this.free = 0.6;
+  }
+
   private air(dt: number, _c: Controls) {
     const { pos, vel } = this;
     this.airT += dt;
@@ -287,8 +328,8 @@ export class SkierPhysics {
     this.landed = -vn;
     this.impact = clamp01(-vn / 7);
     const off = Math.abs(wrapAngle(this.heading - this.course));
-    this.mode = 'ski'; this.modeT = 0;
-    if (-vn > 11.5 || (off > 1.15 && vel.len() > 7 && this.airT > 0.35)) this.crash();
+    this.mode = 'ski'; this.modeT = 0; const slipped = this.slipped; this.slipped = false;
+    if (slipped || -vn > 11.5 || (off > 1.15 && vel.len() > 7 && this.airT > 0.35)) this.crash();
     else { vel.scale(1 - 0.028 * Math.max(0, -vn - 2)); this.load = 1 + Math.min(1.8, -vn * 0.28); this.edge *= 0.3; this.steer *= 0.5; } // las piernas se llevan el golpe antes de volver a mandar
   }
 

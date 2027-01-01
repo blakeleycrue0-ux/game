@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { wrapAngle } from '../core/math';
 import { Builder, M } from '../world/build';
 import { local } from '../world/lift';
+import { route } from '../world/plaza';
 import type { World } from '../world/ground';
 import type { Act } from '../player/rig';
 import type { Outfit } from '../player/figure';
@@ -32,7 +33,14 @@ export const ROLES: Role[] = [
 const A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion();
 export class Local extends Person {
   at = 0; t = 0; home = false; slide = new THREE.Vector3(); down = 0; tool: THREE.Mesh | null = null;
+  private way: [number, number][] = []; private to = [1e9, 1e9]; private old = 0;
   constructor(scene: THREE.Object3D, w: World, readonly role: Role) { super(scene, w, role.wear); this.fig.skis = false; this.resize(role.size); }
+  /** Va a un sitio rodeando mesas y esquieros. */
+  walk(dt: number, x: number, z: number, v: number, pass = false) {
+    if ((this.old -= dt) < 0 || Math.hypot(x - this.to[0], z - this.to[1]) > 0.4) { this.way = route(this.pos.x, this.pos.z, x, z); this.to = [x, z]; this.old = 4; }
+    if (this.way.length > 1) { if (this.go(dt, this.way[0][0], this.way[0][1], v, true)) this.way.shift(); return false; }
+    return this.go(dt, x, z, v, pass);
+  }
 }
 export class Locals {
   readonly list: Local[] = []; on = true;
@@ -50,14 +58,14 @@ export class Locals {
       const r = p.role, work = hour >= r.hours[0] && hour < r.hours[1], d = Math.hypot(p.pos.x - me.x, p.pos.z - me.z);
       if (p.slide.lengthSq() > 1e-4) { p.pos.x += p.slide.x * dt; p.pos.z += p.slide.z * dt; this.w.push(p.pos, 0.3); p.slide.multiplyScalar(Math.exp(-3.2 * dt)); p.pos.y = this.w.height(p.pos.x, p.pos.z); }
       if (p.down > 0) { p.down -= dt; p.speed = 0; p.act = p.down > 4.2 ? 'lie' : p.down > 2 ? 'hurt' : p.down > 0.8 ? 'kneel' : 'stand'; }
-      else if (p.home) { if (work) { p.home = false; p.on = true; p.at = 0; } else if (p.on && p.go(dt, r.door[0], r.door[1], r.v) && (d > 70 || !seen(p, cam))) p.on = false; else p.act = 'stand'; }
+      else if (p.home) { if (work) { p.home = false; p.on = true; p.at = 0; } else if (p.on && p.walk(dt, r.door[0], r.door[1], r.v) && (d > 70 || !seen(p, cam))) p.on = false; else p.act = 'stand'; }
       else if (!work) { p.home = true; p.act = 'stand'; }
       else if (r.with !== undefined) { // al lado del otro, sin pisarle; se para y charla con él
         const q = this.list[r.with], s = Math.sin(q.heading), c = -Math.cos(q.heading), still = q.speed < 0.15, x = q.pos.x - c * 0.72 - s * (still ? -0.35 : 0.25), z = q.pos.z + s * 0.72 - c * (still ? -0.35 : 0.25), far = Math.hypot(x - p.pos.x, z - p.pos.z);
-        p.act = 'stand'; if (far > (still ? 0.25 : 0.1) && p.t <= 0) p.go(dt, x, z, still ? 1 : Math.min(1.7, 0.7 + far)); else { if (still && p.t <= 0) p.t = 2; p.t -= dt; if (far > 1.2) p.t = 0; p.face(dt, Math.atan2(q.pos.x - p.pos.x, -(q.pos.z - p.pos.z))); if (q.act === 'stand' && Math.sin(p.pos.x + hour * 900) > 0) p.act = 'talk'; }
+        p.act = 'stand'; if (far > (still ? 0.25 : 0.1) && p.t <= 0) p.walk(dt, x, z, still ? 1 : Math.min(1.7, 0.7 + far)); else { if (still && p.t <= 0) p.t = 2; p.t -= dt; if (far > 1.2) p.t = 0; p.face(dt, Math.atan2(q.pos.x - p.pos.x, -(q.pos.z - p.pos.z))); if (q.act === 'stand' && Math.sin(p.pos.x + hour * 900) > 0) p.act = 'talk'; }
       } else {
         const s = r.round[p.at], pass = s[4] === undefined; if (p.t > 0) { p.t -= dt; p.speed = 0; if (Math.abs(wrapAngle(s[2]! - p.heading)) > 0.05) p.face(dt, s[2]!); p.act = s[3]!; if (p.t <= 0) { p.at = (p.at + 1) % r.round.length; p.act = 'stand'; } }
-        else { p.act = 'stand'; if (p.go(dt, s[0], s[1], r.v, pass)) { if (pass) p.at = (p.at + 1) % r.round.length; else p.t = s[4]! * (0.75 + 0.5 * Math.abs(Math.sin(hour * 77 + p.at))); } }
+        else { p.act = 'stand'; if (p.walk(dt, s[0], s[1], r.v, pass)) { if (pass) p.at = (p.at + 1) % r.round.length; else p.t = s[4]! * (0.75 + 0.5 * Math.abs(Math.sin(hour * 77 + p.at))); } }
       }
       if (!this.on) { p.fig.root.visible = false; if (p.tool) p.tool.visible = false; continue; }
       p.update(dt, cam, p.act === 'shovel' ? undefined : me); if (p.tool) this.carry(p);

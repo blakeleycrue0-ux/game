@@ -47,7 +47,7 @@ export class Spill {
       if (p.y > gy + 0.03) { i.tilt += i.tv * dt; }
       else { // en la nieve: roza, gira cada vez menos y se para; la talonera abierta y los frenos clavan antes que un esquí con peso
         p.y = gy; this.w.normal(p.x, p.z, N, 0.6); const vn = v.dot(N); if (vn < 0) v.addScaledVector(N, -vn * (vn < -2.5 ? 1.22 : 1)); i.tilt *= Math.exp(-14 * dt); i.tv *= Math.exp(-8 * dt); i.spin *= Math.exp(-3.4 * dt);
-        const mu = ski(i.part) ? 0.50 : 0.62, sp = v.length(), dec = mu * 9.81 * N.y * dt; if (sp <= dec + 0.02) { v.set(0, 0, 0); if (Math.abs(i.tilt) < 0.03 && Math.abs(i.spin) < 0.4) { i.rest = true; i.tilt = 0; } } else v.multiplyScalar(1 - dec / sp);
+        const mu = ski(i.part) ? 0.82 : 0.78, sp = v.length(), dec = mu * 9.81 * N.y * dt; if (sp <= dec + 0.02) { v.set(0, 0, 0); if (Math.abs(i.tilt) < 0.03 && Math.abs(i.spin) < 0.4) { i.rest = true; i.tilt = 0; } } else v.multiplyScalar(1 - dec / sp);
       }
       const hit = this.w.push(p, 0.18, v, 0.2); this.w.nets?.block(i, p, 0.2, v); for (const o of this.phys.near(p.x, p.z) ?? []) { const dx = p.x - o.x, dz = p.z - o.z, D = Math.hypot(dx, dz) || 1e-3, L = o.r + 0.14; if (D < L && p.y < o.y + o.h) { p.x = o.x + (dx / D) * L; p.z = o.z + (dz / D) * L; const b = (v.x * dx + v.z * dz) / D; if (b < 0) { v.x -= (1.3 * b * dx) / D; v.z -= (1.3 * b * dz) / D; i.spin *= 0.5; } } }
       if (hit > 1) i.spin *= 0.5; if (p.y < g - 2) p.y = this.w.height(p.x, p.z); if (i.t > 14) { i.rest = true; i.tilt = 0; p.y = this.w.height(p.x, p.z); }

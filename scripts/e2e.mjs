@@ -41,7 +41,7 @@ const free = async () => {
   await p.click('#go', { force: true }); ok((await st(p)).mode === 'ski', 'bajada libre empieza esquiando');
   await p.evaluate(() => { const t = game.forest.trees.find((t) => Math.abs(t.x) < 200 && t.z < -400 && t.z > -500 && t.s > 0.8 && t.kind < 5); game.phys.reset(t.x, t.z + 3, 0); game.phys.vel.set(0, -2, -12); });
   await gs(p, 0.6); a = await st(p); ok(/fall|getup/.test(a.m), 'chocar con un árbol tira al suelo');
-  await p.evaluate(() => { game.manual(true); game.sim(5, {}); game.manual(false); }); ok((await st(p)).m === 'ski', 'se levanta y sigue');
+  await p.evaluate(() => { game.manual(true); const g = game.g; game.sim(6, {}); window.LAY = game.phys.mode; g.recover(); game.sim(7, {}); g.spill.clear(); g.set('ski'); game.manual(false); }); ok(await p.evaluate(() => LAY) === 'down', 'se queda en el suelo'); ok((await st(p)).m === 'ski', 'se levanta cuando lo pides y sigue');
   await p.evaluate(() => { game.phys.reset(0, -1210, 0); game.phys.vel.set(0, -1, -14); }); await p.waitForFunction(() => game.state === 'done', null, { timeout: 40000 });
   await p.waitForSelector('#sheetS', { state: 'visible', timeout: 5000 }); ok(true, 'llegar abajo muestra resultados');
   ok(!p.errs.length, 'sin errores (bajada) ' + p.errs.join('|')); await p.close();
@@ -93,8 +93,8 @@ const pad = async (raw = false) => {
   await p.evaluate(() => { game.phys.reset(0, -300, 0); game.phys.vel.set(0, -2, -12); }); a = await st(p); await L2(1); await gs(p, 2); c = await st(p); ok(c.v < a.v * 0.65, T + `L2 frena (${a.v.toFixed(0)} → ${c.v.toFixed(1)} m/s)`); await L2(0);
   await p.evaluate(() => { game.phys.reset(0, -300, 0); game.phys.vel.set(0, -1, -8); window.air = 0; const o = game.phys.step.bind(game.phys); game.phys.step = (d, c) => { o(d, c); if (game.phys.mode === 'air') window.air += d; }; }); await set(I.x, 1); await gs(p, 0.4); await set(I.x, 0); await gs(p, 0.8); ok(await p.evaluate(() => air) > 0.15, T + '✕ salta');
   const off = () => p.evaluate(() => game.chase.off); await ax(RX, 1); await gs(p, 0.4); const o1 = await off(); ok(o1 > 0.2, T + 'stick derecho mueve la cámara'); await ax(RX, 0); await press(I.r3); await gs(p, 0.5); ok(Math.abs(await off()) < o1 * 0.2, T + 'R3 la recentra');
-  await p.evaluate(() => { game.phys.reset(0, -300, 0); game.phys.vel.set(0, -1, -5); game.phys.crash(); }); for (let i = 0; i < 60 && !(await p.evaluate(() => game.phys.speed < 4.5 && game.phys.modeT > 0.5)); i++) await gs(p, 0.05); await set(I.o, 1); await tick(); a = await st(p); await set(I.o, 0); ok(a.m !== 'fall', T + '○ levanta tras caer');
-  await gs(p, 1.6); ok((await st(p)).m === 'ski', T + 'y se puede seguir');
+  await p.evaluate(() => { game.phys.reset(0, -300, 0); game.phys.vel.set(0, -1, -5); game.phys.crash(3); }); for (let i = 0; i < 200 && !(await p.evaluate(() => game.phys.mode === 'down' && game.phys.modeT > 1)); i++) await gs(p, 0.05); await set(I.o, 1); await tick(); a = await st(p); await set(I.o, 0); ok(a.m === 'getup', T + '○ levanta tras caer');
+  for (let i = 0; i < 40 && (await st(p)).m !== 'ski'; i++) await gs(p, 0.25); ok((await st(p)).m === 'ski', T + 'y se puede seguir');
   await set(I.o, 1); await gs(p, 1.3); await set(I.o, 0); ok(Math.abs((await st(p)).z - 25) < 3, T + '○ mantenido reinicia la bajada');
   await press(I.opt); ok((await st(p)).s === 'pause', T + 'Options pausa'); await press(I.opt); ok((await st(p)).s === 'run', T + 'Options reanuda');
   if (!raw) {

@@ -13,8 +13,8 @@ export default ({ ev, film, arg, shot: foto }) => {
     poses['v_' + k] = async () => { await ev(`${quiet}${SET} fall(20,-300,8,24,[0,0.5,0.9,0.5,${d}]); side(4.2,1.7,-2.4);`); await film(+arg('sec', 14), UP); };
   }
   /** mandos de un jugador: cae, se levanta al rato, va a por su material, se lo pone y sigue */
-  const BOT = `window.BOT=(t)=>{const P=game.phys; if(g.mode==='ski'){ if(P.mode==='down'&&P.modeT>2.2) g.recover(); return P.mode==='ski'&&g.spill.items.length===0&&window.DONE?{tuck:1,steer:0.35}:P.mode==='ski'?{brake:1}:{}; }
-    const n=g.spill.nearest(g.pos.x,g.pos.z); if(!n){ if(!g.prep){window.DONE=1; g.swap();} return {}; } if(n.d<0.9){ if(!g.pick) g.gather()?.run(); return {}; } const a=Math.atan2(n.item.p.x-g.pos.x,-(n.item.p.z-g.pos.z))-game.chase.heading; return {x:Math.sin(a)*0.85,y:Math.cos(a)*0.85}; };`;
+  const BOT = `window.BOT=(t)=>{const P=game.phys; if(g.mode==='ski'){ if(P.mode==='down'&&P.modeT>2.2) g.recover(); return P.mode==='ski'&&window.DONE?{tuck:1,steer:0.35}:P.mode==='ski'?{brake:1}:{}; }
+    const n=g.spill.nearest(g.pos.x,g.pos.z); if(!n||(!g.spill.skis.length&&n.d>6&&!g.pick)){ if(!g.prep){window.DONE=1; g.swap();} return {}; } if(n.d<0.9){ if(!g.pick) g.gather()?.run(); return {}; } const a=Math.atan2(n.item.p.x-g.pos.x,-(n.item.p.z-g.pos.z))-game.chase.heading; return {x:Math.sin(a)*0.85,y:Math.cos(a)*0.85}; };`;
   const X = 'game.pisteAt(-300)[0]';
   // el jugador esquía de verdad y se fija cuánto de fuerte es el golpe; cámara de televisión, que lo sigue
   const play = (v, hard, dice, D = 5.2) => `${quiet}${SET} const X=${X}-4; g.spill.clear(); P.reset(X,-292,0); g.set('ski'); P.vel.set(0,-v0*0.25,-v0); game.rig.reset(); window.DONE=0; ${BOT} let c=null; E.cam(()=>{const q=g.pos,w=[q.x+${D},1.9,q.z-${D * 0.55}]; c=c?c.map((v,i)=>v+(w[i]-v)*0.10):w; return c;},()=>[g.pos.x,g.pos.y+0.6,g.pos.z],44); E.sim(0.5); let n=0; const d=${JSON.stringify(dice)}; window.FALL=()=>{P.dice=()=>d[Math.min(n++,d.length-1)];P.crash(${hard});}; window.T0=0`.replaceAll('v0', v);

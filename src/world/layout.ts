@@ -5,6 +5,7 @@
 import { clamp01, lerp, smoothstep } from '../core/math';
 import { fbm2, noise2 } from '../core/noise';
 import { alpsHeight } from './alps';
+import { carve, CUT, gradeRuns, runsNear, type Node, type Run } from './runs';
 
 /** Zona jugable de alta resolución. */
 export const AREA = { x0: -384, z0: -1376, w: 768, d: 1472 };
@@ -118,6 +119,8 @@ export interface Surface {
   groom: number;
   /** distancia al borde de pista más cercano (negativa dentro) */
   edge: number;
+  /** lo mismo, contando solo las pistas 1 y 2 y las explanadas */
+  main: number;
 }
 
 export function surfaceAt(x: number, z: number, out: Surface): Surface {
@@ -134,6 +137,7 @@ export function surfaceAt(x: number, z: number, out: Surface): Surface {
   for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 30 && Math.abs(z - p.z) < p.hz + 30) e = Math.min(e, padDist(p, x, z) - 1.5);
   if (Math.abs(x - TERRACE.x) < 40 && Math.abs(z - TERRACE.z) < 40) e = Math.min(e, padDist(TERRACE, x, z) - 1 + noise2(x * 0.2, z * 0.2) * 0.8);
   const rd = roadAt(x, z).d - 3.5; if (rd < 40) e = Math.min(e, rd + noise2(x * 0.09, z * 0.09) * 0.5);
+  out.main = e; if (carved) for (const h of runsNear(x, z)) e = Math.min(e, h.d - h.h + noise2(x * 0.1 + 7, z * 0.1) * 0.8);
   out.edge = e;
   out.groom = smoothstep(0.9, -0.9, e);
   return out;
@@ -197,11 +201,14 @@ function naturalHeight(x: number, z: number, s: Surface): number {
     const t = (u + k.len) / k.len;
     y += k.h * (u < 0 ? t * t : 1 - smoothstep(0, 5, u)) * smoothstep(1, 0.6, dx);
   }
+  if (carved) y = carve(x, z, y, s.main);
   // nieve virgen algo más alta y cordón removido en el borde
   const b = s.edge - 0.7;
   y += (1 - s.groom) * 0.16 + Math.exp(-b * b * 0.9) * (0.13 + 0.1 * noise2(x * 0.5, z * 0.5));
   return y;
 }
+/** las pistas talladas se añaden cuando ya se conoce el monte sin ellas */
+let carved = false;
 
 /** Entorno: relieve real de los Alpes, fundido con la ladera jugable a lo largo de 700 m. */
 export function farHeight(x: number, z: number): number {
@@ -214,7 +221,7 @@ export function farHeight(x: number, z: number): number {
 /** Distancia al rectángulo jugable. */
 export const areaDist = (x: number, z: number) =>
   Math.hypot(Math.max(0, AREA.x0 - x, x - AREA.x0 - AREA.w), Math.max(0, z - AREA.z0 - AREA.d, AREA.z0 - z));
-const tmp: Surface = { groom: 0, edge: 0 };
+const tmp: Surface = { groom: 0, edge: 0, main: 0 };
 { // calzada: rasante suave, sin seguir cada ondulación del monte
   const raw = ROAD.map((p) => naturalHeight(p.x, p.z, tmp)); ROAD.forEach((p) => { let a = 0, w = 0; ROAD.forEach((q, j) => { const d = Math.hypot(q.x - p.x, q.z - p.z), k = Math.exp(-((d / (12 + 0.16 * Math.max(0, p.x - 40))) ** 2)); a += raw[j] * k; w += k; }); p.y = a / w; });
   const e = ROAD[0]; for (const p of ROAD) if (p.x > 90) { const t = (p.x - 90) / (e.x - 90); p.y = lerp(p.y, lerp(-3.3, e.y, t), 0.5 * smoothstep(0, 0.3, t)); }
@@ -222,3 +229,9 @@ const tmp: Surface = { groom: 0, edge: 0 };
 for (const p of PADS) p.y = naturalHeight(p.ax, p.az, tmp);
 { const A = TERRACE, h = (a: number, b: number) => naturalHeight(A.x + a, A.z + b, tmp); let n = 0, y = 0, gx = 0, gz = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const q = h(i * 6, j * 6); n++; y += q; gx += q * i * 6; gz += q * j * 6; } gx /= 1800; gz /= 1800; const k = Math.min(1, 0.05 / Math.hypot(gx, gz)); A.y = y / n; A.gx = gx * k; A.gz = gz * k; }
 { const L = LEDGE, h = (a: number, b: number) => naturalHeight(L.x + a, L.z + b, tmp), gx = (h(9, 0) - h(-9, 0)) / 18, gz = (h(0, 9) - h(0, -9)) / 18, k = Math.min(1, 0.085 / Math.hypot(gx, gz)); L.gx = gx * k; L.gz = gz * k; L.y = (h(0, 0) * 2 + h(9, 0) + h(-9, 0) + h(0, 9) + h(0, -9)) / 6; }
+
+// ---------- pistas talladas y catálogo completo
+gradeRuns((x, z) => naturalHeight(x, z, tmp)); carved = true;
+const along = (at: (z: number) => [number, number], z0: number, z1: number): Node[] => { const o: Node[] = []; for (let z = z0; z >= z1; z -= 3) { const [x, h] = at(z); o.push({ x, z, h, y: 0, s: o.length ? o[o.length - 1].s + Math.hypot(x - o[o.length - 1].x, 3) : 0 }); } return o; };
+const own = (id: string, n: number, name: string, level: Run['level'], path: Node[], from: string, to: string): Run => ({ id, n, name, level, path, len: path[path.length - 1].s, from, to });
+export const RUNS: Run[] = [own('vaguada', 1, 'La Vaguada', 'azul', along(pisteAt, 20, FINISH_Z), 'cima', 'valle'), own('variante', 2, 'La Variante', 'roja', along(trailAt, -372, -920), 'vaguada', 'vaguada'), ...CUT].sort((a, b) => a.n - b.n);

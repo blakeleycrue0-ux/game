@@ -39,7 +39,7 @@ export function* plantForest(f: HeightField, out: { trees: Tree[]; density: Uint
       const glade = Math.exp(-(((px - (cx + 48)) / 17) ** 2)) * smoothstep(-820, -870, pz) * smoothstep(-1080, -1030, pz);
       p *= 1 - glade * 0.72;
       // más allá del pasillo útil, bosque cerrado
-      const lateral = Math.min(Math.abs(px - cx), te > 0 ? Math.abs(px - tx) : 1e9);
+      const lateral = Math.min(Math.abs(px - cx), te > 0 ? Math.abs(px - tx) : 1e9, edge + 12);
       p += smoothstep(90, 190, lateral) * 0.38 * alt;
       p *= smoothstep(2, 9, edge) * 0.35 + 0.65;
       p *= 1 - smoothstep(0.55, 0.9, 1 - f.normal(px, pz, tmpN, 2).y) ;

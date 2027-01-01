@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { shader, SHADOWS } from '../shaders';
 import { Builder, M } from './build';
 import { pisteAt, trailAt } from './layout';
+import { CUT, runsNear } from './runs';
 import type { HeightField } from './terrain';
 
 /** tramo entre dos postes; la normal es horizontal */
@@ -23,7 +24,18 @@ function routes(): [number, number][][] {
   // cuña donde la variante se separa de la azul
   let z = -372; while (z > -470 && trailAt(z)[0] - trailAt(z)[1] - pisteAt(z)[0] - pisteAt(z)[1] < 3.4) z -= 1;
   const v: [number, number][] = [], w: [number, number][] = []; for (let q = z; q > z - 24; q -= 2) { v.push([pisteAt(q)[0] + pisteAt(q)[1] + 0.9, q]); w.push([trailAt(q)[0] - trailAt(q)[1] - 0.7, q]); }
-  out.push([...v.reverse(), [(v.at(-1)![0] + w[0][0]) / 2, z + 1.2], ...w]); return out;
+  out.push([...v.reverse(), [(v.at(-1)![0] + w[0][0]) / 2, z + 1.2], ...w]);
+  // pistas talladas: por fuera de las curvas cerradas, dejando libres los cruces
+  for (const [k, r] of CUT.entries()) {
+    const P = r.path, K = 5; let run: [number, number][] = [], side = 0; const end = () => { if (run.length > 11) out.push(run); run = []; };
+    for (let i = K; i < P.length - K; i++) {
+      const a = P[i - K], b = P[i], c = P[i + K], t = Math.atan2(c.x - b.x, b.z - c.z) - Math.atan2(b.x - a.x, a.z - b.z), R = (c.s - a.s) / 2 / Math.max(1e-4, Math.abs(t)), e = t > 0 ? -1 : 1;
+      if (R > (r.level === 'negra' ? 130 : r.level === 'roja' ? 120 : r.level === 'azul' ? 85 : 34) || r.level === 'park') { end(); continue; } if (e !== side) end(); side = e;
+      const L = Math.hypot(c.x - a.x, c.z - a.z), x = b.x - ((c.z - a.z) / L) * e * (b.h + 0.8), z = b.z + ((c.x - a.x) / L) * e * (b.h + 0.8), [p, ph] = pisteAt(z), [q, qh] = trailAt(z);
+      if (Math.abs(x - p) < ph + 5 || (z < -366 && z > -930 && Math.abs(x - q) < qh + 5) || runsNear(x, z).some((h) => h.run !== k && h.d < h.h + 5)) { end(); continue; } run.push([x, z]);
+    } end();
+  }
+  return out;
 }
 /** reparte postes a distancia constante */
 function even(p: [number, number][]) {

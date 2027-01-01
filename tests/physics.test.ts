@@ -105,11 +105,11 @@ describe('física de esquí', () => {
       if (planted.trees.some((o) => o !== t && Math.hypot(o.x - sx, o.z - sz) < 1.5)) continue; // salida ocupada por otro árbol
       n++;
       p.reset(sx, sz, a); p.vel.set(Math.sin(a) * v, 0, -Math.cos(a) * v);
-      let min = 9, fell = false;
+      p.struck = null; let min = 9, fell = false;
       for (let i = 0; i < HZ * 0.5; i++) { p.step(1 / HZ, idle); min = Math.min(min, Math.hypot(p.pos.x - t.x, p.pos.z - t.z)); fell ||= p.mode === 'fall'; }
       if (min < R - 0.02) through++;
       // por debajo de unos 4 m/s de golpe frontal solo frena, a propósito: a 6 m/s puede no haber caída
-      if (!fell && v >= 10) { noFall++; log.push(`v${v} a${a.toFixed(1)} s${t.s.toFixed(2)} min${min.toFixed(2)}`); }
+      if (!fell && v >= 10 && ((p as SkierPhysics).struck?.hard ?? 99) > 4.2) { noFall++; log.push(`v${v} a${a.toFixed(1)} s${t.s.toFixed(2)} min${min.toFixed(2)}`); }
       for (let i = 0; i < HZ * 13 && p.mode !== 'ski'; i++) p.step(1 / HZ, idle);
       if (p.mode !== 'ski' || !Number.isFinite(p.pos.x)) stuck++;
     }
