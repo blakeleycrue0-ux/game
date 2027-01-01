@@ -25,6 +25,18 @@ Mejoras de interacción en paralelo (rama `claude/alpine-v0.9-interacciones`), c
 
 Mundo abierto (rama `claude/alpine-v0.9-mundo`): guardado automático, choques, redes y colchonetas hechos, a falta de tu aprobación; lo demás, en `Docs/ALPINE_V09_MUNDO.md`. Después va el realismo visual: `Docs/ALPINE_V09_VISUAL.md`.
 
+## Orden actual · pedido el 31 de diciembre de 2026
+
+| Orden | Tarea | Estado |
+|---|---|---|
+| 1 | Más NPC y mundo vivo | Probado. Falta tu aprobación |
+| 2 | Caídas, recuperación y esquís que se sueltan | Probado. Falta tu aprobación |
+| 3 | Snowpark | En curso |
+| 4 | Más pistas, conectadas y distintas | En curso |
+| 5 | Estación de telecabinas y telesillas | Pendiente |
+| 6 | Focos, señales y mantenimiento | Pendiente |
+| 7 | Realismo gráfico avanzado (`Docs/ALPINE_V09_VISUAL.md`) | Pendiente |
+
 ## Prioridades pendientes · pedidas el 31 de diciembre de 2026
 
 Versión estable de partida: `v0.8-rescate` (copia jugable en `jugar/anteriores/mountain-rescue-v0.8.html`). Está en prueba por el usuario: ambulancia, radio, helicóptero, animaciones y mundo abierto. No se empieza ninguna de estas tareas hasta recibir sus notas y las fotografías de Sierra Nevada.

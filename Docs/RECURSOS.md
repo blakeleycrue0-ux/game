@@ -6,6 +6,7 @@
 | Relieve de los Alpes | Terrain Tiles (Mapzen, en AWS Open Data) | Abierta, con atribución | Montañas lejanas y forma general (`tools/alps.py`) |
 | Three.js | npm | MIT | Motor de dibujo |
 | Helicóptero «[Elicopter SMURD Romania](https://sketchfab.com/3d-models/elicopter-smurd-romania-d505c4eba9ef46c1b8725d1977bd0263)» | [solid3DDD](https://sketchfab.com/solid3ddd), en Sketchfab | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Helicóptero de rescate. Ver «Helicóptero» |
+| Levantarse tras una caída: cuatro tomas de captura de movimiento | [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu) | Uso libre, también comercial; no se puede revender la base de datos tal cual. Pide el crédito que figura abajo | `src/player/clips.ts`, adaptadas al esqueleto del juego con `tools/caidas.py` |
 | Ambulancia, basada en «Mercedes-Benz Sprinter» | [Cyberbotics, Webots](https://github.com/cyberbotics/webots) | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) | Vehículo de rescate del valle (`src/assets/ambulancia.bin`) |
 | Voces de radio (sintéticas) | [Piper](https://github.com/OHF-Voice/piper1-gpl) con cuatro voces en español de [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) | Ver «Voces» | 315 frases en `src/assets/voces/` |
 | Descodificador meshoptimizer | Arseny Kapoulkine, [zeux/meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | Descomprime el modelo del helicóptero (`src/vendor/meshopt_decoder.js`) |
@@ -25,6 +26,12 @@ El GLB original no está en el repositorio: solo la versión adaptada (`src/asse
 Atribución: modelo Mercedes-Benz Sprinter del simulador Webots, © Cyberbotics Ltd., con licencia Apache 2.0. El crédito también está en el menú del juego. **No se debe quitar.**
 
 Cambios respecto al original: malla compactada, rotulación propia de ambulancia, puente de luces, puertas traseras móviles, interior sanitario y niveles de detalle (`tools/ambulancia.mjs`, `src/world/van.ts`).
+
+## Captura de movimiento
+
+Crédito, que también está en el menú y **no se debe quitar**: «The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.»
+
+Son cuatro maniobras reales: desde boca abajo, de lado, boca arriba y sentado. `tools/caidas.py` las pasa al esqueleto del juego. Los archivos originales no están en el repositorio.
 
 ## Voces
 

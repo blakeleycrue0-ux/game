@@ -49,6 +49,18 @@ function coarse(g: THREE.BufferGeometry, cell: number) {
   o.setIndex(out); return o;
 }
 
+const parts = new Map<string, THREE.BufferGeometry>();
+/** Una pieza del equipo suelta (esquí o bastón), con la misma malla y el mismo material que lleva puesta. */
+export function piece(f: Figure, bone: BoneName) {
+  let g = parts.get(bone); if (!g) {
+    const src = geometries()[1], A = ['position', 'normal', 'aD'] as const, S = src.getAttribute('skinIndex'), ix = src.getIndex()!.array, id = BONES.indexOf(bone), to = new Map<number, number>(), out: number[] = [];
+    for (let t = 0; t < ix.length; t += 3) if (S.getX(ix[t]) === id) for (let k = 0; k < 3; k++) { const i = ix[t + k]; let j = to.get(i); if (j === undefined) to.set(i, (j = to.size)); out.push(j); }
+    g = new THREE.BufferGeometry(); for (const k of A) { const a = src.getAttribute(k) as THREE.BufferAttribute, n = a.itemSize, d = new (a.array.constructor as Float32ArrayConstructor)(to.size * n); for (const [i, j] of to) for (let q = 0; q < n; q++) d[j * n + q] = a.array[i * n + q]; g.setAttribute(k, new THREE.BufferAttribute(d, n, a.normalized)); }
+    g.setIndex(out); parts.set(bone, g);
+  }
+  return new THREE.Mesh(g, f.mesh.material);
+}
+
 /** Colores: chaqueta, 2.º tono, pantalón, casco, franja del casco, lente, mochila, esquí. */
 export interface Outfit { jacket: number; second: number; pants: number; helmet: number; stripe: number; lens: number; pack: number; ski: number; rescue: boolean; bag: boolean }
 export const RESCUE: Outfit = { jacket: 0xb0170f, second: 0x1f2226, pants: 0x2a2e34, helmet: 0xe2e0da, stripe: 0xa8160e, lens: 0xc06a1c, pack: 0x1b1d20, ski: 0xd9d7d1, rescue: true, bag: true };

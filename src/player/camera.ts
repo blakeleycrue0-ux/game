@@ -112,7 +112,7 @@ export class ChaseCamera {
     const v = p.speed, c = this.cam;
     // rumbo: mezcla de velocidad real y esquís; en frenada manda la marcha
     const target = v > 2.5 ? p.course + wrapAngle(p.heading - p.course) * 0.35 * (1 - p.brake) : p.heading;
-    const k = p.mode === 'fall' || p.mode === 'getup' ? 0.8 : lerp(1.6, 3.5, smoothstep(1, 12, v));
+    const k = p.mode === 'fall' || p.mode === 'down' || p.mode === 'getup' ? 0.8 : lerp(1.6, 3.5, smoothstep(1, 12, v));
     this.yaw += wrapAngle(target + clamp(p.yawRate, -1, 1) * 0.10 - this.yaw) * (1 - Math.exp(-k * dt));
     this.idle += dt;
     if (this.back > 0) { this.back -= dt; this.off = damp(this.off, 0, 9, dt); this.tilt = damp(this.tilt, 0.16, 9, dt); }
@@ -129,7 +129,7 @@ export class ChaseCamera {
     const gA = this.field.height(p.pos.x + sx * look, p.pos.z + sz * look);
     this.slope = damp(this.slope, clamp((gA - p.pos.y) / look, -0.6, 0.2), 2.4, dt);
     const fast = smoothstep(4, 26, v);
-    this.dist = damp(this.dist, lerp(3.05, 3.75, fast) + this.extra + (p.mode === 'fall' ? 0.7 : 0), 2.2, dt);
+    this.dist = damp(this.dist, lerp(3.05, 3.75, fast) + this.extra + (p.mode === 'fall' || p.mode === 'down' ? 0.7 : 0), 2.2, dt);
     this.pitchH = damp(this.pitchH, lerp(0.95, 0.80, fast) + this.extra * 0.28 - this.slope * 1.7 * 1.0 - p.tuck * 0.18, 2.2, dt);
     const portrait = clamp(1 / c.aspect - 0.8, 0, 1.4);
     const d = this.dist * (1 + portrait * 0.06);

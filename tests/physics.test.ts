@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HeightField } from '../src/world/terrain';
 import { HZ, SkierPhysics, type Controls } from '../src/player/physics';
 import { FINISH_Z, KICKERS, START, pisteAt, trailAt } from '../src/world/layout';
-import { clamp, wrapAngle } from '../src/core/math';
+import { clamp, rng, wrapAngle } from '../src/core/math';
 import { plantForest, type Tree } from '../src/world/forest';
 import { placeRocks } from '../src/world/rocks';
 
@@ -110,7 +110,7 @@ describe('física de esquí', () => {
       if (min < R - 0.02) through++;
       // por debajo de unos 4 m/s de golpe frontal solo frena, a propósito: a 6 m/s puede no haber caída
       if (!fell && v >= 10) { noFall++; log.push(`v${v} a${a.toFixed(1)} s${t.s.toFixed(2)} min${min.toFixed(2)}`); }
-      for (let i = 0; i < HZ * 6 && p.mode !== 'ski'; i++) p.step(1 / HZ, idle);
+      for (let i = 0; i < HZ * 13 && p.mode !== 'ski'; i++) p.step(1 / HZ, idle);
       if (p.mode !== 'ski' || !Number.isFinite(p.pos.x)) stuck++;
     }
     console.log('choques', n, 'atravesados', through, 'sin caída', noFall, 'sin levantarse', stuck, log.slice(0, 8));
@@ -121,8 +121,17 @@ describe('física de esquí', () => {
     const [x] = pisteAt(-280);
     const p = new SkierPhysics(f, [{ x, z: -300, y: f.height(x, -300), r: 0.3, h: 10 }]);
     p.reset(x, -280); p.vel.set(0, -4, -14);
-    let fell = false; for (let i = 0; i < HZ * 7; i++) { p.step(1 / HZ, idle); fell ||= p.mode === 'fall'; }
+    let fell = false; for (let i = 0; i < HZ * 14; i++) { p.step(1 / HZ, idle); fell ||= p.mode === 'fall'; }
     expect(fell).toBe(true); expect(p.mode).not.toBe('fall');
+  });
+  it('los esquís saltan según la fuerza del golpe, nunca siempre', () => {
+    const rate = (v: number) => { let one = 0, two = 0, poles = 0; const r = rng(Math.round(v * 10)); for (let i = 0; i < 600; i++) { const p = new SkierPhysics(f, []); p.dice = r; p.reset(pisteAt(-280)[0], -280); p.crash(v); const n = +p.lost[0] + +p.lost[1]; if (n === 1) one++; if (n === 2) two++; if (p.lostPoles) poles++; } return [one / 600, two / 600, poles / 600]; };
+    const a = [4, 7, 11, 16, 25].map(rate); console.log('suelta', a.map((x) => x.map((y) => y.toFixed(2)).join('/')).join('  '));
+    expect(a[0]).toEqual([0, 0, 0]); expect(a[1][0] + a[1][1]).toBeLessThan(0.02); expect(a[2][0]).toBeGreaterThan(0.2); expect(a[3][1]).toBeGreaterThan(0.25); expect(a[4][1]).toBeGreaterThan(0.6); expect(a[4][0] + a[4][1]).toBeLessThan(1);
+  });
+  it('con la camilla enganchada no se sueltan', () => { const p = new SkierPhysics(f, []); p.tight = true; p.dice = () => 0; p.reset(pisteAt(-280)[0], -280); p.crash(28); expect(p.lost).toEqual([false, false]); });
+  it('sin esquís se levanta con su propia maniobra y acaba de pie donde estaba tendido', () => {
+    for (const k of [0.1, 0.5, 0.7, 0.9]) { const p = new SkierPhysics(f, []); let n = 0; p.dice = () => (n++ === 0 ? 0 : k); p.reset(pisteAt(-280)[0], -280); p.vel.set(0, -2, -5); p.crash(24); expect(p.lost).toEqual([true, true]); p.rest = 1; while (p.mode !== 'getup') p.step(1 / HZ, idle); const x = p.pos.x, z = p.pos.z; let t = 0; while (p.mode === 'getup' && t < 9) { p.step(1 / HZ, idle); t += 1 / HZ; } expect(p.mode).toBe('ski'); expect(t).toBeGreaterThan(2.5); expect(Math.hypot(p.pos.x - x, p.pos.z - z)).toBeLessThan(1.3); }
   });
   it('salta y aterriza', () => {
     const p = new SkierPhysics(f, []);

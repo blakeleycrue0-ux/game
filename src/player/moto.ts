@@ -6,7 +6,7 @@ import type { World } from '../world/ground';
 export class Moto {
   pos = new Vec(); vel = new Vec(); normal = new Vec(0, 1, 0);
   heading = 0; steer = 0; brake = 0; tuck = 0; yawRate = 0; latAcc = 0; impact = 0; gas = 0; groom = 1; load = 0;
-  mode = 'ski' as 'ski' | 'fall' | 'air' | 'getup';
+  mode = 'ski' as 'ski' | 'fall' | 'air' | 'down' | 'getup';
   private n = new Vec(0, 1, 0);
   constructor(private w: World, private near: (x: number, z: number) => Obstacle[] | undefined) {}
   get speed() { return this.vel.len(); }

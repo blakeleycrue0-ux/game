@@ -8,10 +8,11 @@ Estados: PENDIENTE · EN DESARROLLO · IMPLEMENTADA SIN VERIFICAR · VERIFICADA 
 |---|---|---|
 | 1 | Guardado automático y continuar partida | VERIFICADA VISUALMENTE (falta tu aprobación) |
 | 2 | Choques con visitantes y accidentes | VERIFICADA VISUALMENTE (falta tu aprobación) |
-| 3 | Más visitantes con comportamientos naturales | PENDIENTE |
+| 3 | Más visitantes con comportamientos naturales | VERIFICADA AUTOMÁTICAMENTE y en vídeo (falta tu aprobación) |
+| 3b | Caídas, esquís que se sueltan, levantarse y ayuda | VERIFICADA AUTOMÁTICAMENTE y en vídeo (falta tu aprobación) |
 | 4 | Redes naranjas y colchonetas | VERIFICADA VISUALMENTE (falta tu aprobación) |
 | 5 | Focos e iluminación nocturna | PENDIENTE |
-| 6 | Más pistas verdes, azules, rojas y negras | PENDIENTE |
+| 6 | Snowpark y más pistas verdes, azules, rojas y negras | EN DESARROLLO |
 | 7 | Estación de telecabinas (referencias de Sierra Nevada recibidas) | PENDIENTE |
 | 8 | Señalización y mantenimiento | PENDIENTE |
 | 9 | Optimización y pruebas completas | PENDIENTE |
@@ -50,7 +51,38 @@ Cada contacto se resuelve con la velocidad relativa, el ángulo y las masas (`sr
 
 Vídeos: `Docs/Capturas/v0.9/Mundo/02_choques`.
 
-**Falta:** las caídas siguen hechas por código, no con captura de movimiento.
+Las caídas y la forma de levantarse se rehicieron después: apartado 3b.
+
+## 3 · Visitantes
+
+Principiantes, intermedios, expertos, surfistas, familias, clase con monitor, operarios de telecabina, mantenimiento, rescatistas y paseantes. Cada nivel baja con su velocidad, sus giros y sus pausas. Van en grupos, se esperan, hacen cola, suben en cabina, se sientan en la terraza, hablan de pie y se van a casa al cierre.
+
+Los lejanos se simulan con una versión sencilla. Aparecen y desaparecen solo fuera de la vista: `node scripts/gente.mjs saltos`.
+
+**Comprobado:** `node scripts/gente.mjs censo`, `saltos` y `coste`. Vídeos: `Docs/Capturas/v0.9/Mundo/04_visitantes`.
+
+**Falta:** personal de restaurante, que va con el restaurante.
+
+## 3b · Caídas
+
+| Qué | Cómo |
+|---|---|
+| Fijaciones | Se sueltan según la fuerza del golpe y algo de azar. Una caída leve no suelta nada; una fuerte suelta uno, los dos o también los bastones |
+| Material suelto | Sale con la inercia del golpe, resbala según la pendiente, choca y se queda en la nieve. No desaparece |
+| En el suelo | Te quedas tumbado, con pequeños movimientos, hasta que pides levantarte. Nadie se levanta solo de golpe |
+| Levantarse | Cuatro maniobras con captura de movimiento real: boca abajo, de lado, boca arriba y sentado. Con los esquís puestos la maniobra es otra, hecha a mano |
+| Recuperar | Vas a pie a por cada pieza, la recoges y te pones los esquís |
+| Ayuda | Otro esquiador para al lado, baja a pie, se agacha, tiende la mano y tira de ti. La mano se queda a menos de 2,5 cm de la tuya |
+| Visitantes | Las mismas reglas. Unos siguen, otros van a por el esquí y solo los que se hacen daño piden ayuda |
+| Guardado | Se guardan la postura, qué has perdido y dónde está cada pieza. Las partidas antiguas siguen abriendo |
+
+**Comprobado:** `node scripts/caidas.mjs jugador`, `visitantes`, `ayuda` y `guardar`. Vídeos: `Docs/Capturas/v0.9/Mundo/05_caidas`.
+
+**Cambio en pruebas anteriores:** varias suponían que te levantabas solo. Ahora piden levantarse y recogen los esquís, como haría el jugador.
+
+**Fallo corregido de paso:** si Central no podía abrir más avisos, un visitante golpeado se quedaba tumbado para siempre.
+
+**Falta:** el vuelo de la caída, antes de tocar el suelo, sigue siendo física y código.
 
 ## 4 · Redes y colchonetas
 

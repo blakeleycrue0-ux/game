@@ -29,8 +29,8 @@ describe('mando', () => {
     const b = [0, 0.25, 0.5, 0.75, 1].map((x) => ride({ brake: x }, 1.5).speed), t = [0, 0.5, 1].map((x) => ride({ tuck: x }, 6, 20).speed); console.log('freno', b.map((x) => x.toFixed(1)).join(' '), 'bola', t.map((x) => x.toFixed(1)).join(' '));
     for (let i = 1; i < b.length; i++) expect(b[i]).toBeLessThan(b[i - 1] - 0.3); for (let i = 1; i < t.length; i++) expect(t[i]).toBeGreaterThan(t[i - 1]);
   });
-  it('recuperarse adelanta el levantarse, pero no a toda velocidad', () => {
-    const p = ride({}, 0.1, 4); p.crash(); expect(p.recover()).toBe(false); for (let i = 0; i < HZ * 0.6; i++) p.step(1 / HZ, idle);
-    expect(p.mode).toBe('fall'); expect(p.recover()).toBe(true); for (let i = 0; i < HZ * 1.3; i++) p.step(1 / HZ, idle); expect(p.mode).toBe('ski');
+  it('levantarse se pide, nunca mientras resbala, y lleva su tiempo', () => {
+    const p = ride({}, 0.1, 4); p.rest = Infinity; p.crash(); expect(p.recover()).toBe(false); const run = (s: number) => { for (let i = 0; i < HZ * s; i++) p.step(1 / HZ, idle); };
+    run(9); expect(p.mode).toBe('down'); expect(p.recover()).toBe(true); expect(p.mode).toBe('getup'); run(2.5); expect(p.mode).toBe('getup'); run(2.5); expect(p.mode).toBe('ski');
   });
 });

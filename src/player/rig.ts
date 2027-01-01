@@ -7,6 +7,7 @@ import { clamp, clamp01, lerp, smoothstep, Spring, wrapAngle } from '../core/mat
 import { noise2 } from '../core/noise';
 import { REST, type BoneName, type Figure } from './figure';
 import { ANKLE, GRIP } from './joints';
+import { row, W as ROW, type Clip } from './mocap';
 import type { SkierPhysics } from './physics';
 import type { Body } from './climb';
 
@@ -125,6 +126,10 @@ export class Rig {
   /** agarres en mundo (camilla): sustituyen a los bastones */
   tow: [THREE.Vector3, THREE.Vector3] | null = null;
   poles = true;
+  /** hombro, en el mundo */ shoulder(i: 0 | 1, o: THREE.Vector3) { return o.copy(this.m.bones[i ? 'uarmR' : 'uarmL'].position).multiplyScalar(this.size).add(this.origin); }
+  /** pecho, en el mundo */ chest(o: THREE.Vector3) { return o.copy(this.m.bones.chest.position).multiplyScalar(this.size).add(this.origin).addScaledVector(UP, 0.12); }
+  /** otra persona le da la mano: punto en el mundo, mano (0 izquierda, 1 derecha) y fuerza del agarre */ grab: { at: THREE.Vector3; i: 0 | 1; k: number } | null = null;
+  private held(p: Pose) { const g = this.grab; if (g && g.k > 0) { p.hand[g.i].lerp(_h.copy(g.at).sub(this.origin).divideScalar(this.size), g.k); p.grip[g.i].lerp(_h.set(0, 1, 0), g.k * 0.6).normalize(); } }
   readonly origin = V(); /** talla: la pose se calcula en la escala del adulto */ size = 1;
 
   constructor(private m: Figure, private field: Ground) {}
@@ -135,7 +140,7 @@ export class Rig {
   }
 
   /** Funde con el modo anterior y coloca los huesos. */
-  private solve(skis: boolean, poles: boolean) {
+  private solve(skis: boolean | [boolean, boolean], poles: boolean) {
     const p = this.shown.copy(this.pose), B = this.m.bones;
     if (this.blend < 1) { const t = this.blend * this.blend * (3 - 2 * this.blend); p.copy(this.from).mix(this.pose, t); }
     const set = (b: BoneName, pos: THREE.Vector3, rot: THREE.Quaternion) => { B[b].position.copy(pos); B[b].quaternion.copy(rot); };
@@ -151,7 +156,7 @@ export class Rig {
       set(('shin' + S) as BoneName, kn, orient(l.sh, FWD, an.clone().sub(kn), p.knee[i], q));
       set(('foot' + S) as BoneName, an, p.fq[i]);
       const ski = B[('ski' + S) as BoneName];
-      ski.position.copy(p.foot[i]); ski.quaternion.copy(p.fq[i]); ski.scale.setScalar(skis ? 1 : 0);
+      ski.position.copy(p.foot[i]); ski.quaternion.copy(p.fq[i]); ski.scale.setScalar((typeof skis === 'boolean' ? skis : skis[i]) ? 1 : 0);
       // brazo
       const shd = l.shd.clone().applyQuaternion(p.q[2]).add(ch), hd = p.hand[i].clone();
       const el = joint(shd, hd, l.l[2], l.l[3], p.elbow[i], V());
@@ -165,6 +170,7 @@ export class Rig {
       frame(p.pole[i], FWD, po.quaternion);
       po.scale.setScalar(poles ? 1 : 0);
     }
+    const g = this.grab; if (g && g.k > 0) { const a = B[g.i ? 'poleR' : 'poleL'], b = B[g.i ? 'poleL' : 'poleR']; a.position.lerp(_h.copy(b.position).addScaledVector(_x.set(0.03, 0, 0.02).applyQuaternion(b.quaternion), 1), g.k); a.quaternion.slerp(b.quaternion, g.k); } // da la mano: los dos bastones, en la otra
   }
 
   /** A pie, de rodillas, tumbado… Todo en ejes locales y luego se gira al rumbo. */
@@ -321,7 +327,8 @@ export class Rig {
     this.t += dt;
     const t = this.t, v = p.speed, m = this.m;
     const ski = p.mode === 'ski', inAir = p.mode === 'air';
-    if (p.crashed) { this.fallSide = Math.random() < 0.5 ? -1 : 1; this.fallYaw = 0; }
+    if (p.crashed) { this.fallSide = p.side; this.fallYaw = this.roll = 0; }
+    if (p.lie !== 'esquis' && (p.mode === 'fall' || p.mode === 'down' || p.mode === 'getup')) { this.ground(dt, p, p.lie); return; }
 
     // ---------- objetivos
     const lat = clamp(p.latAcc / 9.81, -1.35, 1.35);
@@ -336,7 +343,9 @@ export class Rig {
     const tuck = this.tuck.step(tuckT, dt);
     const idle = this.idle.step(ski && v < 1.2 && !p.push ? 1 : 0, dt);
     const air = this.air.step(inAir ? 1 : 0, dt);
-    const fall = clamp(this.fall.step(p.mode === 'fall' ? 1 : 0, dt), 0, 1.05);
+    const fall = clamp(this.fall.step(p.mode === 'fall' || p.mode === 'down' || (p.mode === 'getup' && p.rise < 0.99) ? 1 : 0, dt), 0, 1.05);
+    // levantarse con esquís: se sienta sobre ellos, apoya la mano del monte, pasa el peso encima y estira las piernas
+    const gu = p.mode === 'getup' ? p.rise : 0, fr0 = fall * (1 - smoothstep(0.10, 0.48, gu)), ff = fall * (1 - smoothstep(0.02, 0.40, gu)), fd = fall * (1 - smoothstep(0.42, 0.94, gu)), fh = smoothstep(0.03, 0.22, gu) * (1 - smoothstep(0.62, 0.84, gu)), calm = p.mode === 'down' ? noise2(t * 0.5, 61) * 0.16 : 0;
     const push = this.pushW.step(p.push > 0.05 ? 1 : 0, dt);
     // vibración del terreno: las piernas trabajan aunque el torso vaya quieto
     const chatter = noise2(p.pos.x * 0.8 + p.pos.z * 0.9, 3) * 0.022 * smoothstep(4, 16, v) * (ski ? 1 : 0) * (1.35 - p.groom * 0.8);
@@ -362,6 +371,7 @@ export class Rig {
     this.n.set(p.normal.x, p.normal.y, p.normal.z);
     const U = this.up.lerp(this.n.clone().lerp(UP, 0.42).normalize(), 1 - Math.exp(-9 * dt)).normalize().clone();
     this.fallYaw += dt * fall * this.fallSide * Math.min(5, v * 0.55);
+    if (p.mode !== 'fall') this.fallYaw *= Math.exp(-2.2 * dt);
     const course = p.heading + this.fallYaw * fall;
     const F = V().set(Math.sin(course), 0, -Math.cos(course));
     F.addScaledVector(U, -F.dot(U)).normalize();
@@ -382,7 +392,7 @@ export class Rig {
       const nrm = this.field.normal(w.x, w.z, V(), 0.7);
       const gy = this.field.height(w.x, w.z);
       let roll = edge + (i ? 1 : -1) * wedge * -0.22;
-      if (air > 0.01 || fall > 0.01) nrm.lerp(U, clamp01(air + fall)).normalize();
+      if (air > 0.01 || fall > 0.01) nrm.lerp(U, clamp01(air + ff)).normalize();
       w.y = lerp(gy, C.y + off.y, clamp01(air + (inAir ? 1 : 0)));
       // recogida de piernas en el aire
       w.addScaledVector(U, 0.10 * air * smoothstep(0.1, 0.4, p.airT));
@@ -390,11 +400,11 @@ export class Rig {
       if (fall > 0.01) {
         // tumbado: los esquís se cruzan y se despegan de la nieve
         const wob = Math.sin(t * 9 + i * 2) * clamp01(v / 8) * 0.25;
-        w.addScaledVector(R, -this.fallSide * 0.52 * fall).addScaledVector(F, s * 0.17 * fall).addScaledVector(U, (0.10 + (s === this.fallSide ? 0.16 : 0) + wob * 0.4) * fall);
-        roll += -this.fallSide * 1.05 * fall + wob;
-        f.applyAxisAngle(U, (s * 0.35 + wob) * fall).addScaledVector(U, (0.12 * s + wob * 0.5) * fall).normalize();
+        w.addScaledVector(R, -this.fallSide * 0.52 * ff).addScaledVector(F, s * (0.17 + calm) * ff).addScaledVector(U, (0.10 + (s === this.fallSide ? 0.16 : 0) + wob * 0.4) * ff);
+        roll += (-this.fallSide * 1.05 + calm) * ff + wob;
+        f.applyAxisAngle(U, (s * 0.35 + wob + calm) * ff).addScaledVector(U, (0.12 * s + wob * 0.5) * ff).normalize();
       }
-      f.addScaledVector(nrm, -f.dot(nrm) * (1 - 0.7 * fall)).normalize();
+      f.addScaledVector(nrm, -f.dot(nrm) * (1 - 0.7 * ff)).normalize();
       if (inAir || air > 0.05) f.addScaledVector(U, 0.10 * air).normalize();
       const r = f.clone().cross(nrm).normalize(), n2 = r.clone().cross(f);
       q.setFromRotationMatrix(_m.makeBasis(r, n2, f.clone().negate()));
@@ -411,22 +421,22 @@ export class Rig {
     const back = 0.045 + (0.80 - Math.min(hip, 0.8)) * 0.62 + 0.05 * tuck;
     const P = mid.clone().addScaledVector(U, hipL * Math.cos(lean)).addScaledVector(R, Math.sin(lean) * hipL * 0.93 - p.stopSide * hockey * -0.10).addScaledVector(F, -back - 0.09 * hockey);
     if (fall > 0.01) {
-      const down = U.clone().multiplyScalar(0.21 + 0.05 * Math.abs(Math.sin(t * 7)) * clamp01(v / 8)).addScaledVector(R, this.fallSide * 0.08).addScaledVector(F, -0.05);
-      P.lerp(down, clamp01(fall));
+      const down = U.clone().multiplyScalar(0.21 + 0.05 * Math.abs(Math.sin(t * 7)) * clamp01(v / 8) + 0.17 * smoothstep(0.12, 0.45, gu)).addScaledVector(R, this.fallSide * (0.08 + 0.10 * smoothstep(0.05, 0.3, gu) * (1 - smoothstep(0.35, 0.6, gu)))).addScaledVector(F, -0.05 - 0.13 * smoothstep(0.1, 0.42, gu));
+      P.lerp(down, clamp01(fd));
     }
     const torsoYaw = twist + skiYaw * -0.05;
     const basis = (yaw: number, pit: number, roll: number) => {
       const a = new THREE.Quaternion().setFromRotationMatrix(_m.makeBasis(R, U, F.clone().negate()));
       return a.multiply(q2.setFromAxisAngle(FWD, roll)).multiply(new THREE.Quaternion().setFromAxisAngle(UP, -yaw)).multiply(new THREE.Quaternion().setFromAxisAngle(_x.set(1, 0, 0), -pit));
     };
-    const fr = this.fallSide * 1.32 * fall;
+    const fr = this.fallSide * (1.32 * fr0 + 0.30 * fh), fb = fr0 + 0.9 * smoothstep(0.15, 0.45, gu) * (1 - smoothstep(0.5, 0.92, gu));
     const qP = basis(torsoYaw * 0.35 + skiYaw * 0.55, pitch * 0.62, lean * 0.66 + fr);
     const qS = basis(torsoYaw * 0.7 + skiYaw * 0.22, pitch * 0.92, lean * 0.30 + fr);
     const breathe = Math.sin(t * 1.7) * 0.012 * (0.4 + idle);
-    const qC = basis(torsoYaw + push * 0, pitch * 1.18 + breathe + 0.35 * fall, lean * 0.04 + fr);
+    const qC = basis(torsoYaw + push * 0, pitch * 1.18 + breathe + 0.35 * fb, lean * 0.04 + fr * (1 - 0.35 * (p.mode === 'down' ? 1 : 0)));
     pose.P.copy(P); pose.q[0].copy(qP); pose.q[1].copy(qS); pose.q[2].copy(qC);
     // la cabeza se mantiene nivelada y se adelanta a la curva
-    pose.q[3].copy(basis(look, lerp(0.10, 0.02, idle) + 0.12 * tuck + 0.3 * fall, lean * 0.05 + fr * 0.8));
+    pose.q[3].copy(basis(look, lerp(0.10, 0.02, idle) + 0.12 * tuck + 0.3 * fr0 + calm, lean * 0.05 + fr * (p.mode === 'down' ? 0.45 : 0.8)));
     for (const i of [0, 1]) {
       const s = i ? 1 : -1;
       pose.knee[i].set(0, 0, -1).applyQuaternion(pose.fq[i]).addScaledVector(R, Math.sin(lean) * 0.5 - s * wedge * 0.3 + s * 0.08);
@@ -443,7 +453,7 @@ export class Rig {
     if (push > 0.05) this.stroke += dt * 5.4;
 
     // ---------- brazos y bastones
-    const qA = basis(torsoYaw + look * 0.15, pitch * 0.35 + 0.35 * fall, lean * 0.3 + fr);
+    const qA = basis(torsoYaw + look * 0.15, pitch * 0.35 + 0.35 * fb, lean * 0.3 + fr);
     for (const i of [0, 1]) {
       const s = i ? 1 : -1;
       this.plant[i] = Math.max(0, this.plant[i] - dt / 0.55);
@@ -457,15 +467,16 @@ export class Rig {
         -0.30 - 0.03 * idle + 0.09 * tuck + 0.05 * pl - bal * 0.07 + bounce - stF * (0.02 - 0.16 * st),
         -(0.36 - 0.13 * idle + 0.13 * tuck + 0.13 * pl) + stF * (-0.02 - 0.34 * st + 0.10),
       );
-      if (fall > 0.01) tgt.lerp(_x.set(s * 0.35, 0.18 + 0.16 * Math.sin(t * 8 + i * 2) * clamp01(v / 6), -0.28), clamp01(fall));
+      if (fall > 0.01) tgt.lerp(_x.set(s * 0.35, 0.18 + 0.16 * Math.sin(t * 8 + i * 2) * clamp01(v / 6) + calm * 0.5, -0.28), clamp01(fr0));
       const hd = shd.clone().add(tgt.applyQuaternion(qA));
+      if (fh > 0.01 && s === this.fallSide) { const X = C.x + R.x * s * 0.50 + F.x * 0.10, Z = C.z + R.z * s * 0.50 + F.z * 0.10; hd.lerp(_x.set(X - C.x, this.field.height(X, Z) + 0.07 - C.y, Z - C.z), fh); } // mano en la nieve
       const eh = V().set(s * lerp(0.85, 0.35, tuck), -0.75, 0.55).applyQuaternion(qA);
       pose.elbow[i].copy(eh);
       pose.hand[i].copy(hd);
       // bastón: arrastra hacia atrás con la velocidad, vertical al clavar o en parado
       const trail = clamp01(smoothstep(1, 9, v) * (1 - pl) + tuck) * (1 - idle);
       const pd = V().addScaledVector(F, lerp(0.10, -0.78, trail) + pl * 0.35 - stF * 0.45).addScaledVector(U, lerp(-1, lerp(-0.62, -0.16, tuck), trail)).addScaledVector(R, s * (0.10 + 0.10 * air) + lean * 0.12);
-      if (fall > 0.01) pd.lerp(V().addScaledVector(R, s * 0.8).addScaledVector(F, 0.5).addScaledVector(U, 0.05), clamp01(fall));
+      if (fall > 0.01) pd.lerp(V().addScaledVector(R, s * 0.8).addScaledVector(F, 0.5).addScaledVector(U, 0.05), clamp01(Math.max(fr0, s === this.fallSide ? fh : 0)));
       pd.normalize();
       const grip = hd;
       // la punta nunca atraviesa la nieve
@@ -483,6 +494,31 @@ export class Rig {
         pose.grip[i].copy(F).addScaledVector(U, 0.5).normalize();
       }
     }
-    this.solve(true, this.poles && !this.tow);
+    this.held(this.pose); this.solve([!p.lost[0], !p.lost[1]], this.poles && !this.tow && !p.lostPoles);
+  }
+  private roll = 0; private raw = new Float32Array(ROW); private limb = [0, 0, 0, 0].map((_, i) => i * 7.3);
+  /** Sin esquís: rueda, queda tendido y se levanta con una captura de movimiento real. */
+  private ground(dt: number, p: SkierPhysics, lie: Clip) {
+    const t = this.t, v = p.speed, r = row(lie, p.rise, this.raw), o = this.pose, loose = p.mode === 'fall' ? clamp01(v / 7) : 0, still = p.mode === 'down' ? 1 : 0; this.fall.set(0);
+    this.enter('suelo' + lie, dt, this.mode.startsWith("suelo") ? 1.3 : 0.6); this.m.root.position.set(p.pos.x, p.pos.y, p.pos.z); this.origin.copy(this.m.root.position); o.lift = 0;
+    const v3 = (k: number, a: THREE.Vector3) => a.set(r[k], r[k + 1], r[k + 2]), q4 = (k: number, a: THREE.Quaternion) => a.set(r[k], r[k + 1], r[k + 2], r[k + 3]).normalize();
+    v3(0, o.P); for (let i = 0; i < 4; i++) q4(3 + i * 4, o.q[i]);
+    for (const i of [0, 1]) { const k = 19 + i * 19; v3(k, o.foot[i]); q4(k + 3, o.fq[i]); v3(k + 7, o.knee[i]); v3(k + 10, o.hand[i]); v3(k + 13, o.elbow[i]); v3(k + 16, o.grip[i]); o.pole[i].copy(UP); }
+    // el cuerpo con ropa abulta más que el actor
+    const low = 1 - smoothstep(0.35, 0.8, o.P.y); o.P.y += 0.035 * low;
+    // brazos y piernas acusan el golpe mientras resbala; en el suelo se mueve un poco: respira, recoge una pierna, busca apoyo con la mano
+    for (const i of [0, 1]) { const a = this.limb[i], b = this.limb[i + 2];
+      o.hand[i].x += loose * 0.22 * Math.sin(t * 7 + a) + still * 0.05 * noise2(t * 0.7, a); o.hand[i].y += loose * 0.20 * Math.abs(Math.sin(t * 8.3 + a)) + still * 0.06 * Math.max(0, noise2(t * 0.6, a + 3)); o.hand[i].z += still * 0.07 * noise2(t * 0.5, a + 9);
+      o.foot[i].y += loose * 0.24 * Math.abs(Math.sin(t * 6.4 + b)); o.foot[i].z += loose * 0.16 * Math.sin(t * 5.7 + b) + still * 0.10 * noise2(t * 0.45, b); }
+    o.q[3].multiply(_q0.setFromAxisAngle(UP, still * 0.35 * noise2(t * 0.4, 83))); o.q[2].multiply(_q0.setFromAxisAngle(XAX, still * 0.03 * Math.sin(t * 2.1)));
+    // rueda sobre sí mismo cuando va deprisa
+    this.roll += dt * loose * this.fallSide * 4.6; if (p.mode !== 'fall') { const to = Math.round(this.roll / (Math.PI * 2)) * Math.PI * 2; this.roll += (to - this.roll) * Math.min(1, dt * 5); }
+    const axis = _h.set(r[0] - (o.foot[0].x + o.foot[1].x) / 2, 0, r[2] - (o.foot[0].z + o.foot[1].z) / 2); if (axis.lengthSq() < 0.05) axis.set(0, 0, 1); const turn = Math.abs(Math.sin(this.roll / 2)); if (Math.abs(this.roll) > 0.01) { o.P.y -= 0.16; for (const i of [0, 1]) { o.hand[i].y -= 0.16; o.foot[i].y -= 0.16; } o.turn(_q0.setFromAxisAngle(axis.normalize(), this.roll).clone()); o.P.y += 0.16 + 0.07 * turn; for (const i of [0, 1]) { o.hand[i].y += 0.16 + 0.07 * turn; o.foot[i].y += 0.16 + 0.07 * turn; } }
+    // rumbo y ladera: tumbado sigue la pendiente, de pie solo los apoyos
+    o.turn(_q0.setFromAxisAngle(UP, -p.heading).clone()); const n = this.n.set(p.normal.x, p.normal.y, p.normal.z); o.turn(_q1.identity().slerp(_q0.setFromUnitVectors(UP, n), low).clone());
+    const gy = (a: THREE.Vector3) => this.field.height(p.pos.x + a.x, p.pos.z + a.z) - p.pos.y;
+    for (const i of [0, 1]) { const g = gy(o.foot[i]), h = gy(o.hand[i]); o.foot[i].y = Math.max(o.foot[i].y + g * (1 - low), g + 0.01); o.hand[i].y = Math.max(o.hand[i].y + h * (1 - low), h + 0.06); } o.P.y = Math.max(o.P.y, gy(o.P) + 0.15);
+    for (const k of this.ski) k.pos.copy(this.origin);
+    this.held(o); this.solve(false, this.poles && !p.lostPoles);
   }
 }

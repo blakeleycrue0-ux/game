@@ -1,4 +1,5 @@
 /** Física del esquí. Sin dependencias de render: se puede simular en tests. */
+import { length, travel, type Lie } from './mocap';
 import { clamp, clamp01, damp, lerp, smoothstep, wrapAngle } from '../core/math';
 import type { Barrier, Nets } from '../world/nets';
 
@@ -12,7 +13,9 @@ export interface Obstacle { x: number; y: number; z: number; r: number; h: numbe
 export type Kind = 'arbol' | 'roca' | 'poste' | 'colchoneta';
 export interface Controls { steer: number; brake: number; tuck: number; jump: boolean }
 
-export type Mode = 'ski' | 'air' | 'fall' | 'getup';
+/** `down`: quieto en la nieve hasta que decide levantarse */
+export type Mode = 'ski' | 'air' | 'fall' | 'down' | 'getup';
+export const fallen = (m: Mode) => m === 'fall' || m === 'down' || m === 'getup';
 
 const G = 9.81;
 export const HZ = 120;
@@ -66,15 +69,22 @@ export class SkierPhysics {
         }
   }
 
+  /** cómo ha caído */ lie: Lie = 'esquis'; side = 1; /** esquís soltados (izquierdo, derecho) y bastones */ lost: [boolean, boolean] = [false, false]; lostPoles = false;
+  /** acaba de soltar material: lo recoge quien lleve los objetos */ released = false; /** fuerza de la caída, m/s */ hard = 0; /** dados, sustituibles en las pruebas */ dice: () => number = Math.random;
+  /** nadie le suelta los esquís (camilla enganchada) */ tight = false; /** espera en el suelo antes de levantarse solo; Infinity = hay que pedirlo */ rest = 1.2; private from: [number, number] = [0, 0];
+  /** duración de la maniobra de levantarse y punto en que va */ get riseT() { return length(this.lie); } get rise() { return this.mode === 'getup' ? clamp01(this.modeT / this.riseT) : 0; }
   get speed() { return this.vel.len(); }
   /** rumbo real de la marcha */
   get course() { return Math.atan2(this.vel.x, -this.vel.z); }
 
+  /** acaba de caerse y nadie lo ha atendido todavía */
+  fresh = false;
   reset(x: number, z: number, heading = 0) {
+    this.fresh = false;
     this.pos.set(x, this.g.height(x, z), z);
     this.vel.set(0, 0, 0);
     this.heading = heading;
-    this.mode = 'ski';
+    this.mode = 'ski'; this.lost = [false, false]; this.lostPoles = this.released = false; this.lie = 'esquis';
     this.modeT = this.steer = this.brake = this.tuck = this.yawRate = this.latAcc = this.slip = this.skid = this.edge = this.vy0 = 0; this.load = 1;
     this.airT = this.impact = this.crouch = this.push = this.jumpHeld = this.wobble = this.netDepth = 0; this.held = null;
     this.g.normal(x, z, this.normal);
@@ -239,15 +249,16 @@ export class SkierPhysics {
       vel.add(n, -vn);
     } else pos.y = gy;
 
-    if (this.mode === 'fall' && ((v < 1.0 && this.modeT > 1.0) || this.modeT > 3.2)) {
-      this.mode = 'getup'; this.modeT = 0;
-      vel.scale(0.1);
-      const d = Math.atan2(n.x, -n.z);
-      this.heading = Math.hypot(n.x, n.z) > 0.04 ? d + (wrapAngle(this.heading - d) > 0 ? 1 : -1) * 1.0 : 0;
-      this.freeSpot();
+    if (this.mode === 'fall' && ((v < 0.7 && this.modeT > 0.9) || this.modeT > 4.5)) { this.mode = 'down'; this.modeT = 0; vel.scale(0.2); }
+    else if (this.mode === 'down') {
+      vel.scale(1 - Math.min(1, 6 * dt));
+      // con los esquís puestos los cruza a la pendiente: si no, al apoyarse se irían cuesta abajo
+      if (this.lie === 'esquis' && Math.hypot(n.x, n.z) > 0.04) { const d = Math.atan2(n.x, -n.z), to = d + this.side * 1.45, off = wrapAngle(to - this.heading); this.heading = wrapAngle(this.heading + clamp(off * 3, -1.5, 1.5) * dt); }
+      if (this.modeT > this.rest) this.stand();
     } else if (this.mode === 'getup') {
       vel.scale(0);
-      if (this.modeT > 1.15) { this.mode = 'ski'; this.modeT = 0; }
+      if (this.lie !== 'esquis') { const [x, z] = travel(this.lie, this.modeT / this.riseT), s = Math.sin(this.heading), k = -Math.cos(this.heading), dx = x - this.from[0], dz = z - this.from[1]; this.from = [x, z]; pos.x += -k * dx - s * dz; pos.z += s * dx - k * dz; pos.y = this.g.height(pos.x, pos.z); }
+      if (this.modeT > this.riseT) { this.mode = 'ski'; this.modeT = 0; }
     }
   }
 
@@ -281,24 +292,31 @@ export class SkierPhysics {
     else { vel.scale(1 - 0.028 * Math.max(0, -vn - 2)); this.load = 1 + Math.min(1.8, -vn * 0.28); this.edge *= 0.3; this.steer *= 0.5; } // las piernas se llevan el golpe antes de volver a mandar
   }
 
-  /** Levantarse sin esperar. Hace falta haber dejado de rodar deprisa. */
-  recover() {
-    if (this.mode !== 'fall' || this.modeT < 0.45 || this.speed > 5) return false;
-    this.modeT = 99; return true;
-  }
+  /** Empieza a levantarse. Antes hay que haber dejado de resbalar y llevar un momento en el suelo. */
+  recover() { if (this.mode !== 'down' || this.modeT < 0.9) return false; this.stand(); return true; }
+  /** estado de la caída, para la partida guardada */
+  saveFall() { return { m: this.mode, t: this.modeT, lie: this.lie, lost: [...this.lost] as [boolean, boolean], lp: this.lostPoles, side: this.side }; }
+  restoreFall(s: ReturnType<SkierPhysics['saveFall']> | undefined) { if (!s || !['fall', 'down', 'getup'].includes(s.m)) { if (s) this.lostPoles = s.lp; return; } this.mode = s.m === 'fall' ? 'down' : s.m; this.modeT = s.t; this.lie = s.lie; this.lost = [s.lost[0], s.lost[1]]; this.lostPoles = s.lp; this.side = s.side; if (this.lie !== 'esquis') this.from = travel(this.lie, this.rise); }
+  /** con ayuda se empieza sentado, de cara a quien tira */ sitUp() { if (this.mode === 'down' && this.lie !== 'esquis' && this.lie !== 'sentado') { if (this.lie === 'prono') this.heading = wrapAngle(this.heading + Math.PI); this.lie = 'sentado'; this.modeT = Math.min(this.modeT, 0.1); } }
+  private stand() { this.mode = 'getup'; this.modeT = 0; this.vel.set(0, 0, 0); this.freeSpot(); if (this.lie !== 'esquis') this.from = travel(this.lie, 0); }
 
-  crash() {
-    if (this.mode === 'fall' || this.mode === 'getup') return;
-    this.mode = 'fall'; this.modeT = 0; this.wobble = 0; this.crashed = Math.max(1, this.speed);
+  /** Cae. `hard`: velocidad del golpe; las fijaciones saltan según la fuerza, nunca siempre. */
+  crash(hard = this.speed) {
+    if (fallen(this.mode)) return;
+    const e = this.hard = Math.max(hard, this.speed * 0.9), r = this.dice(), one = this.tight ? 0 : 0.92 * smoothstep(7, 14.5, e), two = this.tight ? 0 : 0.85 * smoothstep(11.5, 21, e), L = this.dice() < 0.5;
+    if (r < two) this.lost = [true, true]; else if (r < one) this.lost = [L, !L]; this.lostPoles = !this.tight && this.dice() < 0.8 * smoothstep(8, 17, e); this.released = this.lost[0] || this.lost[1] || this.lostPoles;
+    this.side = this.wobble > 0.1 ? -this.wobbleSide : this.dice() < 0.5 ? -1 : 1;
+    if (this.lost[0] && this.lost[1]) { const k = this.dice(), back = Math.abs(wrapAngle(this.heading - this.course)) > 1.9 && this.speed > 1; this.lie = back || k > 0.80 ? 'supino' : k < 0.42 ? 'prono' : k < 0.66 ? 'lado' : 'sentado'; } else this.lie = 'esquis';
+    this.mode = 'fall'; this.fresh = true; this.modeT = 0; this.wobble = 0; this.crashed = Math.max(1, this.speed);
     this.jumpHeld = 0; this.crouch = 0; this.push = 0;
   }
 
   /** Empujón de otra persona: cambia la velocidad y, según de dónde venga, desequilibra o tira. De lado se aguanta menos que de frente. */
   bump(dx: number, dz: number): 'roza' | 'pierde' | 'cae' {
     const fx = Math.sin(this.heading), fz = -Math.cos(this.heading), along = dx * fx + dz * fz, side = dx * -fz + dz * fx; this.vel.x += dx; this.vel.z += dz;
-    if (this.mode === 'fall' || this.mode === 'getup') return 'cae';
+    if (fallen(this.mode)) return 'cae';
     const k = (Math.abs(side) * 1.25 + Math.abs(along) * 0.85) * (1 + 0.6 * this.wobble) * (this.mode === 'air' ? 1.5 : 1); this.impact = Math.max(this.impact, clamp01(k / 5));
-    if (k > 3.1) { this.crash(); return 'cae'; } if (k < 0.8) return 'roza';
+    if (k > 3.1) { this.crash(Math.max(this.speed * 0.8, k * 1.5)); return 'cae'; } if (k < 0.8) return 'roza';
     this.wobble = clamp01(Math.max(this.wobble, k / 3.1)); this.wobbleSide = side < 0 ? -1 : 1; this.wobbleT = 0; return 'pierde';
   }
 
@@ -314,12 +332,12 @@ export class SkierPhysics {
     if (!this.held) for (const b of near) {
       if (!on(b, 0)) continue; const d = off(b), was = off(b, pos.x - vel.x * dt * 1.5, pos.z - vel.z * dt * 1.5), side = was >= 0 ? 1 : -1, vn = (vel.x * b.nx + vel.z * b.nz) * side; if (d * side >= R || d * side < -0.6 || vn >= 0) continue;
       this.held = { b, side }; const hard = -vn; if (hard > 0.8) this.struck = { kind: 'red', hard }; this.impact = Math.max(this.impact, clamp01(hard / 10));
-      if (hard > 5.5) this.crash(); else if (hard > 1.8) this.sway(hard / 5.5, b.nx * side, b.nz * side); break;
+      if (hard > 5.5) this.crash(hard * 0.9); else if (hard > 1.8) this.sway(hard / 5.5, b.nx * side, b.nz * side); break;
     }
     const h = this.held; if (!h) return; const nx = h.b.nx * h.side, nz = h.b.nz * h.side, d = off(h.b) * h.side; if (d >= R) { this.held = null; return; }
     const deep = R - d; let vn = vel.x * nx + vel.z * nz; const old = vn; vn += (30 * deep - (vn < 0 ? 3.4 : 9) * vn) * dt; if (deep > 1.35) { pos.x += nx * (deep - 1.35); pos.z += nz * (deep - 1.35); vn = Math.max(vn, 0); } vel.x += (vn - old) * nx; vel.z += (vn - old) * nz;
     const tx = -nz, tz = nx, vt = vel.x * tx + vel.z * tz, k = vt * Math.min(1, 1.3 * dt); vel.x -= tx * k; vel.z -= tz * k; // los esquís se enganchan en la malla
-    this.netDepth = Math.min(deep, 1.35); if (this.mode !== 'air') pos.y = this.g.height(pos.x, pos.z); this.nets.press(this, pos.x + nx * (deep - R), pos.z + nz * (deep - R), -nx, -nz, this.netDepth + (this.mode === 'fall' ? 0.45 : 0.12));
+    this.netDepth = Math.min(deep, 1.35); if (this.mode !== 'air') pos.y = this.g.height(pos.x, pos.z); this.nets.press(this, pos.x + nx * (deep - R), pos.z + nz * (deep - R), -nx, -nz, this.netDepth + (this.mode === 'fall' || this.mode === 'down' ? 0.45 : 0.12));
   }
 
   private collide() {
@@ -327,7 +345,7 @@ export class SkierPhysics {
     this.brush = 0;
     if (this.walls) {
       const hit = this.walls(pos, vel);
-      if (hit > 0) { if (this.mode !== 'air') pos.y = this.g.height(pos.x, pos.z); if (hit > 1) this.struck = { kind: 'muro', hard: hit }; if (hit > 4.2) { vel.scale(0.45); this.crash(); } }
+      if (hit > 0) { if (this.mode !== 'air') pos.y = this.g.height(pos.x, pos.z); if (hit > 1) this.struck = { kind: 'muro', hard: hit }; if (hit > 4.2) { vel.scale(0.45); this.crash(hit * 1.25); } }
     }
     const list = this.near(pos.x, pos.z);
     if (!list) return;
@@ -350,11 +368,11 @@ export class SkierPhysics {
       const kind = o.kind ?? 'arbol', soft = kind === 'colchoneta', e = soft ? 1.04 : kind === 'roca' ? 1.12 : 1.22; if (hard > 1) this.struck = { kind, hard };
       vel.x -= vn * e * nx; vel.z -= vn * e * nz;
       if (soft) { // la espuma se come el golpe: se para, se desequilibra y solo cae si venía fuerte
-        vel.scale(0.55); this.impact = Math.max(this.impact, clamp01(hard / 9)); if (hard > 7) this.crash(); else if (hard > 2) this.sway(hard / 7, nx, nz);
+        vel.scale(0.55); this.impact = Math.max(this.impact, clamp01(hard / 9)); if (hard > 7) this.crash(hard * 0.85); else if (hard > 2) this.sway(hard / 7, nx, nz);
       } else if (hard > (kind === 'roca' ? 3.4 : 4.2)) {
         // un choque absorbe energía: el cuerpo no rebota como una bola
         vel.scale(0.45);
-        this.crash();
+        this.crash(hard * 1.25);
       } else { vel.scale(0.9); this.impact = Math.max(this.impact, hard / 6); }
     }
   }
