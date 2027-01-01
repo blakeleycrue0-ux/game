@@ -26,6 +26,11 @@ export class Ambulance {
   readonly driver: Person;
   private s = 0; private pitch = 0; private roll = 0; private y = 0; private dive = 0; private hands: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private eye = new THREE.Vector3(); private q = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0); private hush = 0; private swing: [number, number] = [0, 0];
   constructor(scene: THREE.Object3D, private w: World, readonly van: Van) { this.driver = new Person(scene, w, CREW); this.driver.on = false; van.root.visible = false; }
+  save() { return { state: this.state, s: this.s, speed: this.speed, care: this.care, hush: this.hush }; }
+  /** Coloca la ambulancia en su punto de la carretera o parada en la recogida. */
+  restore(s: { state: State; s: number; speed: number; hush?: number }) {
+    if (s.state === 'fuera') { this.reset(); return; } this.van.root.visible = this.driver.on = true; this.state = s.state; this.s = s.state === 'parada' ? IN.len : s.s; this.speed = s.speed; this.hush = s.hush ?? 0; this.track(s.state === 'sale' ? OUT : IN); this.y = this.w.height(this.pos.x, this.pos.z); this.stamp++; this.want[0] = this.want[1] = 0; this.van.doors[0] = this.van.doors[1] = 0;
+  }
   get here() { return this.state !== 'fuera'; }
   get parked() { return this.state === 'parada'; }
   /** metros que faltan hasta el punto de recogida */

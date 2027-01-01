@@ -37,6 +37,9 @@ export class Board {
   get pending() { return this.active.filter((i) => i.state === 'PENDIENTE'); }
   get closed() { return this.list.filter((i) => !live(i)); }
   of(u: Unit) { return this.active.find((i) => i.by === u) ?? null; }
+  /** Partida guardada: se reponen las incidencias con su número; las nuevas siguen la cuenta. */
+  get count() { return this.n; }
+  refill(list: Incident[], n: number, t: number) { this.list.splice(0, this.list.length, ...list); this.n = n; this.t = t; }
   clear() { this.list.length = 0; this.n = 0; this.t = 0; }
   tick(dt: number): Event[] {
     this.t += dt; const out: Event[] = [];

@@ -116,6 +116,11 @@ export class Visitors {
     }
     for (const p of this.list) { if (!this.on) { p.fig.root.visible = p.gear.visible = false; continue; } if (p.state !== 'esqui') { p.update(dt, cam, me); p.carry(); } }
   }
+  /** Partida guardada: dónde va cada visitante en su ciclo. Con menos gente (equipo más modesto) sobran los últimos. */
+  save() { return this.list.map((p) => ({ s: p.state, x: p.pos.x, y: p.pos.y, z: p.pos.z, h: p.heading, v: p.speed, a: p.act, on: p.on, path: p.path, t: p.t, cab: p.cab, seat: p.seat, spot: p.spot, falls: p.falls, mishap: p.mishap })); }
+  restore(a: ReturnType<Visitors['save']>) {
+    this.taken = -1; this.list.forEach((p, i) => { const s = a[i]; if (!s) return; p.place(s.x, s.z, s.h, s.a); p.pos.y = s.s === 'viaja' || s.s === 'embarca' ? s.y : p.pos.y; p.state = s.s; p.near = false; p.speed = s.s === 'esqui' ? Math.min(s.v, 8) : 0; p.on = s.on; p.path = s.path.map((q) => [...q] as [number, number]); Object.assign(p, { t: s.t, cab: s.cab, seat: s.seat, spot: s.spot, falls: s.falls, mishap: s.mishap }); if (s.s === 'cola') turn = Math.max(turn, s.t + 1); p.rig.reset(); if (s.s === 'viaja') this.seatAt(p); });
+  }
   private freeSpot() { const u = this.list.map((p) => p.spot); const i = REST.findIndex((_, k) => !u.includes(k)); return Math.max(0, i); }
   seats(c: number) { return this.list.filter((p) => p.cab === c).map((p) => p.seat); }
   /** plaza: 0 y 1 miran hacia delante, 2 y 3 hacia atrás */

@@ -110,6 +110,8 @@ export function buildLift(f: HeightField, mat: THREE.Material, glass: THREE.Mate
     },
     /** segundos hasta que la cabina `i` llegue a la próxima estación */
     eta(i: number) { const t = (tau + (i * total) / N) % total; return Math.min(...zone.map(([a]) => (((T[a] - 8 - t) % total) + total) % total)); },
+    save() { return { tau, clock, hold: hold?.tau ?? null, running: api.running }; },
+    restore(s: { tau: number; clock: number; hold: number | null; running: boolean }) { tau = s.tau; clock = s.clock; hold = s.hold === null ? null : { tau: s.hold }; api.running = s.running; api.rate = 1; place(); },
     resume() { hold = null; api.running = true; },
     /** Detiene la línea en cuanto una cabina de bajada pase justo sobre `z`. Devuelve ya el punto donde quedará. */
     stopAt(z: number) {

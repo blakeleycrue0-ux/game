@@ -97,6 +97,11 @@ export class Handover {
     if (u < 0.55) m.pos.lerpVectors(out, sill, k / smoothstep(0, 1, 0.55)); else m.pos.lerpVectors(sill, inn, (k - smoothstep(0, 1, 0.55)) / (1 - smoothstep(0, 1, 0.55)));
     m.low = u > 0.6 ? 0 : smoothstep(0.15, 0.42, u); m.speed = u > 0.02 && u < 0.6 ? 0.8 : 0; m.act = u > 0.6 ? 'sit' : 'stand'; m.heading = Math.atan2(-b.dx, b.dz) * 1; return out;
   }
+  /** Partida guardada: en qué punto iba y de dónde se recogió a la persona. */
+  save() { return { state: this.state, t: this.t, from: this.patient ? { x: this.src.pos.x, y: this.src.pos.y, z: this.src.pos.z, h: this.src.h } : null }; }
+  get clock() { return this.t; }
+  /** Tripulación y paciente ya sentados en el helicóptero, que puede estar en vuelo. */
+  stow(bay: Bay, p: Person) { this.arrive(bay); this.patient = p; p.on = true; this.dir = -1; this.flip = 1; this.aboard = true; this.cover.visible = true; this.ord = [this.b, this.a]; this.slot(bay.root!, 1); for (const i of [0, 1]) this.seat(bay.root!, i, 1); this.onOut = this.onLift = null; this.to('listo'); this.t = 9; }
   hide() { this.state = 'dentro'; this.root.visible = false; this.a.on = this.b.on = false; this.a.hands = this.b.hands = null; this.bay = null; }
 
   /** Coloca camilla y sanitarios según el punto del recorrido. */

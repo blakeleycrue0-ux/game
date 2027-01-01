@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const want = process.argv.slice(2).filter((a) => !a.startsWith('--')), verbose = process.argv.includes('--v');
+const want = process.argv.slice(2).filter((a) => !a.startsWith('--')), verbose = process.argv.includes('--v'), every = Number((process.argv.find((a) => a.startsWith('--guardar')) ?? '').split('=')[1] ?? 0) || (process.argv.includes('--guardar') ? 11 : 0); // --guardar[=s]: guarda y repone la partida sin parar mientras juega
 const server = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' }); await server.listen();
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ids = want.length ? want : ['esquiador', 'ambulancia', 'bosque', 'aislada', 'helicoptero', 'tormenta', 'telecabina', 'vuelo'];
@@ -11,7 +11,7 @@ const play = async (id) => {
   page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => m.type() === 'error' && errs.push(m.text().slice(0, 300)));
   await page.goto(`${server.resolvedUrls.local[0]}?dev&fixed&q=baja`);
   await page.waitForFunction(() => window.game?.state === 'menu', null, { timeout: 60000 });
-  const r = await page.evaluate(async ([id, verboseP]) => {
+  const r = await page.evaluate(async ([id, verboseP, every]) => {
     const G = window.game, g = G.g, I = G.input, log = []; G.manual(true); G.begin();
     const { MISSIONS } = await import('/src/game/missions.ts'), { pisteAt } = await import('/src/world/layout.ts'), { inRoom, inGarage, DOOR } = await import('/src/world/base.ts');
     const m = MISSIONS.find((q) => q.id === id), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), cl = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -23,6 +23,7 @@ const play = async (id) => {
       if (t % 20 < 0.03 && verboseP) log.push(`   ${t.toFixed(0)}s en ${p.x | 0},${p.z | 0} v${g.speed.toFixed(1)}`);
       if (goal !== last) { log.push(`${t.toFixed(0)}s ${goal}`); last = goal; }
       if (g.last) break;
+      if (every && t > 1 && t % every < 1 / 30) { const a = G.snapshot(g); log.push(`${t.toFixed(0)}s   guardar: ${a.me.mode} paso ${a.task?.at} ${a.hands.amb.state}/${a.hands.air.state}/${a.hands.clinic.state} ${a.van.state} ${a.heli.phase}`); try { G.restore(g, JSON.parse(JSON.stringify(a))); } catch (e) { throw new Error(`${log.slice(-4).join(' · ')} → ${e.message}`); } G.hud.close(true); prev = ''; /* suelta el botón: al volver nadie lo tiene pulsado */ const b = G.snapshot(g), D = (q) => Math.hypot(a.me.x - b.me.x, a.me.z - b.me.z); if (D() > 1.2 || a.me.mode !== b.me.mode || a.task?.at !== b.task?.at || a.sled.loaded !== b.sled.loaded || a.ops.list.length !== b.ops.list.length || a.kit.kit !== b.kit.kit) log.push(`   DISTINTO ${D().toFixed(2)} ${JSON.stringify([a.me.mode, b.me.mode, a.task, b.task])}`), (window.bad = (window.bad ?? 0) + 1); }
       if (G.hud.asking) { const q = G.hud.q.opts.map((o) => o.label), k = q.findIndex((l) => (m.evac === 'heli' ? /helicóptero en/ : /ambulancia/).test(l)); log.push(`${t.toFixed(0)}s   radio: ${q[Math.max(0, k)]}`); G.hud.pick(Math.max(0, k)); }
       if (G.hud.open) { const bt = [...document.querySelectorAll('#sheetO button')]; const names = { ferula: 'Férula', collarin: 'Collarín', manta: 'Manta', vendaje: 'Vendaje' }; bt.find((q) => q.textContent.startsWith(names[m.need]))?.click(); }
       if (g.ringing) g.radio();
@@ -63,7 +64,7 @@ const play = async (id) => {
       set(c); G.advance(1 / 30); g.present(1 / 30); G.hud.update(1 / 30); if (t % 2 < 0.03) await new Promise((r) => setTimeout(r));
     }
     return { ok: !!g.done[id], t: g.time, calm: JSON.stringify(g.last), falls: g.falls, log, at: [g.pos.x | 0, g.pos.z | 0], lab: g.cur?.label };
-  }, [id, process.argv.includes('--p')]);
+  }, [id, process.argv.includes('--p'), every]).catch((e) => ({ ok: false, log: [e.message.slice(0, 900)], at: [] })); const bad = await page.evaluate(() => window.bad ?? 0); if (bad) errs.push(`${bad} reposiciones distintas`);
   console.log(r.ok && !errs.length ? 'OK  ' : 'MAL ', id, r.ok ? `${r.calm}` : `parado en ${r.at} «${r.lab}»`, errs.join('|')); if (!r.ok || errs.length) process.exitCode = 1;
   if (verbose || !r.ok) console.log(r.log.slice(-16).map((l) => '     ' + l).join('\n'));
   await page.close();

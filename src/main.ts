@@ -23,6 +23,8 @@ import { Game } from './game/game';
 import { PadScreen } from './ui/pads';
 import { Hud, mmss } from './ui/hud';
 import { OptionScreen } from './ui/options';
+import { restore, snapshot } from './game/save';
+import { ago, SaveScreen } from './ui/saves';
 import { loadVan } from './world/van';
 import { clips, missing, voiceId } from './core/voices';
 import { MISSIONS } from './game/missions';
@@ -129,22 +131,25 @@ async function boot() {
     ? [['Pulgar izquierdo', 'andar o girar'], ['Arrastrar a la derecha', 'mover la cámara'], ['Botón con texto', 'lo que puedes hacer ahí']]
     : [['WASD o flechas', 'moverse'], ['Mayús', 'esprintar'], ['X', 'agacharse'], ['Ratón', 'arrastra para mirar'], ['E', 'usar'], ['F', 'esquís'], ['Espacio', 'saltar'], ['C', 'levantarte'], ['V', 'centrar cámara'], ['R', 'radio'], ['1 a 5', 'responder por radio'], ['M', 'plano'], ['P', 'pausa']]
   ).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
-  const mute = () => { sound.setMuted(!sound.muted); $('mute').textContent = sound.muted ? 'Sonido apagado' : 'Sonido activado'; };
+  const mute = (v = !sound.muted) => { sound.setMuted(v); try { localStorage.setItem('mr.mute', v ? '1' : '0'); } catch { /* sin almacenamiento */ } $('mute').textContent = sound.muted ? 'Sonido apagado' : 'Sonido activado'; };
   const menu = (title: string, text: string, go: string, alt: string) => {
-    $('mt').textContent = title; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('alt').textContent = alt; $('alt').hidden = !alt; $('fly').hidden = true;
+    $('mt').textContent = title; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('alt').textContent = alt; $('alt').hidden = !alt; $('fly').hidden = $('fresh').hidden = true; $('saveNow').hidden = false;
     $('menu').classList.remove('off');
   };
   const enter = () => { state = 'run'; $('menu').classList.add('off'); $('menu').classList.remove('dim'); $('hud').hidden = false; (document.activeElement as HTMLElement | null)?.blur(); hud.close(true); };
   // si se empezó con el mando, algunos navegadores callan el sonido hasta el primer clic o tecla
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (state === 'run') sound.start(); });
   const begin = () => { game.startShift(); enter(); };
+  /** Vuelve al turno guardado; si no hay, empieza uno en la base. */
+  const shift = () => { if (!saves.resume('turno')) begin(); };
+  const fresh = () => { game.done = {}; game.save(); begin(); void saves.save(); };
   let starting = false; // el aviso de arranque se va en cuanto empieza a deslizar
   const free = () => { starting = true; game.startFree(); enter(); hud.note(input.device === 'pad' ? 'Aprieta R2 para arrancar' : touch ? 'Mantén Bola para arrancar' : 'Mantén ↑ para arrancar', 3); };
   const flight = () => { game.startFlight(); enter(); };
-  const pads = new PadScreen(input.pad, touch), opts = new OptionScreen(sound, hud, game);
+  const pads = new PadScreen(input.pad, touch), opts = new OptionScreen(sound, hud, game), saves: SaveScreen = new SaveScreen(game, { playing: () => state === 'run' || state === 'pause', fresh: () => { sound.start(); sound.suspend(false); fresh(); }, loaded: () => { sound.start(); sound.suspend(false); enter(); }, note: (s) => hud.note(s, 2.4) });
   const pause = () => {
-    if (state === 'run') { state = 'pause'; input.release(); $('menu').classList.add('dim'); menu('Pausa', 'Las situaciones médicas son una simulación simplificada para jugar, no una guía de primeros auxilios.', 'Seguir', game.free ? 'Volver a la base' : 'Bajada libre'); $('again').hidden = !game.free; if (input.device === 'pad') $('go').focus({ preventScroll: true }); sound.suspend(true); }
-    else if (state === 'pause') { if (opts.open) opts.show(false); state = 'run'; $('menu').classList.add('off'); sound.suspend(false); }
+    if (state === 'run') { state = 'pause'; void saves.save(); input.release(); $('menu').classList.add('dim'); menu('Pausa', 'Las situaciones médicas son una simulación simplificada para jugar, no una guía de primeros auxilios.', 'Seguir', game.free ? (saves.latest('turno') ? 'Volver al turno de rescate' : 'Volver a la base') : 'Bajada libre'); $('again').hidden = !game.free; if (input.device === 'pad') $('go').focus({ preventScroll: true }); sound.suspend(true); }
+    else if (state === 'pause') { if (opts.open) opts.show(false); if (saves.open) saves.show(false); state = 'run'; $('menu').classList.add('off'); sound.suspend(false); }
   };
   game.onFinish = () => {
     if (state !== 'run' || !game.free) return;
@@ -152,20 +157,23 @@ async function boot() {
     const f = game.free, rec = !game.best || f.t < game.best;
     if (rec) { game.best = f.t; game.save(); }
     input.release();
-    hud.sheet(rec ? 'Mejor bajada' : 'Abajo', '', [{ label: 'Otra bajada', run: free }, { label: 'Ir a la base', run: begin }], { stats: [['Tiempo', mmss(f.t)], ['Punta', `${Math.round(f.top * 3.6)} km/h`], ['Caídas', String(f.falls)]], close: null });
+    hud.sheet(rec ? 'Mejor bajada' : 'Abajo', '', [{ label: 'Otra bajada', run: free }, { label: 'Ir a la base', run: shift }], { stats: [['Tiempo', mmss(f.t)], ['Punta', `${Math.round(f.top * 3.6)} km/h`], ['Caídas', String(f.falls)]], close: null });
   };
-  $('go').onclick = () => { sound.start(); state === 'pause' ? pause() : free(); };
+  $('go').onclick = () => { sound.start(); state === 'pause' ? pause() : saves.latest() ? saves.resume() || begin() : free(); };
+  $('saveNow').onclick = async () => { $('saveNow').textContent = (await saves.save()) ? 'Partida guardada' : 'No se ha podido guardar'; setTimeout(() => { $('saveNow').textContent = 'Guardar partida'; }, 2500); };
+  $('fresh').onclick = () => saves.confirmNew();
   $('again').onclick = () => { sound.suspend(false); free(); };
   $('padBtn').onclick = () => pads.show(true);
-  $('alt').onclick = () => { sound.start(); sound.suspend(false); state === 'pause' && !game.free ? free() : begin(); };
-  $('fly').onclick = () => { sound.start(); sound.suspend(false); flight(); };
-  $('mute').onclick = mute;
+  $('alt').onclick = () => { sound.start(); sound.suspend(false); (state === 'pause' && !game.free) || (state === 'menu' && saves.latest()?.kind === 'turno') ? free() : shift(); };
+  $('fly').onclick = () => saves.confirmNew(() => { sound.start(); sound.suspend(false); flight(); });
+  $('mute').onclick = () => mute(); try { if (localStorage.getItem('mr.mute') === '1') mute(true); } catch { /* sin almacenamiento */ }
   const PACES: [string, number][] = [['lento, una hora cada 5 min', 12], ['normal, una hora cada 2,5 min', 24], ['rápido, una hora por minuto', 60], ['detenido', 0]];
   let paceI = 1; try { paceI = clamp(Number(localStorage.getItem('mr.pace') ?? 1) | 0, 0, 3); } catch { /* sin almacenamiento */ }
   const pace = () => { game.pace = PACES[paceI][1]; $('pace').textContent = `Ritmo del día: ${PACES[paceI][0]}`; }; pace();
   $('pace').onclick = () => { paceI = (paceI + 1) % PACES.length; pace(); try { localStorage.setItem('mr.pace', String(paceI)); } catch { /* sin almacenamiento */ } };
   $('stop').onclick = pause;
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'run') pause(); });
+  addEventListener('pagehide', () => { if (state === 'run') void saves.save(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setTimeout(() => location.reload(), 400); });
 
   // ---------- mando: menús, botones sueltos y cámara. Se lee siempre, también en pausa
@@ -181,6 +189,7 @@ async function boot() {
     if (!p.connected) return;
     if (pads.open) { if (p.hit('circle')) { p.eat(); pads.show(false); } else pads.nav($('pads'), dt); return; }
     if (opts.open) { if (p.hit('circle')) { p.eat(); opts.show(false); } else pads.nav($('opts'), dt); return; }
+    if (saves.open) { if (p.hit('circle')) { p.eat(); saves.cancel(); } else pads.nav($('saves'), dt); return; }
     if (state === 'menu' || state === 'pause') { if (state === 'pause' && (p.hit('options') || p.hit('circle'))) { p.eat(); pause(); } else pads.nav($('menu'), dt); return; }
     if (hud.open) { if (hud.closable && (p.hit('circle') || p.hit('options') || p.hit('create'))) { p.eat(); hud.close(); } else pads.nav($('sheet'), dt); return; }
     if (state !== 'run') return;
@@ -276,13 +285,13 @@ async function boot() {
     else if (tier.next) { tier = TIERS[tier.next]; ratio = Math.min(ratio, tier.ratio); applyTier(); resize(); }
   };
 
-  game.startShift(); hud.hush();
+  game.startShift(); hud.hush(); await saves.read();
   shadows.updateTrees(ahead.set(-40, field.height(-40, 40), 40), true);
   await renderer.compileAsync(scene, cam);
   state = 'menu';
   bar.style.width = '100%';
   $<HTMLButtonElement>('go').disabled = false;
-  $('goT').textContent = 'Esquiar'; $('alt').hidden = false; $('fly').hidden = false;
+  const last0 = saves.latest(); $('goT').textContent = last0 ? 'Continuar partida' : 'Esquiar'; $('alt').hidden = $('fly').hidden = false; $('fresh').hidden = !last0; if (last0) { if (last0.kind === 'turno') $('alt').textContent = 'Bajada libre'; $('ms').textContent = `${last0.label}, ${ago(last0.when)}.`; }
   setTimeout(() => (bar.style.opacity = '0'), 300);
 
   let last = performance.now(), manual = false;
@@ -295,7 +304,7 @@ async function boot() {
     padFrame(dt);
     if (state === 'pause') return;
     const c0 = performance.now();
-    if (state !== 'menu') advance(dt);
+    if (state !== 'menu') advance(dt); if (state === 'run') saves.update(dt);
     present(dt);
     if (meter) measure(ms, performance.now() - c0);
     if (state === 'run' && ms < 250) adapt(ms);
@@ -305,7 +314,7 @@ async function boot() {
   // ganchos de prueba (scripts/)
   if (params.has('dev')) Object.assign(window, {
     game: {
-      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, voiceId, missing, clips, missions: MISSIONS,
+      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, saves, pisteAt, shift, snapshot, restore, voiceId, missing, clips, missions: MISSIONS,
       get state() { return state; },
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },

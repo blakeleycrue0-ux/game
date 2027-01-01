@@ -70,6 +70,9 @@ export class Boarding {
   leave(cam: THREE.PerspectiveCamera) { if (this.phase !== 'dentro' || !this.h.onGround) return; this.go('baja'); this.glide(cam, 1.5); }
   /** Cambia entre el asiento y la vista exterior. */
   toggle(cam: THREE.PerspectiveCamera) { if (this.phase !== 'dentro') return; this.outside = !this.outside; this.glide(cam, 1.1); }
+  save() { return { e: this.e, skis: this.skis, outside: this.outside }; }
+  /** Partida guardada: sentado, puerta cerrada y esquís en el portaesquís. */
+  restore(s: { e: number; skis: boolean; outside: boolean }) { this.e = s.e; this.skis = s.skis; this.outside = s.outside; this.out = false; this.go('dentro'); if (s.skis) { this.lift(); this.pack.position.copy(this.rack.p); this.pack.quaternion.copy(this.rack.q); } this.cut.k = 1; }
   abort() { this.phase = 'fuera'; this.wear(); this.cut.k = 1; }
   private go(p: Phase) { this.phase = p; this.t = 0; this.once = 0; }
   private once = 0;

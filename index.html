@@ -51,11 +51,14 @@
     <h1 id="mt">Mountain Rescue</h1>
     <p id="ms">Esquí y rescate en los Alpes.</p>
     <button id="go" disabled><span id="goT">Preparando la nieve</span><i id="bar"></i></button>
+    <button id="saveNow" class="plain" hidden>Guardar partida</button>
+    <button id="fresh" class="plain" hidden>Nueva partida</button>
     <button id="alt" class="plain" hidden>Turno de rescate</button>
     <button id="fly" class="plain" hidden>Vuelo de rescate</button>
     <button id="again" class="plain" hidden>Reiniciar bajada</button>
     <button id="padBtn" class="plain" aria-live="polite">Mando</button>
     <button id="optsBtn" class="plain">Radio y avisos</button>
+    <button id="savesBtn" class="plain">Partidas guardadas</button>
     <button id="pace" class="plain">Ritmo del día</button>
     <button id="mute" class="plain">Sonido activado</button>
   </section>
@@ -76,6 +79,14 @@
   <h2 id="optsT">Radio y avisos</h2>
   <div id="optsF"></div>
   <button id="optsX" class="done">Listo</button><button id="optsTry" class="plain">Probar la radio</button>
+</section></div>
+<div id="saves" role="dialog" aria-labelledby="savesT"><section>
+  <h2 id="savesT">Partida</h2><p id="savesP" role="status"></p>
+  <button id="savesYes" class="done" hidden>Borrar y empezar de nuevo</button><button id="savesNo" class="plain" hidden>Conservar mi partida</button>
+  <button id="savesNow" class="plain">Guardar ahora</button><button id="savesNew" class="plain">Nueva partida</button>
+  <button id="savesOut" class="plain">Exportar a un archivo</button><button id="savesIn" class="plain">Importar de un archivo</button><input id="savesF" type="file" accept="application/json,.json" hidden>
+  <p id="savesI">La partida se guarda sola cada 30 segundos en este navegador. No se sincroniza entre dispositivos, y se pierde si borras los datos del sitio o si el sistema los elimina para liberar espacio. El archivo exportado sirve de copia y para pasarla a otro dispositivo.</p>
+  <button id="savesX" class="done">Listo</button>
 </section></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

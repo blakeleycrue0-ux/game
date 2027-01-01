@@ -46,7 +46,7 @@ export class Team {
   private aside: { q: Person; x: number; z: number; at: Person } | null = null;
   readonly who: [Person, Person]; readonly moto: Moto; readonly root = new THREE.Group(); readonly sled: Sled;
   inc: Incident | null = null; /** motores en marcha a la espera de destino */ ready = false; alert = false; running = false; aboard = false; phase = 'en la base';
-  private script: Script | null = null; private dt = 0; private k = [0, 0]; private patient: Person | null = null; private mp = 0; private mr = 0; private wait = 0;
+  private script: Script | null = null; private dt = 0; private k = [0, 0]; private patient: Person | null = null; /** qué guion sigue, su aviso y el último paso terminado: para retomar una partida guardada */ private plan: 'aviso' | 'base' | 'alarma' | null = null; private task: Incident | null = null; private at = 0; private mp = 0; private mr = 0; private wait = 0;
   readonly post: (typeof POSTS)['Bravo']; private q = new THREE.Quaternion(); private seats = [0, 1].map(() => new THREE.Vector3()); private hands: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   /** pruebas: tramo recorrido y saltos bruscos de posición */ readonly stat = { dist: 0, jump: 0, stuck: 0, moved: 0 }; private last = new THREE.Vector3(); private lastP = [new THREE.Vector3(), new THREE.Vector3()];
   constructor(readonly name: 'Bravo' | 'Charlie', private h: Host, scene: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material) {
@@ -54,15 +54,26 @@ export class Team {
     scene.add(this.root, this.sled.root); this.reset();
   }
   reset() {
-    const { x, z, h } = this.post.park; this.moto.place(x, z, h); this.sled.load(false); this.sled.place(x - Math.sin(h) * 3.1, z + Math.cos(h) * 3.1, h); this.script = null; this.aside = null; this.inc = null; this.patient = null; this.ready = this.alert = this.running = this.aboard = false; this.phase = 'en la base'; this.k = [0, 0];
+    const { x, z, h } = this.post.park; this.moto.place(x, z, h); this.sled.load(false); this.sled.place(x - Math.sin(h) * 3.1, z + Math.cos(h) * 3.1, h); this.script = null; this.plan = null; this.task = null; this.at = 0; this.aside = null; this.inc = null; this.patient = null; this.ready = this.alert = this.running = this.aboard = false; this.phase = 'en la base'; this.k = [0, 0];
     this.who.forEach((p, i) => { const q = this.post.idle[i]; p.place(q.out[0][0], q.out[0][1], q.h, q.act); p.pos.y += q.dy; p.on = true; }); this.last.set(x, 0, z); this.who.forEach((p, i) => this.lastP[i].copy(p.pos)); this.pose(1);
+  }
+  save(ref: (p: Person | null) => string | null) {
+    const m = this.moto, s = this.sled; return { plan: this.plan, task: this.task?.id ?? null, inc: this.inc?.id ?? null, at: this.at, ready: this.ready, alert: this.alert, running: this.running, aboard: this.aboard, phase: this.phase, k: [...this.k], wait: this.wait, patient: ref(this.patient), moto: [m.pos.x, m.pos.z, m.heading], sled: [s.pos.x, s.pos.z, s.heading], loaded: s.loaded, who: this.who.map((p) => ({ x: p.pos.x, y: p.pos.y, z: p.pos.z, h: p.heading, a: p.act })) };
+  }
+  /** Repone al equipo donde estaba y retoma su guion desde el último paso terminado. */
+  restore(s: ReturnType<Team['save']>, inc: (id: number | null) => Incident | null, who: (r: string | null) => Person | null) {
+    this.reset(); this.moto.place(s.moto[0], s.moto[1], s.moto[2]); this.sled.place(s.sled[0], s.sled[1], s.sled[2]); this.sled.load(s.loaded); Object.assign(this, { at: s.at, ready: s.ready, alert: s.alert, running: s.running, aboard: s.aboard, phase: s.phase, k: [...s.k], wait: s.wait });
+    /* a medio bajar de la moto: ya están en el suelo */ if (s.plan === 'aviso' && !s.aboard) { if (s.at === 1) this.at = 2; else if (s.at === 4 && s.loaded && Math.hypot(s.moto[0] - DOCK[0], s.moto[1] - DOCK[1]) < 6) this.at = 5; }
+    this.inc = inc(s.inc); this.task = inc(s.task); this.patient = who(s.patient); this.pose(1);
+    this.who.forEach((p, i) => { const q = s.who[i]; p.place(q.x, q.z, q.h, q.a); if (!s.plan) p.pos.y = q.y; }); if (s.aboard) this.ride();
+    this.plan = s.plan; this.script = s.plan === 'aviso' && this.task ? this.job(this.task, true) : s.plan === 'alarma' ? this.stand() : s.plan ? this.home() : null; this.last.set(this.moto.pos.x, this.moto.pos.y, this.moto.pos.z); this.who.forEach((p, i) => this.lastP[i].copy(p.pos));
   }
   /** puede hacerse cargo de otro aviso */
   get free() { return !this.inc; }
   get pos() { return this.moto.pos; }
   get where() { return this.aboard ? this.moto.pos : this.who[0].pos; }
   /** Sale hacia un aviso; si volvía a la base, cambia de rumbo. */
-  go(i: Incident) { this.inc = i; this.alert = this.ready = false; this.script = this.job(i); }
+  go(i: Incident) { this.inc = i; this.alert = this.ready = false; this.at = 0; this.script = this.job(i); }
   /** Alarma general: dejan lo que hacen, salen y esperan con la moto en marcha. */
   scramble() { if (this.inc || this.alert) return; this.alert = true; this.wait = 0; if (!this.aboard) this.script = this.stand(); }
   /** Fin de la alarma sin destino: vuelven a lo suyo. */
@@ -137,48 +148,49 @@ export class Team {
   /** Última maniobra: la dejan en su plaza a paso de persona. */
   private *settle(): Script { const m = this.moto, k = this.post.park, x = m.pos.x, z = m.pos.z, h = m.heading, a = wrapAngle(k.h - h), T = Math.max(1.5, Math.hypot(k.x - x, k.z - z) / 0.9, Math.abs(a) / 0.6); let t = 0; while (t < T) { t += this.dt; const u = smoothstep(0, T, t); m.pos.x = x + (k.x - x) * u; m.pos.z = z + (k.z - z) * u; m.heading = h + a * u; m.pos.y = this.h.world.height(m.pos.x, m.pos.z); this.sled.pull(m.pos.x - Math.sin(m.heading) * 1.56, m.pos.z + Math.cos(m.heading) * 1.56); yield; } }
   // ---------------------------------------------------------------- guiones
-  private *stand(): Script { this.phase = 'preparándose'; yield* this.embark(3.3); this.ready = true; this.phase = 'preparado'; this.h.say(this.name, `Equipo ${this.name} preparado.`, 'Motores en marcha.'); while (this.alert) { if ((this.wait += this.dt) > 75) { this.release(); return; } yield; } }
+  private *stand(): Script { this.plan = 'alarma'; this.task = null; if (!this.ready) { this.phase = 'preparándose'; yield* this.embark(3.3); this.ready = true; this.phase = 'preparado'; this.h.say(this.name, `Equipo ${this.name} preparado.`, 'Motores en marcha.'); } while (this.alert) { if ((this.wait += this.dt) > 75) { this.release(); return; } yield; } }
   private *home(): Script {
-    this.phase = 'regresando'; { const k = this.post.park; if (!this.aboard && Math.hypot(this.pos.x - k.x, this.pos.z - k.z) > 6) yield* this.embark(1.6); }
-    if (this.aboard) { const k = this.post.park; if (Math.hypot(this.pos.x - k.x, this.pos.z - k.z) > 4) { yield* this.drive(this.route([-38.4, 50], true).slice(0, -5), 12.5, 3); yield* this.drive([...LOOP, [k.x - 1.2, k.z + 6.6], [k.x, k.z]], 3.4, 1.0); yield* this.settle(); } this.running = false; yield* this.leave(); this.k = this.post.idle.map((q) => q.out.length - 1); }
-    yield* this.walk(-1, 1.45); this.phase = 'en la base';
+    this.plan = 'base'; this.task = null; this.phase = 'regresando'; { const k = this.post.park; if (!this.aboard && Math.hypot(this.pos.x - k.x, this.pos.z - k.z) > 6) yield* this.embark(1.6); }
+    if (this.aboard) { const k = this.post.park; if (Math.hypot(this.pos.x - k.x, this.pos.z - k.z) > 4) { yield* this.drive(this.route([-38.4, 50], true).slice(0, -5), 12.5, 3); yield* this.drive([...LOOP, [k.x - 1.2, k.z + 6.6], [k.x, k.z]], 3.4, 1.0); yield* this.settle(); } else if (Math.hypot(this.pos.x - k.x, this.pos.z - k.z) > 0.05) yield* this.settle(); this.running = false; yield* this.leave(); this.k = this.post.idle.map((q) => q.out.length - 1); }
+    yield* this.walk(-1, 1.45); this.phase = 'en la base'; this.plan = null;
     // cada uno retoma su sitio
     let t = 0; while (t < 1.6) { t += this.dt; this.who.forEach((p, i) => { const q = this.post.idle[i]; p.face(this.dt, q.h); if (t > 1.1) { p.act = q.act; p.pos.y = this.h.world.height(p.pos.x, p.pos.z) + q.dy * smoothstep(1.1, 1.6, t); } }); yield; }
   }
-  private *job(i: Incident): Script {
-    const n = this.name, m = i.mission, p = i.patients[0]; i.vehicles = ['Moto de nieve', 'Camilla'];
-    this.phase = 'saliendo'; yield* this.embark(LEVELS(i) ? 3.3 : 2.1);
-    this.h.state(i, 'EN CAMINO'); this.phase = 'en camino'; this.running = true;
+  private *job(i: Incident, again = false): Script {
+    const n = this.name, m = i.mission, p = i.patients[0]; this.plan = 'aviso'; this.task = i; if (!again) i.vehicles = ['Moto de nieve', 'Camilla'];
+    if (this.at < 1) { this.phase = 'saliendo'; yield* this.embark(LEVELS(i) ? 3.3 : 2.1);
+    this.h.state(i, 'EN CAMINO'); this.phase = 'en camino'; this.running = true; this.at = 1; }
     // para a un lado, con la camilla cerca del herido
-    const e = this.pos.x >= p.pos.x ? 1 : -1, up = Math.sign(this.pos.z - p.pos.z) || 1; yield* this.drive(this.route([p.pos.x + e * 2.9, p.pos.z - up * 1.4]), 13.5, 1.5);
-    this.running = false; this.h.state(i, 'EN ATENCIÓN'); this.phase = 'atendiendo'; this.h.say(n, `${n} en el punto.`, 'Empezamos la valoración.'); yield* this.leave();
+    const e = this.pos.x >= p.pos.x ? 1 : -1, up = Math.sign(this.pos.z - p.pos.z) || 1; if (this.at < 2) { yield* this.drive(this.route([p.pos.x + e * 2.9, p.pos.z - up * 1.4]), 13.5, 1.5);
+    this.running = false; this.h.state(i, 'EN ATENCIÓN'); this.phase = 'atendiendo'; this.h.say(n, `${n} en el punto.`, 'Empezamos la valoración.'); yield* this.leave(); this.at = 2; }
     // uno a cada lado del herido
-    const f = i.friends[0]; if (f) { f.act = 'stand'; this.aside = { q: f, x: p.pos.x - e * 2.7, z: p.pos.z + up * 0.5, at: p }; } const H = p.heading, ax = Math.sin(H), az = -Math.cos(H), beside = (s: number, d = 0.78, a = 0.15): P2 => [p.pos.x - az * d * s + ax * a, p.pos.z + ax * d * s + az * a], s0 = (this.who[0].pos.x - p.pos.x) * -az + (this.who[0].pos.z - p.pos.z) * ax >= 0 ? 1 : -1;
+    const f = i.friends[0]; if (f && this.at < 4) { f.act = 'stand'; this.aside = { q: f, x: p.pos.x - e * 2.7, z: p.pos.z + up * 0.5, at: p }; } const H = p.heading, ax = Math.sin(H), az = -Math.cos(H), beside = (s: number, d = 0.78, a = 0.15): P2 => [p.pos.x - az * d * s + ax * a, p.pos.z + ax * d * s + az * a], s0 = (this.who[0].pos.x - p.pos.x) * -az + (this.who[0].pos.z - p.pos.z) * ax >= 0 ? 1 : -1;
     const reach = function* (this: Team, to: P2[]): Script { let done = false; while (!done) { done = true; for (const j of [0, 1]) { const q = this.who[j]; if (!q.go(this.dt, to[j][0], to[j][1], 1.6)) done = false; else { const w = Math.atan2(p.pos.x - q.pos.x, -(p.pos.z - q.pos.z)); q.face(this.dt, w); if (Math.abs(wrapAngle(w - q.heading)) > 0.2) done = false; } } yield; } };
-    yield* reach.call(this, [beside(s0), beside(-s0, 1.25, -0.5)]); this.who[0].act = 'work'; this.who[1].act = 'radio'; let t = 0; while (t < 9) { t += this.dt; yield; }
-    this.h.say(n, FIND[m.need]); this.who[1].act = 'work'; t = 0; while (t < 13) { t += this.dt; yield; } if (p.act !== 'sit' || m.need !== 'manta') p.act = 'lie'; this.who.forEach((q) => { q.act = 'stand'; });
+    let t = 0; if (this.at < 3) { yield* reach.call(this, [beside(s0), beside(-s0, 1.25, -0.5)]); this.who[0].act = 'work'; this.who[1].act = 'radio'; while (t < 9) { t += this.dt; yield; }
+    this.h.say(n, FIND[m.need]); this.who[1].act = 'work'; t = 0; while (t < 13) { t += this.dt; yield; } if (p.act !== 'sit' || m.need !== 'manta') p.act = 'lie'; this.at = 3; } this.who.forEach((q) => { if (!this.aboard) q.act = 'stand'; });
     if (m.evac === 'heli') { yield* this.byAir(i, p, reach, beside, s0); return; }
     // ---- a la camilla: lo levantan entre los dos y lo llevan andando
-    this.h.state(i, 'EVACUACIÓN'); this.patient = p; p.act = 'lie'; const L = this.sled, bed = () => new THREE.Vector3(0, 0.10, -0.02).applyMatrix4(L.root.matrixWorld), a0 = p.pos.clone(), h0 = p.heading, ends = (k: number): P2 => { const hh = p.heading; return [p.pos.x + Math.sin(hh) * k, p.pos.z - Math.cos(hh) * k]; };
+    const L = this.sled; if (this.at < 4) { this.h.state(i, 'EVACUACIÓN'); this.patient = p; p.act = 'lie'; const bed = () => new THREE.Vector3(0, 0.10, -0.02).applyMatrix4(L.root.matrixWorld), a0 = p.pos.clone(), h0 = p.heading, ends = (k: number): P2 => { const hh = p.heading; return [p.pos.x + Math.sin(hh) * k, p.pos.z - Math.cos(hh) * k]; };
     yield* reach.call(this, [ends(1.2), ends(-1.2)]); const b1 = bed(), dist = a0.distanceTo(b1), turn = wrapAngle(L.heading - h0), T = Math.max(3.2, dist / 0.62); a0.y = this.h.world.height(a0.x, a0.z) + 0.08; t = 0;
     while (t < T) {
       t += this.dt; const u = smoothstep(0.08, 0.96, t / T); p.pos.lerpVectors(a0, b1, u); p.pos.y += Math.sin(Math.min(1, u * 1.0) * Math.PI) * 0.34; p.heading = h0 + turn * u; p.tilt = null;
       for (const j of [0, 1]) { const q = this.who[j], [x, z] = ends(j ? -1.2 : 1.2), v = Math.hypot(x - q.pos.x, z - q.pos.z) / Math.max(this.dt, 1e-3); q.pos.set(x, this.h.world.height(x, z), z); q.speed = Math.min(1, v); q.heading = wrapAngle(p.heading + (j ? 0 : Math.PI)); q.low = 0.75 * (1 - 0.6 * Math.sin(u * Math.PI)); q.hands = this.grab(j, p); }
       yield;
     }
-    this.who.forEach((q) => { q.hands = null; q.low = 0; q.speed = 0; }); L.load(true); this.h.say(n, 'Paciente en la camilla.', 'Bajamos al puesto médico.'); this.phase = 'evacuando';
-    yield* reach.call(this, [this.side(0), this.side(1)]); yield* this.board();
-    yield* this.drive(this.route(DOCK), 8.2, 2.2); this.running = false; yield* this.leave(); const c = this.h.clinic; while (c.state !== 'espera' || c.patient || this.h.clinicTaken()) yield;
-    c.take(p, { x: L.pos.x, z: L.pos.z, h: L.heading }, () => { L.load(false); this.patient = null; }, () => { p.on = false; }); while (this.patient) yield;
-    this.h.state(i, 'RESUELTA', 'Entregado en el puesto médico'); this.h.say(n, 'Paciente entregado.', `${n} queda disponible.`); this.inc = null; yield* this.board(); yield* this.home();
+    this.who.forEach((q) => { q.hands = null; q.low = 0; q.speed = 0; }); L.load(true); this.h.say(n, 'Paciente en la camilla.', 'Bajamos al puesto médico.'); this.phase = 'evacuando'; this.at = 4; }
+    if (this.at < 5) { if (!this.aboard) { yield* reach.call(this, [this.side(0), this.side(1)]); yield* this.board(); }
+    yield* this.drive(this.route(DOCK), 8.2, 2.2); this.running = false; yield* this.leave(); this.at = 5; } const c = this.h.clinic; if (this.patient) { while (c.state !== 'espera' || c.patient || this.h.clinicTaken()) yield;
+    c.take(p, { x: L.pos.x, z: L.pos.z, h: L.heading }, () => { L.load(false); this.patient = null; }, () => { p.on = false; }); while (this.patient) yield; }
+    this.h.state(i, 'RESUELTA', 'Entregado en el puesto médico'); this.h.say(n, 'Paciente entregado.', `${n} queda disponible.`); this.inc = null; this.plan = 'base'; this.task = null; yield* this.board(); yield* this.home();
   }
   private grab(j: number, p: Person): [THREE.Vector3, THREE.Vector3] { const s = Math.sin(p.heading), c = -Math.cos(p.heading), e = j ? -1 : 1; for (const i of [0, 1]) { const l = (i ? 1 : -1) * 0.2 * e; this.hands[i].set(p.pos.x + s * e * 0.74 - c * l, p.pos.y + 0.13, p.pos.z + c * e * 0.74 + s * l); } return this.hands; }
   /** Caso grave: no se mueve al herido hasta que llega el helicóptero. */
   private *byAir(i: Incident, p: Person, reach: (this: Team, to: P2[]) => Script, beside: (s: number, d?: number, a?: number) => P2, s0: number): Script {
-    this.h.say(this.name, 'Necesitamos el helicóptero en el punto.'); this.who[0].act = 'work'; while (!this.h.heli(i, { x: p.pos.x, z: p.pos.z })) yield; i.vehicles.push('Helicóptero'); this.who[1].act = 'radio';
+    if (this.at < 4) { this.h.say(this.name, 'Necesitamos el helicóptero en el punto.'); this.who[0].act = 'work'; while (!this.h.heli(i, { x: p.pos.x, z: p.pos.z })) yield; i.vehicles.push('Helicóptero'); this.at = 4; }
+    if (this.at < 5) { this.who[0].act = 'work'; this.who[1].act = 'radio';
     while (this.h.heliState() !== 'espera') yield; this.h.state(i, 'EVACUACIÓN'); this.who.forEach((q) => { q.act = 'stand'; }); yield* reach.call(this, [beside(s0, 3.2, 1.5), beside(s0, 3.6, 0)]);
-    this.h.heliTake(p, { x: p.pos.x, z: p.pos.z, h: p.heading }); while (this.h.heliState() !== 'fuera') yield;
-    this.h.state(i, 'RESUELTA', 'Trasladado en helicóptero al hospital'); this.h.say(this.name, 'Paciente a bordo del helicóptero.', `${this.name} queda disponible.`); this.inc = null; yield* reach.call(this, [this.side(0), this.side(1)]); yield* this.board(); yield* this.home();
+    this.h.heliTake(p, { x: p.pos.x, z: p.pos.z, h: p.heading }); this.at = 5; } while (this.h.heliState() !== 'fuera') yield;
+    this.h.state(i, 'RESUELTA', 'Trasladado en helicóptero al hospital'); this.h.say(this.name, 'Paciente a bordo del helicóptero.', `${this.name} queda disponible.`); this.inc = null; this.plan = 'base'; this.task = null; yield* reach.call(this, [this.side(0), this.side(1)]); yield* this.board(); yield* this.home();
   }
 
   // ---------------------------------------------------------------- cada paso
