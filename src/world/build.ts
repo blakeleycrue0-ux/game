@@ -256,3 +256,9 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
       }`,
   });
 }
+
+/** Malla en coordenadas del mundo que solo se dibuja a menos de `d` metros. */
+export function nearOnly(g: THREE.BufferGeometry, mat: THREE.Material, d: number) {
+  g.computeBoundingSphere(); const c = g.boundingSphere!.center.clone(); g.translate(-c.x, -c.y, -c.z); g.computeBoundingSphere();
+  const o = new THREE.LOD(); o.position.copy(c); o.addLevel(new THREE.Mesh(g, mat), 0); o.addLevel(new THREE.Object3D(), d + g.boundingSphere!.radius); o.updateMatrixWorld(); return o;
+}

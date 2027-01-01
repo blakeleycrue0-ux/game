@@ -42,7 +42,7 @@ import { GATE } from '../world/chair';
 import { CIRCUITS, MODES, type Infra, type LightMode } from '../world/infra';
 import { glide } from './chairline';
 import { inHall, local } from '../world/lift';
-import { inStation } from '../world/station';
+import { inStation, stn } from '../world/station';
 import { Sled } from './sled';
 
 type Mode = 'walk' | 'ski' | 'drive' | 'fly' | 'ride';
@@ -781,6 +781,7 @@ export class Game {
     if (this.mode === 'ski' && fallen(this.d.phys.mode)) return this.d.phys.mode === 'down' && this.d.phys.modeT > 0.9 ? { x: this.pos.x, z: this.pos.z, r: 1, label: this.skiers.hand ? 'Aceptar la mano y levantarte' : 'Levantarse', run: () => { this.recover(); } } : null;
     const a: Action[] = [...this.stepActs], m = this.mode, p = this.pos, { hud } = this.d;
     if (this.spill.active && !this.pick && (m === 'walk' || (m === 'ski' && this.speed < 1.5))) { const q = this.spill.nearest(p.x, p.z); if (q && q.d < 1.7) a.push({ x: q.item.p.x, z: q.item.p.z, r: 1.7, label: `Recoger el ${q.item.name}`, prio: 4, modes: ['walk', 'ski'], run: () => { if (q.item.rest) this.pick = { item: q.item, t: 0 }; } }); }
+    if (m === 'walk' && this.spill.skis.length) { const [x, z] = stn(-7.5, 2.4); if (this.spill.nearest(p.x, p.z, 'skis')!.d > 60 && this.dist(x, z) < 2) a.push({ x, z, r: 1.8, label: 'Pedir unos esquís de repuesto', prio: 5, run: () => { this.spill.clear(); this.d.sound.tone('ok'); this.d.hud.note('Esquís y bastones de repuesto'); } }); }
     if (m === 'walk' && this.spill.skis.length) { const q = this.spill.nearest(p.x, p.z, 'skis')!, k = SPOTS.find((s) => s.id === 'locker')!; if (q.d > 150 && this.dist(k.x, k.z) < k.r + 0.6) a.push({ ...k, label: 'Coger unos esquís de repuesto', prio: 5, run: () => { this.spill.clear(); this.d.sound.tone('ok'); this.d.hud.note('Esquís y bastones de repuesto'); } }); }
     { const I = this.d.infra; // cierres, cuadros averiados y mando de luces
       if (!this.free && (m === 'walk' || m === 'ski') && this.speed < 2) for (const q of I.gates) if (this.dist(q.x, q.z) < q.h + 5) { const id = q.run.id, w = I.why(id, this.storm), no = I.shut.has(id); if (this.dist(q.sign.x, q.sign.z) < 3.4 && !w) a.push({ x: q.sign.x, z: q.sign.z, r: 3.4, label: `${no ? 'Abrir' : 'Cerrar'} ${q.run.name}`, prio: 1, hold: 1.4, act: 'work', modes: ['walk', 'ski'], run: () => { I.hand.set(id, !no); this.d.sound.tone('ok'); } }); }

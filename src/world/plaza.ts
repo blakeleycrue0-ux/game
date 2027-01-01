@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { rng } from '../core/math';
 import { Builder, M, type Aabb } from './build';
 import { SIGN } from './signs';
+import { local } from './lift';
+import { stn, STN_TABLES } from './station';
 import type { HeightField } from './terrain';
 
 /** sitio donde alguien se para o se sienta. `via`: por dónde se entra */
@@ -13,11 +15,19 @@ const RINGS: [x: number, z: number, n: number, r: number, top: boolean][] = [[29
 export const SPOTS: Spot[] = [];
 for (const [x, z, top] of TABLES) for (const s of [-1, 1]) for (const e of [-1, 1]) SPOTS.push({ x: x + e * 0.44, z: z + s * 0.84, h: s > 0 ? 0 : Math.PI, seat: true, via: [x + e * 1.45, z + s * 0.80], top });
 for (const [x, z, n, r, top] of RINGS) for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + x; SPOTS.push({ x: x + Math.sin(a) * r, z: z - Math.cos(a) * r, h: a + Math.PI, seat: false, top }); }
+// dentro del edificio del valle: mesas, corro, taquilla y alquiler
+for (const [u, v] of STN_TABLES) for (const s of [-1, 1]) for (const e of [-1, 1]) { const [x, z] = stn(u, v); SPOTS.push({ x: x + e * 0.44, z: z + s * 0.84, h: s > 0 ? 0 : Math.PI, seat: true, via: [x + e * 1.45, z + s * 0.80], top: false }); }
+for (const [u, v, n, r] of [[-0.6, -1.0, 3, 0.95], [4.6, 0.2, 2, 0.62]]) for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + u, [x, z] = stn(u, v); SPOTS.push({ x: x + Math.sin(a) * r, z: z - Math.cos(a) * r, h: a + Math.PI, seat: false, top: false }); }
+for (const [u, v, h] of [[2.4, -6.95, 0], [5.7, -6.95, 0], [-8.7, 2.4, Math.PI], [-6.1, 2.4, Math.PI]]) { const [x, z] = stn(u, v); SPOTS.push({ x, z, h, seat: false, top: false }); }
+const indoors = (x: number, z: number) => { const [a, b] = stn(0, 0); return Math.abs(x - a) < 11.4 && Math.abs(z - b) < 11.4; }, H = (x: number, z: number): [number, number] => { const p = local(1, x, z); return [p.x, p.z]; };
+/** De la calle al vestíbulo: nave de la telecabina, por detrás de la polea, galería y tornos. Y la puerta principal. */
+const THROUGH = [H(-9.6, -6), H(-6.5, -6), H(-6.35, 1.6), H(-5.2, 4.8), H(-3.7, 7.3), H(0, 8.32), H(3.7, 7.3), H(5.1, 4.6), H(5.35, -5.2), H(7.5, -6), stn(12.4, 5.3), stn(9.3, 4.92), stn(6.5, 4.92)], FRONT = [stn(2.7, 16.4), stn(2.7, 9.4)];
 /** mesas y esquieros, con holgura, para rodearlos a pie */
-const BLOCKS = [...TABLES.map(([x, z]) => [x - 1.32, z - 1.52, x + 1.32, z + 1.52]), [28.5, 30.5, 32.5, 31.9], [37.9, 33.2, 42.2, 34.6], [-42, -1288.3, -38, -1286.9]];
+const BLOCKS = [...TABLES.map(([x, z]) => [x - 1.32, z - 1.52, x + 1.32, z + 1.52]), [28.5, 30.5, 32.5, 31.9], [37.9, 33.2, 42.2, 34.6], [-42, -1288.3, -38, -1286.9], ...STN_TABLES.map(([u, v]) => { const [x, z] = stn(u, v); return [x - 1.32, z - 1.52, x + 1.32, z + 1.52]; }), ...[[-11, 2.85, -3.8, 6.8], [0.4, -11.6, 7.8, -7.35]].map(([a, b, c, d]) => [...stn(a, b), ...stn(c, d)])];
 const cuts = (b: number[], ax: number, az: number, cx: number, cz: number) => { let t0 = 0, t1 = 1; for (const [o, d, lo, hi] of [[ax, cx - ax, b[0], b[2]], [az, cz - az, b[1], b[3]]]) { if (Math.abs(d) < 1e-6) { if (o <= lo || o >= hi) return false; continue; } const u = (lo - o) / d, w = (hi - o) / d; t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w)); } return t1 - t0 > 1e-3; };
 /** Camino a pie de un punto a otro rodeando el mobiliario. */
 export function route(ax: number, az: number, cx: number, cz: number, depth = 0): [number, number][] {
+  if (!depth && indoors(ax, az) !== indoors(cx, cz)) { const inn = indoors(cx, cz), x = inn ? ax : cx, z = inn ? az : cz, W = x < -76 && z > -1281 ? FRONT : THROUGH, P = inn ? W : [...W].reverse(); return [...route(ax, az, ...P[0], 1), ...P.slice(1).map((q) => [...q] as [number, number]), ...route(...P[P.length - 1], cx, cz, 1)]; }
   if (depth < 5) for (const b of BLOCKS) {
     const inA = ax > b[0] && ax < b[2] && az > b[1] && az < b[3], inC = cx > b[0] && cx < b[2] && cz > b[1] && cz < b[3]; if (inA || inC || !cuts(b, ax, az, cx, cz)) continue;
     let best: [number, number] | null = null, d0 = 1e9; for (const x of [b[0] - 0.12, b[2] + 0.12]) for (const z of [b[1] - 0.12, b[3] + 0.12]) { const d = Math.hypot(x - ax, z - az) + Math.hypot(x - cx, z - cz) + (cuts(b, ax, az, x, z) ? 20 : 0) + (cuts(b, x, z, cx, cz) ? 4 : 0); if (Math.hypot(x - ax, z - az) > 0.05 && d < d0) { d0 = d; best = [x, z]; } }

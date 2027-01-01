@@ -113,7 +113,7 @@ async function boot() {
   for (const r of rocks) if (r.r > 0.45) obstacles.push({ x: r.x, y: r.y, z: r.z, r: r.r * 0.78, h: r.r * r.sy * 0.85, kind: 'roca' });
   // pilonas al alcance de quien se sale de la pista: acolchadas. Las demás quedan a la vista
   for (const c of infra.posts) if (c.r === 0.2) towers.push({ ...c, r: 0.22 });
-  const padded = towers.filter((c) => field.edgeAt(c.x, c.z) < 15); scene.add(new THREE.Mesh(makePads(field, padded), base.mat));
+  const padded = towers.filter((c) => field.edgeAt(c.x, c.z) < 15); scene.add(makePads(field, padded, base.mat));
   for (const c of towers) obstacles.push({ ...c, y: field.height(c.x, c.z), h: padded.includes(c) ? 2.4 : 12, ...(padded.includes(c) ? { r: PAD_R, kind: 'colchoneta' as const } : { kind: 'poste' as const }) });
   for (const c of padded) obstacles.push({ x: c.x, z: c.z, r: 0.5, y: field.height(c.x, c.z), h: 12, kind: 'poste' });
   for (const c of infra.posts) if (c.r !== 0.2) obstacles.push({ ...c, y: field.height(c.x, c.z), h: 2.6, kind: 'poste' });

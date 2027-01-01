@@ -7,6 +7,7 @@ import { wrapAngle } from '../core/math';
 import { Builder, M } from '../world/build';
 import { LOAD } from '../world/chair';
 import { CHAIR } from '../world/layout';
+import { stn } from '../world/station';
 import { local } from '../world/lift';
 import { route } from '../world/plaza';
 import type { World } from '../world/ground';
@@ -32,6 +33,9 @@ export const ROLES: Role[] = [
   { name: 'Visitante', wear: clothes(52), size: 1.0, v: 1.1, door: [58, -1282], hours: [9.8, 16.2], round: [[30, -1280.2], [-18.8, -1284.0], [-26.0, -1286.4, -1.4, 'stand', 18], [VX - 2.0, VZ - 4.6, 1.2, 'stand', 14], [-30.5, -1283.6, 0.2, 'talk', 16], [20.0, -1279.0, 0.4, 'stand', 10]], say: ['¿Sabes si dan clases para mayores?'] },
   { name: 'Operador del telesilla', wear: OPERATOR, size: 1.01, v: 1.2, door: [LOAD.x - 6.6, LOAD.z + 7.0], hours: [8.5, 17.2], round: [[LOAD.x - 1.95, LOAD.z + 1.5, 2.2, 'stand', 40], [LOAD.x - 1.95, LOAD.z + 1.5, 2.2, 'point', 4], [LOAD.x - 2.5, LOAD.z + 2.6, -2.6, 'talk', 14], [LOAD.x - 4.6, LOAD.z + 3.4, 1.9, 'stand', 20]], say: ['Poneos de cuatro en cuatro detrás de la puerta.', 'Mirad atrás, que la silla llega por la espalda. Y la barra, abajo.'] },
   { name: 'Operadora del telesilla', wear: OPERATOR, size: 0.97, v: 1.1, door: [CHAIR.top.x, CHAIR.top.z - 4.4], hours: [8.5, 17.2], round: [[CHAIR.top.x - 0.1, CHAIR.top.z - 3.2, -1.7, 'stand', 50], [CHAIR.top.x - 0.1, CHAIR.top.z - 3.2, -1.7, 'wave', 3], [CHAIR.top.x - 0.1, CHAIR.top.z - 2.2, -2.4, 'stand', 30]], say: ['Al llegar, barra arriba y puntas arriba. Salid hacia la derecha.'] },
+  { name: 'Taquillera', wear: OPERATOR, size: 0.96, v: 1.0, door: stn(4.0, -10.2), hours: [8.4, 17.2], round: [[...stn(2.4, -9.0), Math.PI, 'stand', 34], [...stn(2.4, -9.0), Math.PI, 'talk', 12], [...stn(5.7, -9.0), Math.PI, 'stand', 26], [...stn(4.1, -9.7), 0, 'point', 4]], say: ['El de medio día vale desde las doce y media.', 'Guarda el forfait en un bolsillo sin el móvil, que si no el torno no lo lee.'] },
+  { name: 'Técnico de alquiler', wear: WORKER, size: 1.02, v: 1.1, door: stn(-7.6, 5.4), hours: [8.2, 17.4], round: [[...stn(-9.0, 4.6), 0, 'stand', 24], [...stn(-9.0, 4.6), 0, 'talk', 14], [...stn(-8.6, 6.3), Math.PI, 'work', 16], [...stn(-6.2, 4.6), 0, 'stand', 20], [...stn(-6.0, 6.3), Math.PI, 'work', 14]], say: ['Si te has quedado sin esquís, te dejo unos de repuesto.', 'La bota tiene que apretar, pero sin doler.'] },
+  { name: 'Control de accesos', wear: OPERATOR, size: 1.03, v: 1.1, door: stn(10.4, 9.6), hours: [8.5, 17.2], round: [[...stn(9.5, 7.5), -1.9, 'stand', 40], [...stn(9.5, 7.5), -1.9, 'point', 4], [...stn(9.9, 9.2), -2.2, 'stand', 20], [...stn(9.5, 7.5), -2.3, 'talk', 12]], say: ['Por aquí se va directo al andén.', 'Esquís en la mano al pasar el torno.'] },
 ];
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion();

@@ -49,7 +49,7 @@ const LEVEL = [{ v: [4.2, 6.2], amp: [4.5, 7.5], wl: [26, 36], care: 0.55, fall:
 
 const UP = new THREE.Vector3(0, 1, 0), ZX = new THREE.Vector3(1, 0, 0);
 export class Visitor extends Person {
-  /** telesilla: silla que ocupa, de dónde parte cada maniobra y si va a cogerla al acabar la bajada */ pod = -1; from: [number, number] = [0, 0]; fromY = 0; slid = false; up: boolean | null = null;
+  /** telesilla: silla que ocupa, de dónde parte cada maniobra y si va a cogerla al acabar la bajada */ pod = -1; from: [number, number] = [0, 0]; fromY = 0; /** cabina: lo que le falta para llegar a su asiento */ ease = 0; lag = [0, 0, 0, 0]; slid = false; up: boolean | null = null;
   private floor: (x: number, z: number) => number;
   state: State = 'esqui'; path: [number, number][] = []; t = 0; cab = -1; seat = 0; spot = -1; near = false; falls = 0; mishap = 0;
   /** tras un golpe a pie: a qué vuelve y cómo resbala */ back: { state: State; t: number } | null = null; slide = new THREE.Vector3(); /** gravedad pendiente de un golpe esquiando */ hurt: 0 | 1 | 2 = 0; /** parado mirando lo que ha pasado */ gawk = 0; eye = { x: 0, z: 0 }; /** atención 0..1: los despistados reaccionan tarde */ care = 1; /** despiste en curso: va pegado a la trazada del de delante */ lapse = 0; lead: Visitor | null = null; private bed = new THREE.Vector3(); private laid = false;
@@ -159,11 +159,11 @@ export class Visitors {
         const c = lift.cabs[p.cab], a = p.t < 1 ? 1.75 : 0.1, q = lift.point(p.cab, a, 0), y = q.y, dx = Math.hypot(q.x - p.pos.x, q.z - p.pos.z);
         if (p.t < 1 && (c.open < 0.9 || c.k > 0.93)) { p.state = 'cola'; p.t = -1; p.q = 0; p.cab = -1; continue; } // se cierra: espera a la siguiente
         p.go(dt, q.x, q.z, 1.5); if (p.t >= 1) p.pos.y = Math.max(p.pos.y, y);
-        if (dx < 0.35) { if (p.t < 1) p.t = 1; else { p.state = 'viaja'; p.act = 'reposa'; } }
+        if (dx < 0.35) { if (p.t < 1) p.t = 1; else { const s = this.place(p.cab, p.seat); p.lag = [p.pos.x - s.x, p.pos.y - s.y, p.pos.z - s.z, wrapAngle(p.heading - s.h)]; p.ease = 1; p.state = 'viaja'; p.act = 'reposa'; } }
       } else if (p.state === 'marcha') { if (this.follow(p, dt)) { p.state = 'casa'; p.t = 0; } }
       else if (p.state === 'casa') { // en el valle: solo deja de dibujarse cuando nadie puede verlo
         p.speed = 0; if (d > 150) p.on = false; if (this.open && (p.t += dt) > 4 + p.id * 5 && (p.on || d > 150)) { p.on = true; this.walkTo(p, [...[...HOME].reverse().slice(1), ...IN]); }
-      } else if (p.state === 'viaja') this.seatAt(p);
+      } else if (p.state === 'viaja') this.seatAt(p, dt);
       else if (p.state === 'baja') {
         const q = lift.point(p.cab, 1.7, 0);
         if (p.go(dt, q.x, q.z, 1.3)) { p.cab = -1; p.state = 'descansa'; p.path = [...OUT]; this.seek(p, true); p.t = (p.kind === 'solo' ? 22 : 40) + (p.id * 17) % 70; }
@@ -261,8 +261,8 @@ export class Visitors {
   place(cab: number, seat: number) { const back = seat < 2, q = this.lift.point(cab, seat % 2 ? 0.34 : -0.36, back ? -0.54 : 0.54); return { x: q.x, y: q.y - 0.16, z: q.z, h: this.lift.cabs[cab].yaw + (back ? 0 : Math.PI) }; }
   /** el jugador entra: quien iba a subir espera a la siguiente. Devuelve la plaza libre */
   reserve(cab: number) { this.taken = cab; for (const p of this.list) if (p.cab === cab && p.state === 'embarca' && p.t < 1) { p.state = 'cola'; p.t = -1; p.q = 0; p.cab = -1; } const u = this.seats(cab); return [0, 1, 2, 3].find((q) => !u.includes(q)) ?? 0; }
-  private seatAt(p: Visitor) {
-    const q = this.place(p.cab, p.seat); p.pos.set(q.x, q.y, q.z); p.heading = q.h; p.speed = 0; 
+  private seatAt(p: Visitor, dt = 9) {
+    const q = this.place(p.cab, p.seat); p.ease = Math.max(0, p.ease - dt / 1.1); const k = p.ease * p.ease * (3 - 2 * p.ease), o = p.lag; p.pos.set(q.x + o[0] * k, q.y + o[1] * k, q.z + o[2] * k); p.heading = q.h + o[3] * k; p.speed = 0;
   }
 
   /** Cuerpos que pueden chocar cerca del jugador. */

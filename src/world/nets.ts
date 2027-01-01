@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { shader, SHADOWS } from '../shaders';
-import { Builder, M } from './build';
+import { Builder, M, nearOnly } from './build';
 import { pisteAt, trailAt } from './layout';
 import { CUT, runsNear } from './runs';
 import type { HeightField } from './terrain';
@@ -123,18 +123,22 @@ export class Nets {
 
 /** Colchonetas alrededor de una pilona: ocho cojines de espuma con funda, correas y hebillas. */
 export const PAD_R = 1.24;
-export function makePads(f: HeightField, at: { x: number; z: number }[]) {
-  const b = new Builder(), N = 8, IN = 0.92, TH = 0.30, H = 2.3;
+export function makePads(f: HeightField, at: { x: number; z: number }[], mat: THREE.Material) {
+  // de lejos, ocho bloques por poste, juntos por tramos de pista; de cerca, cada colchoneta con costuras, cinchas y hebillas
+  const group = new THREE.Group(), far = new Map<number, Builder>(), N = 8, IN = 0.92, TH = 0.30, H = 2.3;
   for (const p of at) {
+    const b = new Builder(), zone = Math.round(p.z / 180), low = far.get(zone) ?? far.set(zone, new Builder()).get(zone)!;
     let y = 1e9; for (let k = 0; k < N; k++) y = Math.min(y, f.height(p.x + Math.cos(k) * IN, p.z + Math.sin(k) * IN)); y = Math.max(y, f.height(p.x, p.z) - 0.25) - 0.03; const top = f.height(p.x, p.z) + H;
     for (let k = 0; k < N; k++) {
       const a = (k / N) * Math.PI * 2, w = Math.tan(Math.PI / N) * (IN + TH * 0.45) - 0.012, col = k % 2 ? 0xc9421a : 0xd9d6cf;
       b.at(p.x + Math.cos(a) * IN, y, p.z + Math.sin(a) * IN, -a + Math.PI / 2); // +Z hacia fuera
+      low.at(p.x + Math.cos(a) * IN, y, p.z + Math.sin(a) * IN, -a + Math.PI / 2); low.box(-w + 0.03, 0, 0, w - 0.03, top - y - 0.03, TH - 0.035, M.fabric, col, false, 'bn');
       b.rbox(-w, 0, 0, w, top - y, TH, 0.09, M.fabric, col); b.box(-w * 0.86, (top - y) * 0.5 - 0.012, TH - 0.004, w * 0.86, (top - y) * 0.5 + 0.012, TH + 0.004, M.rubber, 0x3a2418);
       for (const h of [0.34, 1.15, 1.96]) { b.box(-w - 0.02, h - 0.026, TH - 0.002, w + 0.02, h + 0.026, TH + 0.009, M.fabric, 0x17191c); if (k % 4 === 1) { b.rbox(-0.05, h - 0.04, TH + 0.004, 0.05, h + 0.04, TH + 0.026, 0.006, M.metal, 0xa3a8ad); b.box(0.06, h - 0.17, TH + 0.008, 0.10, h + 0.02, TH + 0.014, M.fabric, 0x17191c); } }
       for (const h of [0.10, top - y - 0.10]) for (const q of [-w * 0.72, w * 0.72]) b.tube([q, h, TH - 0.01], [q, h, TH + 0.006], 0.014, M.metal, 0x8d9297, 8);
     }
-    b.at();
+    b.at(); group.add(nearOnly(b.geometry(), mat, 45));
   }
-  return b.geometry();
+  for (const b of far.values()) { b.at(); group.add(new THREE.Mesh(b.geometry(), mat)); }
+  return group;
 }

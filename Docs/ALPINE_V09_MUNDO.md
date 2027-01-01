@@ -11,11 +11,13 @@ Estados: PENDIENTE · EN DESARROLLO · IMPLEMENTADA SIN VERIFICAR · VERIFICADA 
 | 3 | Más visitantes con comportamientos naturales | VERIFICADA AUTOMÁTICAMENTE y en vídeo (falta tu aprobación) |
 | 3b | Caídas, esquís que se sueltan, levantarse y ayuda | VERIFICADA AUTOMÁTICAMENTE y en vídeo (falta tu aprobación) |
 | 4 | Redes naranjas y colchonetas | VERIFICADA VISUALMENTE (falta tu aprobación) |
-| 5 | Focos e iluminación nocturna | PENDIENTE |
-| 6 | Snowpark y más pistas verdes, azules, rojas y negras | VERIFICADA AUTOMÁTICAMENTE y en vídeo (falta cerrar pistas y tu aprobación) |
-| 7 | Estación de telecabinas (referencias de Sierra Nevada recibidas) | PENDIENTE |
-| 8 | Señalización y mantenimiento | PENDIENTE |
-| 9 | Optimización y pruebas completas | PENDIENTE |
+| 5 | Focos e iluminación nocturna | VERIFICADA AUTOMÁTICAMENTE y en capturas (falta tu aprobación) |
+| 6 | Snowpark y más pistas verdes, azules, rojas y negras | VERIFICADA AUTOMÁTICAMENTE y en vídeo (falta tu aprobación) |
+| 6b | Abrir y cerrar pistas | VERIFICADA AUTOMÁTICAMENTE y en capturas (falta tu aprobación) |
+| 7 | Estación del valle, grande y transitable | VERIFICADA AUTOMÁTICAMENTE y en vídeo (falta tu aprobación) |
+| 7b | Telesilla Mirador | VERIFICADA AUTOMÁTICAMENTE y en vídeo (falta tu aprobación) |
+| 8 | Señalización y mantenimiento | EN DESARROLLO: hechos cierres, paneles, cuadros de luz y cañones; faltan más averías y trabajos de mantenimiento |
+| 9 | Optimización y pruebas completas | EN DESARROLLO: regresión automática en cada versión; faltan medidas en tu Mac, Chromebook e iPhone |
 
 Después: realismo visual avanzado, en `Docs/ALPINE_V09_VISUAL.md`.
 
@@ -28,7 +30,7 @@ Se guarda en IndexedDB, con tres copias que rotan para el turno y otras tres par
 - **Al volver:** las misiones se retoman en su paso. Si el punto guardado queda dentro de un obstáculo, se aparta hasta un sitio libre.
 - **Exportar e importar:** el archivo solo contiene datos y se rechaza si está alterado, es de otra cosa o de una versión posterior.
 
-**Límites:** el navegador o el usuario pueden borrar los datos locales. No hay sincronización entre Mac e iPhone. Una cabina se retoma en su punto del recorrido. Las pistas abiertas y cerradas se guardarán cuando existan (fase 6).
+**Límites:** el navegador o el usuario pueden borrar los datos locales. No hay sincronización entre Mac e iPhone. Una cabina se retoma en su punto del recorrido. Las pistas abiertas y cerradas también se guardan.
 
 **Dependencia con la fase 1 de la v0.9:** hubo que añadir lectura y restauración al gestor de avisos (`ops.ts`) y a los equipos (`teams.ts`). Su comportamiento al jugar no cambia.
 
@@ -105,7 +107,7 @@ A pie y en moto la red cede un palmo y para. Los visitantes cercanos usan la mis
 
 Capturas y vídeos: `Docs/Capturas/v0.9/Mundo/03_redes`.
 
-**Falta:** redes en los remontes y en zonas cerradas, que irán con la nueva estación (7) y la señalización (8). Las balizas de pista todavía no reaccionan al golpe.
+**Falta:** redes en los remontes. Las balizas de pista todavía no reaccionan al golpe.
 
 ## 6 · Pistas y snowpark
 
@@ -139,7 +141,42 @@ Cada pista sale de otra y llega a otra. Tienen rótulo de entrada con número, n
 
 **Cambio en una prueba anterior:** la de choques con árboles exigía caída a partir de 36 km/h. Con el terreno nuevo un caso llega al árbol de refilón, con 3,9 m/s de golpe, y solo frena, que es lo previsto por debajo de 4,2 m/s. La prueba ahora mira la fuerza del golpe. Sigue exigiendo que ninguno se atraviese.
 
-**Falta:** abrir y cerrar pistas y guardarlo, trucos en el aire y cañones de nieve.
+**Falta:** trucos en el aire.
+
+## 5 y 8 · Focos, cierres y mantenimiento
+
+| Qué | Cómo |
+|---|---|
+| Focos | Postes con tres proyectores que iluminan la nieve de verdad. Se encienden solos al anochecer. Los de la base de las pistas llevan colchoneta |
+| Circuitos | La Vaguada, La Solana, base y emergencia, independientes. Se eligen en el mando de luces de la base, junto a la enfermería |
+| Averías | Un circuito puede fallar al anochecer. Se repara en su cuadro eléctrico y cuenta como trabajo del turno |
+| Cierres | Los Enebros, La Solana, El Barranco, La Canal, El Tubo y el snowpark se cierran con cuerdas y cartel. Cierran solas por tormenta o por falta de luz, y tú puedes abrir o cerrar cada una en su entrada |
+| Visitantes | Quien no ha entrado busca otra pista; quien ya está dentro termina |
+| Cañones | Echan nieve de tarde a mañana y son obstáculos |
+| Paneles | Hora, temperatura y pistas abiertas, al día |
+| Guardado | Cierres, modo de luces y avería |
+
+**Comprobado:** `node scripts/infra.mjs cierres`, `gente`, `noche` y `guardar`.
+
+**Falta:** averías de otros equipos, acceso de servicio y material de mantenimiento que se use.
+
+## 7 · Estación del valle
+
+Edificio nuevo de 23 × 23 m y 10 m de altura junto a la telecabina, inspirado en tus fotos de Sierra Nevada y sin copiar marcas: hastial acristalado bajo un gran alero de madera, porche con rótulo, paneles claros y oscuros y zócalo de piedra. **Lo que se ve por fuera es lo que hay dentro**: los mismos muros, huecos y cubierta.
+
+- **Dentro:** alquiler con botas y esquís, taquilla de forfaits, guardaesquís, mesas, plano, parte de nieve y tornos. Una galería acristalada lleva al andén. Se recorre andando, sin cargas ni saltos.
+- **Función:** si has perdido los esquís, en el alquiler te dan unos de repuesto.
+- **Gente:** taquillera, técnico de alquiler y control de accesos. Los visitantes entran, se sientan, se paran en los mostradores y pasan por los tornos hasta la cola de la telecabina. Al subir a la cabina caminan hasta su asiento; antes daban un salto de un metro.
+
+**Comprobado:** `node scripts/estacion.mjs andar`, `gente` y `guardar`.
+
+**Falta:** la estación de arriba sigue siendo la nave anterior. Los equipos de baja calidad gráfica llevan menos personal y no tienen el de este edificio.
+
+## 7b · Telesilla Mirador
+
+Sillas de cuatro plazas; arriba se baja por Los Enebros o por La Solana. Con polea en cada estación, pilonas, cable, barra que baja y sube y operadores. Las sillas frenan en la estación. Los visitantes hacen cola, suben en grupos, viajan con los esquís puestos y salen esquiando. Tú también puedes subir, y el viaje se guarda.
+
+**Comprobado:** `node scripts/telesilla.mjs linea`, `gente`, `jugador` y `guardar`.
 
 ## Inicio del juego · pedido el 1 de enero de 2027
 

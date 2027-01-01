@@ -32,9 +32,9 @@ Mundo abierto (rama `claude/alpine-v0.9-mundo`): guardado automático, choques, 
 | 1 | Más NPC y mundo vivo | Probado. Falta tu aprobación |
 | 2 | Caídas, recuperación y esquís que se sueltan | Probado. Falta tu aprobación |
 | 3 | Snowpark | Probado. Falta tu aprobación |
-| 4 | Más pistas, conectadas y distintas | Probado. Falta cerrar pistas y guardarlo, y tu aprobación |
-| 5 | Estación de telecabinas y telesillas | Pendiente |
-| 6 | Focos, señales y mantenimiento | Pendiente |
+| 4 | Más pistas, conectadas y distintas, que se abren y cierran | Probado. Falta tu aprobación |
+| 5 | Estación del valle y telesilla | Probado. Falta tu aprobación. La estación de arriba sigue como estaba |
+| 6 | Focos, señales y mantenimiento | Probados focos, cierres, paneles y cañones. Faltan más averías y trabajos |
 | 7 | Realismo gráfico avanzado (`Docs/ALPINE_V09_VISUAL.md`) | Pendiente |
 
 ## Las siete prioridades generales de realismo · pedidas el 1 de enero de 2027
@@ -44,7 +44,7 @@ Mundo abierto (rama `claude/alpine-v0.9-mundo`): guardado automático, choques, 
 | 1 | Personas y animaciones | En curso. Hay captura de movimiento al levantarse; el resto del movimiento sigue hecho por código |
 | 2 | Física de esquí, gravedad, choques y caídas | Probado. Falta tu aprobación |
 | 3 | Mundo abierto vivo, con rutinas que se guardan | En curso. Visitantes y personal probados; faltan más oficios y zonas |
-| 4 | Arquitectura, interiores, base y estación de telecabinas | Pendiente |
+| 4 | Arquitectura, interiores, base y estación de telecabinas | En curso. Estación del valle probada; faltan la base grande, el restaurante y el helipuerto elevado |
 | 5 | Iluminación y materiales | Pendiente. Detalle en `Docs/ALPINE_V09_VISUAL.md` |
 | 6 | Vehículos y material de rescate con interacción física | En curso. Ambulancia y camilla probadas; falta el resto |
 | 7 | Radio, emergencias, misiones abiertas y jornadas | En curso. Fase 1 de la v0.9 probada; faltan las siguientes |
