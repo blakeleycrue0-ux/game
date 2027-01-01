@@ -82,6 +82,8 @@ const padDist = (p: Pad, x: number, z: number) => {
   const a = Math.abs(x - p.x) - p.hx, b = Math.abs(z - p.z) - p.hz;
   return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
 };
+/** Terraza junto a la telecabina de arriba: nieve pisada, casi llana, con la caída general del terreno. */
+export const TERRACE = { ...pad(36, 32.5, 13.5, 12.5, 9, 36, 32), gx: 0, gz: 0 };
 /** Rellano natural en la ladera oeste, lejos de la pista: cabe un helicóptero y se conserva algo de pendiente. */
 export const LEDGE = { x: -106, z: -924, r: 9, blend: 13, clear: 16, y: 0, gx: 0, gz: 0 };
 /** Línea de la telecabina: recta entre estaciones, cruza la pista por encima. */
@@ -130,6 +132,7 @@ export function surfaceAt(x: number, z: number, out: Surface): Surface {
     e = Math.min(e, t);
   }
   for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 30 && Math.abs(z - p.z) < p.hz + 30) e = Math.min(e, padDist(p, x, z) - 1.5);
+  if (Math.abs(x - TERRACE.x) < 40 && Math.abs(z - TERRACE.z) < 40) e = Math.min(e, padDist(TERRACE, x, z) - 1 + noise2(x * 0.2, z * 0.2) * 0.8);
   const rd = roadAt(x, z).d - 3.5; if (rd < 40) e = Math.min(e, rd + noise2(x * 0.09, z * 0.09) * 0.5);
   out.edge = e;
   out.groom = smoothstep(0.9, -0.9, e);
@@ -161,7 +164,7 @@ export const KICKERS = [
 ];
 
 export function heightAt(x: number, z: number, s: Surface): number {
-  let y = naturalHeight(x, z, s);
+  let y = naturalHeight(x, z, s); const A = TERRACE, da = padDist(A, x, z); if (da < A.blend) y = lerp(A.y + (x - A.x) * A.gx + (z - A.z) * A.gz + noise2(x * 0.4, z * 0.4) * 0.03, y, smoothstep(0, A.blend, da));
   for (const p of PADS) {
     const d = padDist(p, x, z);
     if (d < p.blend) y = lerp(p.y, y, smoothstep(0, p.blend, d));
@@ -217,4 +220,5 @@ const tmp: Surface = { groom: 0, edge: 0 };
   const e = ROAD[0]; for (const p of ROAD) if (p.x > 90) { const t = (p.x - 90) / (e.x - 90); p.y = lerp(p.y, lerp(-3.3, e.y, t), 0.5 * smoothstep(0, 0.3, t)); }
 }
 for (const p of PADS) p.y = naturalHeight(p.ax, p.az, tmp);
+{ const A = TERRACE, h = (a: number, b: number) => naturalHeight(A.x + a, A.z + b, tmp); let n = 0, y = 0, gx = 0, gz = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const q = h(i * 6, j * 6); n++; y += q; gx += q * i * 6; gz += q * j * 6; } gx /= 1800; gz /= 1800; const k = Math.min(1, 0.05 / Math.hypot(gx, gz)); A.y = y / n; A.gx = gx * k; A.gz = gz * k; }
 { const L = LEDGE, h = (a: number, b: number) => naturalHeight(L.x + a, L.z + b, tmp), gx = (h(9, 0) - h(-9, 0)) / 18, gz = (h(0, 9) - h(0, -9)) / 18, k = Math.min(1, 0.085 / Math.hypot(gx, gz)); L.gx = gx * k; L.gz = gz * k; L.y = (h(0, 0) * 2 + h(9, 0) + h(-9, 0) + h(0, 9) + h(0, -9)) / 6; }

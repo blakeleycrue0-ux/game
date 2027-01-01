@@ -36,7 +36,17 @@ function geometries() {
     g.setIndex(new THREE.BufferAttribute(ix, 1));
     geos.push(g);
   }
+  geos.push(coarse(geos[1], 0.05));
   return geos;
+}
+/** Tercer detalle, para quien está a más de 40 m: se juntan los vértices cercanos del mismo hueso y material. */
+function coarse(g: THREE.BufferGeometry, cell: number) {
+  const A = ['position', 'normal', 'aD', 'skinIndex', 'skinWeight'].map((k) => g.getAttribute(k) as THREE.BufferAttribute), [P, , D, S] = A, ix = g.getIndex()!.array, rep = new Map<string, number>(), to = new Int32Array(P.count), keep: number[] = [];
+  for (let i = 0; i < P.count; i++) { const b = S.getX(i), c = b > 15 ? cell * 0.7 : cell, k = `${Math.round(P.getX(i) / c)},${Math.round(P.getY(i) / c)},${Math.round(P.getZ(i) / c)},${b},${D.getX(i)}`; let r = rep.get(k); if (r === undefined) { r = keep.length; keep.push(i); rep.set(k, r); } to[i] = r; }
+  const o = new THREE.BufferGeometry(), out: number[] = [];
+  for (const [k, a] of ['position', 'normal', 'aD', 'skinIndex', 'skinWeight'].map((k, i) => [k, A[i]] as const)) { const n = a.itemSize, src = a.array, d = new (src.constructor as Float32ArrayConstructor)(keep.length * n); keep.forEach((i, j) => { for (let q = 0; q < n; q++) d[j * n + q] = src[i * n + q]; }); o.setAttribute(k, new THREE.BufferAttribute(d, n, a.normalized)); }
+  for (let t = 0; t < ix.length; t += 3) { const a = to[ix[t]], b = to[ix[t + 1]], c = to[ix[t + 2]]; if (a !== b && b !== c && a !== c) out.push(a, b, c); }
+  o.setIndex(out); return o;
 }
 
 /** Colores: chaqueta, 2.º tono, pantalón, casco, franja del casco, lente, mochila, esquí. */
@@ -290,6 +300,6 @@ export class Figure {
     this.root.add(this.mesh);
   }
   setBag(v: boolean) { (this.mesh.material as THREE.ShaderMaterial).uniforms.uBag.value = v ? 1 : 0; }
-  setLod(far: boolean) { this.mesh.geometry = this.geo[far ? 1 : 0]; }
+  /** 0 cerca, 1 medio, 2 lejos */ setLod(k: number) { this.mesh.geometry = this.geo[k]; }
   dispose() { this.mesh.skeleton.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }

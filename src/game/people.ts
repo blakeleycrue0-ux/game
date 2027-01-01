@@ -10,6 +10,12 @@ const wear = (jacket: number, second: number, pants: number, helmet: number, str
 export const CREW: Outfit = { ...RESCUE, bag: false };
 export const CLOTHES = [wear(0x1f4f7a, 0x16263a, 0x23262b, 0x22262b), wear(0xc08a1e, 0x2a2d31, 0x2b3038, 0xe4e1d8), wear(0x3d6b4f, 0x1d2a24, 0x4a4238, 0x2a2d31), wear(0x6d2f52, 0x2a2430, 0x1f2227, 0xe4e1d8), wear(0xd6d2c6, 0x5a6169, 0x1f2a3c, 0x1f2a3c), wear(0x2a2d33, 0x8c3a1e, 0x34383d, 0x8c3a1e)];
 
+/** Ropa de calle y de esquí: se combinan para que nadie vaya igual. */
+const JACKET = [0x1f4f7a, 0xc08a1e, 0x3d6b4f, 0x6d2f52, 0xd6d2c6, 0x2a2d33, 0x9c3b22, 0x2f7f86, 0x7a7f86, 0x8a5a2b, 0x4a4f7d, 0xb8562e, 0x5b7a2c, 0x1b2f4a, 0xa98a9c], SECOND = [0x16263a, 0x2a2d31, 0x1d2a24, 0x5a6169, 0x8c3a1e, 0xd6d2c6, 0x34383d], PANTS = [0x23262b, 0x2b3038, 0x4a4238, 0x1f2a3c, 0x34383d, 0x565046, 0x6b6e70, 0x3a2b2b], HELMET = [0x22262b, 0xe4e1d8, 0x2a2d31, 0x1f2a3c, 0x8c3a1e, 0x6f767c, 0x35566b], SKI = [0x20242a, 0x8c2f22, 0x1f4f86, 0xc9a23a, 0x3a5a48, 0xd0cdc4];
+export const clothes = (i: number): Outfit => (i < CLOTHES.length ? CLOTHES[i] : wear(JACKET[(i * 4 + 1) % 15], SECOND[(i * 3) % 7], PANTS[(i * 5 + 2) % 8], HELMET[(i * 2 + 3) % 7], [0xd8d5cc, 0x23262b, 0xa8160e, 0x35566b][i % 4], SKI[i % 6]));
+/** uniforme de la escuela: todos los monitores iguales, y peto de color para los alumnos */
+export const TEACHER = wear(0xa8160e, 0xa8160e, 0x1b1d20, 0xe4e1d8, 0xa8160e, 0xa8160e), PUPIL = (i: number) => wear([0xd07a12, 0xc9a23a, 0xd07a12, 0xb8562e][i % 4], 0xe0b020, PANTS[i % 8], HELMET[(i * 3 + 1) % 7], 0xe0b020, SKI[(i + 2) % 6]), WORKER = wear(0xc8641a, 0x23262b, 0x2b3038, 0xe0b020, 0x23262b), OPERATOR = wear(0x23303d, 0xc8641a, 0x23262b, 0x22262b);
+
 const FWD = new THREE.Vector3();
 /** Decide si se dibuja y con qué detalle. */
 export function show(fig: Figure, cam: THREE.Camera, far = 170) {
@@ -17,13 +23,14 @@ export function show(fig: Figure, cam: THREE.Camera, far = 170) {
   cam.getWorldDirection(FWD);
   const v = d < far && (d < 3 || (dx * FWD.x + dy * FWD.y + dz * FWD.z) / d > 0.25);
   fig.root.visible = v;
-  if (v) fig.setLod(d > 7.5);
+  if (v) fig.setLod(d > 42 ? 2 : d > 7.5 ? 1 : 0);
   return v ? d : -1;
 }
 
 export class Person {
   readonly fig: Figure; readonly rig: Rig;
   pos = new THREE.Vector3(); heading = 0; speed = 0; act: Act = 'stand'; look = 0; tilt: THREE.Quaternion | null = null; /** agarres en mundo */ hands: [THREE.Vector3, THREE.Vector3] | null = null; /** agachado 0..1 */ low = 0; /** apoyos en un vehículo */ body: Body | null = null;
+  /** estatura respecto al adulto de referencia */ size = 1; resize(k: number) { this.size = this.rig.size = k; this.fig.root.scale.setScalar(k); return this; }
   on = true;
   private posed = false; private hold = 0; private last: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   constructor(scene: THREE.Object3D, private w: World, outfit: Outfit) { this.fig = new Figure(outfit); this.rig = new Rig(this.fig, w); this.rig.poles = false; scene.add(this.fig.root); this.fig.root.visible = false; }

@@ -13,7 +13,7 @@ await page.evaluate(() => {
   const G = game; G.manual(true); const E = (window.E = {});
   E.gy = (x, z) => G.world.height(x, z);
   /** cámara fija: solo para mirar, el juego sigue igual */
-  E.cam = (p, t, fov = 50) => { const f = () => { const c = G.cam; c.fov = fov; c.near = 0.12; c.updateProjectionMatrix(); c.position.set(p[0], E.gy(p[0], p[2]) + p[1], p[2]); const q = typeof t === 'function' ? t() : [t[0], E.gy(t[0], t[2]) + t[1], t[2]]; c.lookAt(...q); c.updateMatrixWorld(); }; for (const k of ['walk', 'update', 'heli', 'cabin']) G.chase[k] = f; };
+  E.cam = (p, t, fov = 50) => { const f = () => { const c = G.cam; c.fov = fov; c.near = 0.12; c.updateProjectionMatrix(); const P = typeof p === 'function' ? p() : p; c.position.set(P[0], E.gy(P[0], P[2]) + P[1], P[2]); const q = typeof t === 'function' ? t() : [t[0], E.gy(t[0], t[2]) + t[1], t[2]]; c.lookAt(...q); c.updateMatrixWorld(); }; for (const k of ['walk', 'update', 'heli', 'cabin']) G.chase[k] = f; };
   E.ms = G.missions; E.missions = async () => G.missions;
   E.free = () => { for (const k of ['walk', 'update', 'heli', 'cabin']) delete G.chase[k]; };
   E.sim = (s, c = {}) => G.sim(s, c); E.until = (f, max = 200, c = {}) => { let t = 0; while (!f() && t < max) { G.sim(0.05, c); t += 0.05; } return t; };
@@ -48,6 +48,7 @@ const S = {
   v_anda: async () => { await ev(`E.shift(10.5); g.walk.place(-24,30,0.4); E.cam([-19,1.5,24],()=>[g.walk.pos.x,g.walk.pos.y+0.95,g.walk.pos.z],38); game.chase.heading=0`); await film(+arg('sec', 8), '({x:t<2.6?-0.1:t<4.8?0.75:t<6.2?-0.8:0,y:t<2.6?0.7:t<4.8?0.35:t<6.2?0.55:0,run:t>4.8&&t<6.2})', 15); },
   ...(await import('./evidencia_mas.mjs').catch(() => ({ default: () => ({}) }))).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg, page }),
   ...(await import('./evidencia_choques.mjs')).default({ ev: (f, a) => ev(f, a), film: (...a) => film(...a) }),
+  ...(await import('./evidencia_gente.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg }),
   ...(await import('./evidencia_redes.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a) }),
   ...(await import('./evidencia_inter.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg, page }),
   ...(await import('./evidencia_v09.mjs')).default({ ev: (f, a) => ev(f, a), shot: (n) => shot(n), film: (...a) => film(...a), arg, page }),

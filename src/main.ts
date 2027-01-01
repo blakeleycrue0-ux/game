@@ -29,6 +29,7 @@ import { loadVan } from './world/van';
 import { clips, missing, voiceId } from './core/voices';
 import { MISSIONS } from './game/missions';
 import { Shadows } from './world/shadows';
+import { buildPlaza, inPlaza } from './world/plaza';
 import { makePads, Nets, PAD_R } from './world/nets';
 import { SkierPhysics, type Controls, type Obstacle } from './player/physics';
 import { Figure } from './player/figure';
@@ -75,6 +76,7 @@ async function boot() {
   await run(backdrop.build(), 58, 78);
   const logs = placeLogs(field, planted.trees, rocks), outer: Tree[] = [];
   plantOuter((x, z) => backdrop.at(x, z), outer);
+  planted.trees = planted.trees.filter((t) => !inPlaza(t.x, t.z));
   const atlas = makeBranchAtlas();
   await run((function* () { yield 1; })(), 78, 88);
   const protos = makeTrees();
@@ -88,13 +90,13 @@ async function boot() {
   // helicóptero: si el modelo no se puede leer, el juego sigue con el anterior
   let craft: Craft; try { if (params.get('heli') === 'antiguo') throw null; craft = await loadSmurd(tier.heli); } catch (e) { if (e) console.error('Helicóptero:', e); craft = oldCraft(base.mat); }
   const van = await loadVan(tier.shadow > 1600 ? 2048 : 1024);
-  scene.add(base.group, van.root);
-  const world = new World(field, base.solids, logs), day = new Day([...HALL_LAMPS, ...base.lamps]);
+  const plaza = buildPlaza(field, base.mat); scene.add(base.group, van.root, plaza.mesh);
+  const world = new World(field, [...base.solids, ...plaza.solids], logs), day = new Day([...HALL_LAMPS, ...base.lamps]);
   world.cabins = base.lift.caps;
   const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
   const spray = new Spray(tier.spray, world);
   scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray * 2));
-  const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup, under.shadowGroup, ...base.casters.map((o) => { const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.position.copy(o.position); return m; })], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
+  const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup, under.shadowGroup, ...[...base.casters, plaza.mesh].map((o) => { const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.position.copy(o.position); return m; })], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
   const applyTier = () => {
     forest.setQuality(tier.d0, tier.d1);
     terrain.lodScale = tier.lod;

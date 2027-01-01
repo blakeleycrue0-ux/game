@@ -32,6 +32,7 @@ import { Board, live, RATES, room, wait, type Incident, type Rate, type Unit } f
 import { Team, type Host } from './teams';
 import { PRIO } from '../core/air';
 import { CLOTHES, CREW, Person } from './people';
+import { Locals } from './locals';
 import { Visitors } from './visitors';
 import type { Day } from '../world/day';
 import { inHall, local } from '../world/lift';
@@ -62,7 +63,7 @@ const CHAT: [string, string, string][] = [
 export class Game {
   /** segundos de juego por segundo real; se cambia en el menú */ pace = 24;
   mode: Mode = 'walk';
-  readonly walk: Walk; readonly moto: Moto; readonly sled: Sled; readonly heli: Heli; readonly boarding: Boarding; readonly skiers: Visitors;
+  readonly walk: Walk; readonly moto: Moto; readonly sled: Sled; readonly heli: Heli; readonly boarding: Boarding; readonly skiers: Visitors; readonly locals: Locals;
   readonly motoRoot = new THREE.Group();
   /** gente fija de la base y del valle */
   crew: Person[] = []; patient: Person; friend: Person; folk: Person[];
@@ -92,7 +93,7 @@ export class Game {
     { const g = skisGeometry(0xd9d7d1); this.kitSkis = new THREE.Mesh(g, base.mat); this.packed = new THREE.Mesh(g, base.mat); this.kitSkis.visible = this.packed.visible = false; scene.add(this.kitSkis); this.packed.scale.set(1.05, 1, 0.92); this.packed.position.set(0, 0.04, 0.245); this.packed.rotation.set(Math.PI / 2, 0, 0); d.model.bones.chest.add(this.packed); }
     this.boarding = new Boarding(scene, w, this.heli, this.walk, d.model.bones.chest, this.packed, (k) => { if (k === 'paso') d.sound.step(false, true); else d.sound.door(k === 'cierre'); });
     const sm = snowmobileGeometry(); this.motoRoot.add(new THREE.Mesh(sm, base.mat));
-    this.skiers = new Visitors(scene, w, d.phys, base.lift, d.people, base.mat);
+    this.skiers = new Visitors(scene, w, d.phys, base.lift, d.people, base.mat); this.locals = new Locals(scene, w, base.mat, d.people > 20 ? 99 : 7);
     const P = (o = CREW) => new Person(scene, w, o);
     // operadora de radio, mecánico, dos sanitarios en el valle y personal de telecabina
     const op = (st: number) => { const q = local(st, 4.9, 3.4); return P().place(q.x, q.z, st ? Math.PI * 0.62 : -Math.PI * 0.38); };
@@ -745,7 +746,7 @@ export class Game {
   /** Acciones disponibles ahora mismo. */
   private gather() {
     if (this.mode === 'ski' && this.d.phys.mode === 'fall') return this.d.input.device === 'touch' ? { x: this.pos.x, z: this.pos.z, r: 1, label: 'Levantarse', run: () => this.recover() } : null;
-    const a: Action[] = [...this.stepActs], m = this.mode, p = this.pos;
+    const a: Action[] = [...this.stepActs], m = this.mode, p = this.pos, { hud } = this.d;
     if (m === 'walk') {
       for (const s of SPOTS) if (this.dist(s.x, s.z) < s.r + 0.6) {
         const label = s.id === 'locker' ? (this.bag ? (this.mission ? '' : 'Guardar el equipo') : 'Coger mochila y radio') : s.id === 'stock' ? (this.kit >= 3 ? '' : this.mission?.evac === 'cuerda' ? 'Coger las cuerdas' : 'Coger el material') : s.id === 'rest' && this.d.day.hour >= 16.75 && !this.mission && !this.script ? 'Terminar la jornada' : s.label;
@@ -754,6 +755,7 @@ export class Game {
       const talk = (who: string, q: Person, lines: string[]) => a.push({ x: q.pos.x, z: q.pos.z, r: 1.7, label: 'Hablar', prio: -1, run: () => this.say(who, lines[Math.floor(this.day / 7) % lines.length]) });
       talk('Operadora', this.crew[0], ['El plano está en la pared. Los avisos entran por esta emisora.', 'Hoy hay placas de hielo en la azul. Frena antes de las palas.']);
       talk('Mecánico', this.crew[1], ['La moto está a punto. Con la camilla enganchada frena bastante peor.', 'Si te quedas sin nieve pisada, no sueltes el gas.']);
+      if (this.locals.on) for (const q of this.locals.list) if (q.on && q.down <= 0 && this.dist(q.pos.x, q.pos.z) < 2) { const l = q.role.say; if (l) a.push({ x: q.pos.x, z: q.pos.z, r: 1.7, label: 'Hablar', prio: -1, run: () => hud.note(`${q.role.name}: ${l[Math.floor(this.day / 7) % l.length]}`, 4) }); }
       if (!this.inside && this.nearHitch(2.2)) a.push({ x: this.sled.pos.x, z: this.sled.pos.z, r: 9, label: 'Enganchar la camilla', prio: 1, run: () => this.skisOn(true) });
       if (Math.hypot(this.moto.pos.x - p.x, this.moto.pos.z - p.z) < 2.0) a.push({ x: this.moto.pos.x, z: this.moto.pos.z, r: 2.4, label: 'Subir a la moto', prio: 2, run: () => this.mount() });
       const cab = this.door(); if (cab >= 0) { const q = this.d.base.lift.point(cab, 0.9, 0); a.push({ x: q.x, z: q.z, r: 3, label: 'Subir a la cabina', prio: 1, run: () => this.enter(cab) }); }
@@ -829,6 +831,7 @@ export class Game {
     this.d.base.lift.update(dt); if (this.trip) this.rideStep(dt);
     if (this.mode === 'fly' && this.boarding.step(dt)) { /* cámara a lo largo del costado: detrás del personaje está el fuselaje */ const y = this.heli.heading - 0.35 * this.boarding.e, c = this.d.chase, cam = c.cam; this.set('walk'); this.boarding.hop(cam, 1.6); c.snapWalk(this.walk, y); }
     this.skiers.on = this.storm < 0.3 && this.crowd; this.skiers.update(dt, this.pos, this.d.chase.cam, this.free || this.mode === 'ski' || this.mode === 'drive' ? [this.pos, ...this.lying()] : this.lying(), tracks);
+    this.locals.on = this.storm < 0.3 && this.crowd; this.locals.update(dt, this.d.day.hour, this.pos, this.d.chase.cam);
     const al = this.alert; if (al && (al.t -= dt) <= 0) { this.alert = null; if (al.i.state !== 'RESUELTA' && al.i.state !== 'CANCELADA') this.emergency(al.i); }
     this.contacts(dt); this.d.world.nets?.update(dt);
     this.radioT = Math.max(0, this.radioT - dt);
@@ -860,7 +863,7 @@ export class Game {
     if (this.mode === 'ski') L.push({ x: p.x, y: p.y, z: p.z, vx: phys.vel.x, vz: phys.vel.z, r: 0.34, m: this.sled.by === 'ski' ? 150 : 88, who: 'yo', shift: (x, z) => { phys.pos.x += x; phys.pos.z += z; }, hit: (x, z, c) => { const up = phys.mode !== 'fall' && phys.mode !== 'getup', r = phys.bump(x, z); if (!up || r === 'roza') return; input.pad.rumble(Math.min(1, c / 9), 0.5, 160); if (r === 'pierde') sound.knock(c / 9); else this.fell(phys.crashed); this.hurt(c * 2); } });
     else if (this.mode === 'drive') { const m = this.moto, f = [Math.sin(m.heading), -Math.cos(m.heading)]; for (const o of [0.8, -0.6]) L.push({ x: p.x + f[0] * o, y: p.y, z: p.z + f[1] * o, vx: m.vel.x, vz: m.vel.z, r: 0.62, m: 330, who: 'yo', shift: (x, z) => { m.pos.x += x; m.pos.z += z; }, hit: (x, z, c) => { m.vel.x += x; m.vel.z += z; m.impact = Math.max(m.impact, Math.min(1, c / 7)); if (c > 1.5) { input.pad.rumble(0.7, 0.5, 200); sound.knock(c / 7); this.hurt(c * 3); } } }); }
     else if (this.mode === 'walk' && !this.travel) { const w = this.walk; L.push({ x: p.x, y: p.y, z: p.z, vx: w.vel.x, vz: w.vel.z, r: 0.27, m: 85, who: 'yo', shift: (x, z) => { w.pos.x += x; w.pos.z += z; }, hit: (x, z, c) => { const dv = Math.hypot(x, z); if (dv < 0.9) return; this.trip0.x += x; this.trip0.z += z; if (dv > 2.3 && !this.busy && this.trip0.t <= 0) { this.trip0.t = 3.2; sound.knock(c / 8); input.pad.rumble(0.9, 0.7, 320); hud.note('Te han tirado', 2); } } }); }
-    this.skiers.bodies(p, L);
+    this.skiers.bodies(p, L); this.locals.bodies(p, L);
     for (const t of this.teams) if (t.aboard) { const m = t.moto; L.push({ x: m.pos.x, y: m.pos.y, z: m.pos.z, vx: m.vel.x, vz: m.vel.z, r: 0.85, m: 420, who: t, fixed: true }); } else if (!t.inc) for (const q of t.who) if (q.on) L.push({ x: q.pos.x, y: q.pos.y, z: q.pos.z, vx: 0, vz: 0, r: 0.27, m: 85, who: q, fixed: true });
     /* quien está en el suelo o atendiéndolo no se atropella: se choca con él y punto */ for (const q of [...this.hurtP, ...this.pals, ...this.skiers.list]) if (q.on && !q.tilt && ['herido', 'testigo', undefined].includes((q as { state?: string }).state) && this.dist(q.pos.x, q.pos.z) < 60) L.push({ x: q.pos.x, y: q.pos.y, z: q.pos.z, vx: 0, vz: 0, r: 0.27, m: 78, who: q, fixed: true });
     this.skiers.around = L; const n = this.hits.length; collide(L, dt, this.hits); if (this.hits.length > n + 40) this.hits.length = n + 40; if (this.hits.length > 60) this.hits.splice(0, this.hits.length - 60);
@@ -1040,7 +1043,7 @@ export class Game {
     if (n(this.sled.pos)) o.push(this.sled.root); if (n(this.moto.pos)) o.push(this.motoRoot);
     for (const h of [this.amb, this.air, this.clinic]) if (h.root.visible && n(h.pos)) o.push(h.root);
     for (const t of this.teams) { if (n(t.moto.pos)) o.push(t.root); if (n(t.sled.pos)) o.push(t.sled.root); }
-    for (const q of [...this.crew, ...this.folk, ...this.skiers.list, ...this.teams.flatMap((t) => t.who)]) if (q.fig.root.visible && n(q.pos)) o.push(q.fig.root);
+    for (const q of [...this.crew, ...this.folk, ...this.skiers.list, ...this.locals.list, ...this.teams.flatMap((t) => t.who)]) if (q.fig.root.visible && n(q.pos)) o.push(q.fig.root);
     return o;
   }
 }

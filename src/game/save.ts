@@ -35,7 +35,7 @@ export interface Snapshot {
   ops: { n: number; t: number; list: Inc[]; mine: number | null; call: number | null; siren: { id: number; t: number } | null };
   task: (Task & { plot: 'rescate' | 'barrido' }) | null;
   men: { hurt: Man[]; pals: Man[]; mate: Man };
-  lift: ReturnType<Game['d']['base']['lift']['save']>; crowd: ReturnType<Game['skiers']['save']>; teams: ReturnType<Game['teams'][0]['save']>[];
+  lift: ReturnType<Game['d']['base']['lift']['save']>; crowd: ReturnType<Game['skiers']['save']>; /** personal y paseantes */ locals?: ReturnType<Game['locals']['save']>; teams: ReturnType<Game['teams'][0]['save']>[];
   /** texto de la tarea cuando no hay misión */ idle: string;
   free: { t: number; top: number; falls: number; on: boolean } | null;
 }
@@ -65,7 +65,7 @@ export function snapshot(g: Game): Snapshot {
     ops: { n: g.ops.count, t: g.ops.t, mine: g.inc?.id ?? null, call: (g.calling ?? asked)?.id ?? null, siren: g.siren && { id: g.siren.i.id, t: g.siren.t },
       list: g.ops.list.filter((i) => keep.has(i)).map((i) => ({ id: i.id, m: known(i.mission), prio: i.prio, born: i.born, clock: i.clock, state: i.state, log: i.log.map((l) => ({ ...l })), p: who(i.patients), f: who(i.friends), by: i.by, vehicles: [...i.vehicles], left: isFinite(i.left) ? i.left : null, result: i.result, due: i.due, warned: i.warned, ctx: i.ctx ? task(i.ctx as Ctx) : undefined })) },
     task: g.plot && g.script && (g.inc || g.plot === 'barrido') ? { ...task(g), plot: g.plot } : null,
-    men: { hurt: g.hurtP.map(man), pals: g.pals.map(man), mate: man(g.mate) }, lift: lift.save(), crowd: g.skiers.save(), teams: g.teams.map((t) => t.save((q) => ref(g, q))), idle: g.goalText.slice(0, 120), free: g.free && { ...g.free },
+    men: { hurt: g.hurtP.map(man), pals: g.pals.map(man), mate: man(g.mate) }, lift: lift.save(), crowd: g.skiers.save(), locals: g.locals.save(), teams: g.teams.map((t) => t.save((q) => ref(g, q))), idle: g.goalText.slice(0, 120), free: g.free && { ...g.free },
   };
   return JSON.parse(JSON.stringify(s)); // copia suelta: nada de lo guardado cambia después
 }
@@ -98,7 +98,7 @@ export function restore(g: Game, s: Snapshot) {
     // ---- vehículos
     const M = s.moto, L = s.sled; g.moto.place(M[0], M[1], M[2]); g.sled.place(L.at[0], L.at[1], L.at[2]); g.sled.by = L.by; g.sled.load(L.loaded); g.staged = W(s.staged); g.vanWant = s.vanWant;
     s.flags.forEach((f, i) => { const m = g.flags[i]; m.position.set(f[0], w.height(f[0], f[1]), f[1]); m.rotation.y = f[2]; m.visible = true; });
-    g.heli.restore(s.heli); g.heliFor = s.heliFor; g.heliTo = { ...s.heliTo }; g.skiers.restore(s.crowd); g.teams.forEach((t, i) => t.restore(s.teams[i], inc, who));
+    g.heli.restore(s.heli); g.heliFor = s.heliFor; g.heliTo = { ...s.heliTo }; g.skiers.restore(s.crowd); g.locals.restore(s.locals); g.teams.forEach((t, i) => t.restore(s.teams[i], inc, who));
     // ---- entregas a medias: la misma maniobra, adelantada hasta donde iba
     for (const k of ['amb', 'air', 'clinic'] as const) bring(g, k, s, who);
     g.van.restore(s.van);

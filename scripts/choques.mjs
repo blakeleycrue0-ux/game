@@ -5,7 +5,7 @@ page.on('pageerror', (e) => errs.push(e.message)); await page.goto('file://' + p
 await page.evaluate(() => { const G = window.game, g = G.g; window.T = { o: [], ok: (n, v, x = '') => T.o.push([n, !!v, x]),
   start() { G.manual(true); G.begin(); g.bag = true; g.callT = 1e9; G.day.hour = 10; g.pace = 0; g.hits.length = 0; },
   /** visitante `k` esquiando en un punto con velocidad v cuesta abajo; los demás, lejos */
-  put(k, x, z, v, far = true) { const L = g.skiers.list; if (far) L.forEach((q, i) => { if (i !== k && !q.keep) { q.state = 'casa'; q.on = false; q.t = -1e9; } }); const p = L[k]; p.on = true; p.keep = true; p.state = 'esqui'; p.near = false; p.cab = -1; p.place(x, z, 0); p.speed = v; p.care = 0; p.mishap = 0; p.hurt = 0; return p; },
+  put(k, x, z, v, far = true) { const L = g.skiers.list; if (far) L.forEach((q, i) => { if (i !== k && !q.keep) { q.state = 'casa'; q.on = false; q.t = -1e9; } }); const p = L[k]; p.on = true; p.keep = true; p.state = 'esqui'; p.near = false; p.cab = -1; p.place(x, z, 0); p.speed = v; p.care = 0; p.mishap = 0; p.hurt = 0; p.halt = 0; p.mark = -1e9; p.boss = null; return p; },
   me(x, z, v, h = 0) { g.set('ski'); G.phys.reset(x, z, h); G.phys.vel.set(Math.sin(h) * v, 0, -Math.cos(h) * v); G.chase.snap(G.phys); },
 }; });
 const S = {

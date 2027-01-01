@@ -74,7 +74,7 @@ export class Pose {
 }
 
 const _h = new THREE.Vector3();
-export type Act = 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point' | 'ride' | 'climb';
+export type Act = 'mesa' | 'reposa' | 'talk' | 'shovel' | 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point' | 'ride' | 'climb';
 export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null; /** firmeza del agarre 0..1 */ hold?: number; /** agachado 0..1 */ low?: number; /** cuerpo dirigido por apoyos (`climb`) */ body?: Body | null }
 
 export class Rig {
@@ -125,7 +125,7 @@ export class Rig {
   /** agarres en mundo (camilla): sustituyen a los bastones */
   tow: [THREE.Vector3, THREE.Vector3] | null = null;
   poles = true;
-  readonly origin = V();
+  readonly origin = V(); /** talla: la pose se calcula en la escala del adulto */ size = 1;
 
   constructor(private m: Figure, private field: Ground) {}
 
@@ -170,7 +170,7 @@ export class Rig {
   /** A pie, de rodillas, tumbado… Todo en ejes locales y luego se gira al rumbo. */
   walk(dt: number, w: Walker) {
     this.t += dt;
-    const t = this.t + this.seed, p = this.pose, v = this.gait.step(Math.abs(w.speed), dt), /* marcha atrás: el mismo paso al revés */ rev = w.speed < -0.02 ? -1 : 1, move = smoothstep(0.10, 0.75, v), run = smoothstep(2.1, 3.4, v), spr = smoothstep(3.7, 5.2, v), low = smoothstep(0, 1, w.low ?? 0);
+    const t = this.t + this.seed, p = this.pose, K = this.size, v = this.gait.step(Math.abs(w.speed) / K, dt), /* marcha atrás: el mismo paso al revés */ rev = w.speed < -0.02 ? -1 : 1, move = smoothstep(0.10, 0.75, v), run = smoothstep(2.1, 3.4, v), spr = smoothstep(3.7, 5.2, v), low = smoothstep(0, 1, w.low ?? 0);
     const inv = 1 / Math.max(dt, 1e-3), yr = clamp(wrapAngle(w.heading - this.h0) * inv, -7, 7); this.h0 = w.heading;
     // el cuerpo acusa los cambios: se echa adelante al arrancar, atrás al parar y hacia dentro al girar
     const ac = this.acc.step(clamp((w.speed - this.v0) * inv, -7, 6), dt), bank = this.bank.step(clamp(yr * w.speed * 0.055, -0.22, 0.22), dt); this.v0 = w.speed;
@@ -216,6 +216,16 @@ export class Rig {
       // mano izquierda al micro del tirante, cabeza hacia él
       p.hand[0].set(-0.115, 1.435, -0.265); p.elbow[0].set(-0.9, -0.9, 0.25); p.grip[0].set(0.25, 1, -0.25).normalize();
       e(-0.20, 0.17 + Math.sin(t * 5.3) * 0.02, -0.10, p.q[3]);
+    } else if (act === 'talk') {
+      // conversación: gesticula con una mano, luego la otra, y asiente
+      for (const i of [0, 1]) { const s = i ? 1 : -1, g = smoothstep(0.05, 0.42, noise2(t * 0.34 + i * 17, 51)); p.hand[i].lerp(_h.set(s * (0.25 + 0.06 * Math.sin(t * 2.3 + i)), 1.13 + 0.07 * Math.sin(t * 3.1 + i * 2) + 0.05 * Math.sin(t * 5.7), -0.34 - 0.05 * Math.sin(t * 2.7 + i)), g); p.grip[i].lerp(_h.set(-s * 0.5, 0.55, -0.7), g).normalize(); }
+      p.q[3].multiply(_q0.setFromAxisAngle(XAX, -0.07 * Math.max(0, Math.sin(t * 2.9)) * smoothstep(0.1, 0.3, noise2(t * 0.5, 71))));
+    } else if (act === 'shovel') {
+      // pala: se agacha y la clava, la carga y la vuelca a un lado
+      const u = (t * 0.36) % 1, dig = smoothstep(0, 0.28, u) * (1 - smoothstep(0.36, 0.56, u)), toss = smoothstep(0.50, 0.66, u) * (1 - smoothstep(0.74, 1, u));
+      p.P.y -= 0.16 * dig + 0.03; p.P.z += 0.07 * dig; e(-0.25 * toss, 0.16 + 0.34 * dig, 0, p.q[0]); e(-0.5 * toss, 0.26 + 0.44 * dig, 0, p.q[1]); e(-0.85 * toss, 0.34 + 0.46 * dig, 0, p.q[2]); e(-0.6 * toss, 0.42 + 0.3 * dig, 0, p.q[3]);
+      p.foot[0].z -= 0.20; p.foot[1].z += 0.13; p.knee[0].x -= 0.2; p.knee[1].x += 0.2;
+      p.hand[1].set(0.20 - 0.10 * toss, 1.02 - 0.20 * dig + 0.10 * toss, -0.16 - 0.10 * dig); p.hand[0].set(-0.08 - 0.34 * toss, 0.78 - 0.34 * dig + 0.20 * toss, -0.50 - 0.20 * dig + 0.06 * toss); for (const i of [0, 1]) { p.elbow[i].set(i ? 1 : -1, -0.5, 0.5); p.grip[i].set(0, 0.2, -1).normalize(); }
     } else if (act === 'wave' || act === 'point') {
       const k = act === 'wave' ? Math.sin(t * 5.2) : 0;
       for (const i of act === 'wave' ? [0, 1] : [1]) { const s = i ? 1 : -1; p.hand[i].set(s * (0.34 + 0.13 * k), act === 'wave' ? 1.93 : 1.45, act === 'wave' ? -0.10 : -0.62); p.elbow[i].set(s, -0.3, 0.2); p.grip[i].set(-s * 0.6, 0.6, -0.2).normalize(); }
@@ -236,6 +246,16 @@ export class Rig {
         const s = i ? 1 : -1;
         p.foot[i].set(s * 0.27, 0.27, -0.22); p.fq[i].identity(); p.knee[i].set(s * 0.22, 0.5, -1);
         p.hand[i].set(s * 0.33, 1.02, -0.47); p.elbow[i].set(s, -0.6, 0.4); p.grip[i].set(-s, 0.1, 0.1).normalize();
+      }
+    } else if (act === 'mesa' || act === 'reposa') {
+      // sentado a la mesa (antebrazos apoyados, gesticula al hablar) o en la cabina con las manos en los muslos
+      const q = act === 'mesa', lean = q ? 0.10 + 0.07 * noise2(t * 0.11, 31) : 0.02, sway = 0.05 * noise2(t * 0.17, 37);
+      p.P.set(0, 0.70, 0.18); e(sway, 0.04 + lean * 0.4, 0, p.q[0]); e(look * 0.10, 0.06 + lean, sway * 0.5, p.q[1]); e(look * 0.28, 0.08 + lean + br, 0, p.q[2]); e(look, 0.06 - lean + 0.05 * Math.max(0, Math.sin(t * 2.3)) * smoothstep(0.1, 0.35, noise2(t * 0.4, 73)), 0.05 * noise2(t * 0.3, 41), p.q[3]);
+      for (const i of [0, 1]) {
+        const s = i ? 1 : -1, g = q ? smoothstep(0.12, 0.45, noise2(t * 0.30 + i * 23, 53)) : 0;
+        p.foot[i].set(s * (0.15 + i * 0.04), 0.27, -0.16 - i * 0.10); p.fq[i].identity(); p.knee[i].set(s * 0.16, 0.5, -1);
+        if (q) p.hand[i].set(s * (0.13 + i * 0.05) + sway * 0.4, 1.045, -0.44 - i * 0.05).lerp(_h.set(s * (0.25 + 0.05 * Math.sin(t * 2.1 + i)), 1.22 + 0.06 * Math.sin(t * 2.9 + i * 2), -0.42 - 0.05 * Math.sin(t * 2.5)), g); else p.hand[i].set(s * 0.15, 0.80, -0.20);
+        p.elbow[i].set(s, -0.75, 0.25); p.grip[i].set(-s * 0.95, 0.12, -0.3).normalize();
       }
     } else if (act === 'climb' && w.body) {
       // subir a un vehículo o ir sentado: mandan los apoyos; el torso se reparte la inclinación y la cabeza sigue mirando al frente
@@ -263,20 +283,20 @@ export class Rig {
     this.origin.set(w.pos.x, w.pos.y, w.pos.z);
     p.turn(_q1.setFromAxisAngle(UP, -w.heading));
     if (w.tilt) p.turn(w.tilt);
-    if (w.hands) for (const i of [0, 1]) p.hand[i].lerp(_h.copy(w.hands[i]).sub(this.origin), w.hold ?? 1);
+    if (w.hands) for (const i of [0, 1]) p.hand[i].lerp(_h.copy(w.hands[i]).sub(this.origin).divideScalar(K), w.hold ?? 1);
     // ---- apoyo fijo: el pie que pisa se queda clavado; el que vuela corrige hasta su sitio
-    const free = !w.tilt && (act === 'stand' || act === 'radio' || act === 'wave' || act === 'point');
+    const free = !w.tilt && (act === 'stand' || act === 'talk' || act === 'shovel' || act === 'radio' || act === 'wave' || act === 'point');
     for (const i of [0, 1]) {
-      const g = this.grd[i], o = this.grd[1 - i], F = p.foot[i], X = this.origin.x + F.x, Z = this.origin.z + F.z;
+      const g = this.grd[i], o = this.grd[1 - i], F = p.foot[i], X = this.origin.x + F.x * K, Z = this.origin.z + F.z * K;
       if (!free) { g.off.set(0, 0, 0); g.dy = 0; g.at.set(X, 0, Z); g.yaw = w.heading; g.down = false; g.step = 0; continue; }
       const u = (this.phase + (i ? 0.5 : 0)) % 1, walking = v > 0.22, stance = walking ? u < duty : g.step <= 0;
       if (stance) {
-        if (!g.down) { g.at.set(X + g.off.x, 0, Z + g.off.z); g.yaw = w.heading + g.dy; g.down = true; }
-        g.off.set(g.at.x - X, 0, g.at.z - Z); g.dy = wrapAngle(g.yaw - w.heading);
+        if (!g.down) { g.at.set(X + g.off.x * K, 0, Z + g.off.z * K); g.yaw = w.heading + g.dy; g.down = true; }
+        g.off.set((g.at.x - X) / K, 0, (g.at.z - Z) / K); g.dy = wrapAngle(g.yaw - w.heading);
         const L = Math.hypot(g.off.x, g.off.z), far = walking ? 0.30 : 0.10;
         if (L > 0.9) { g.off.set(0, 0, 0); g.dy = 0; g.down = false; }
         else if (!walking && (L > far || Math.abs(g.dy) > 0.34) && o.step <= 0) { g.step = 1; g.down = false; }
-        else if (walking && L > far) { g.off.multiplyScalar(far / L); g.at.set(X + g.off.x, 0, Z + g.off.z); }
+        else if (walking && L > far) { g.off.multiplyScalar(far / L); g.at.set(X + g.off.x * K, 0, Z + g.off.z * K); }
       } else {
         g.down = false;
         const k = Math.exp(-dt * (walking ? 13 : 11)); g.off.multiplyScalar(k); g.dy *= k;
@@ -285,7 +305,7 @@ export class Rig {
       F.x += g.off.x; F.z += g.off.z; const a = clamp(g.dy, -0.7, 0.7); if (Math.abs(a) > 0.002) { _q0.setFromAxisAngle(UP, -a); p.fq[i].premultiply(_q0); p.knee[i].applyQuaternion(_q1.setFromAxisAngle(UP, -a * 0.6)); }
     }
     // los pies pisan el terreno real
-    if (act !== 'lie' && act !== 'sit' && !w.tilt) for (const i of [0, 1]) p.foot[i].y += clamp(this.field.height(w.pos.x + p.foot[i].x, w.pos.z + p.foot[i].z) - w.pos.y, -0.35, 0.35);
+    if (act !== 'lie' && act !== 'sit' && act !== 'mesa' && act !== 'reposa' && !w.tilt) for (const i of [0, 1]) p.foot[i].y += clamp((this.field.height(w.pos.x + p.foot[i].x * K, w.pos.z + p.foot[i].z * K) - w.pos.y) / K, -0.35, 0.35);
     this.m.root.position.copy(this.origin);
     this.solve(false, false);
   }
