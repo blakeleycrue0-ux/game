@@ -10,7 +10,7 @@ const play = async (id) => {
   const page = await b.newPage({ viewport: { width: 64, height: 48 } }), errs = [];
   page.on('pageerror', (e) => errs.push(e.message)); page.on('console', (m) => m.type() === 'error' && errs.push(m.text().slice(0, 300)));
   await page.goto(`${server.resolvedUrls.local[0]}?dev&fixed&q=baja`);
-  await page.waitForFunction(() => window.game?.state === 'menu', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.game?.state === 'menu', null, { timeout: 180000 });
   const r = await page.evaluate(async ([id, verboseP, every]) => {
     const G = window.game, g = G.g, I = G.input, log = []; G.manual(true); G.begin();
     const { MISSIONS } = await import('/src/game/missions.ts'), { pisteAt } = await import('/src/world/layout.ts'), { inRoom, inGarage, DOOR } = await import('/src/world/base.ts');

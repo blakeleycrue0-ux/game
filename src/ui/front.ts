@@ -69,7 +69,7 @@ export class Front {
   // ---------- qué partida se usa
   private settling = false;
   private async settle() {
-    const w = this.w; if (!account.on) return; if (!w) { $('load').textContent = this.go ? 'Empiezas en cuanto termine de cargar' : ''; return; } if (this.settling || this.settled) return; this.settling = true; $('load').textContent = 'Buscando tu partida'; this.face();
+    const w = this.w; if (!account.on) return; if (!w) { $('load').textContent = this.go ? 'Empiezas en cuanto termine de cargar' : ''; return; } if (this.settling) return; if (this.settled) { this.done(); return; } this.settling = true; $('load').textContent = 'Buscando tu partida'; this.face();
     try {
       const uid = account.uid, cloud = await account.fetch(); let m = account.mark, local = w.saves.latest();
       if (decide(uid, m, local, cloud.rev) === 'apartar') { await w.saves.shelve(m!); local = null; m = account.mark = null; } if (!local) { const q = w.saves.unshelve(uid); if (q) { await w.saves.adopt(q.entry); local = q.entry; m = account.mark = q.mark; } }

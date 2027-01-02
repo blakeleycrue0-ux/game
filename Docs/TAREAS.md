@@ -25,6 +25,19 @@ Mejoras de interacción en paralelo (rama `claude/alpine-v0.9-interacciones`), c
 
 Mundo abierto (rama `claude/alpine-v0.9-mundo`): guardado automático, choques, redes y colchonetas hechos, a falta de tu aprobación; lo demás, en `Docs/ALPINE_V09_MUNDO.md`. Después va el realismo visual: `Docs/ALPINE_V09_VISUAL.md`.
 
+## Entrada nueva · 2 de enero de 2027
+
+| Tarea | Estado |
+|---|---|
+| Intro con imágenes del juego que hace de carga | Probado |
+| Portada en el helipuerto, menú limpio y paneles de Controles, Créditos y Privacidad | Probado |
+| Cuenta obligatoria: crear, entrar, confirmar, recuperar, cerrar sesión y borrar | Probado en local con GoTrue. Falta activarlo en Netlify |
+| Partida en la nube y elección entre dos partidas | Probado en local. Falta comprobarlo en la web |
+| Estadísticas y panel privado | Probado en local. Falta publicarlo |
+| Publicación | Pendiente de aprobación |
+
+Auditoría completa en `Docs/AUDITORIA.md`; cuentas en `Docs/CUENTAS.md`.
+
 ## Orden actual · pedido el 31 de diciembre de 2026
 
 | Orden | Tarea | Estado |
