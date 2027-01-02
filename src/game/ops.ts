@@ -45,7 +45,7 @@ export class Board {
     this.t += dt; const out: Event[] = [];
     for (const i of this.list) {
       if (i.state !== 'PENDIENTE' || (i.left -= dt) > 0) continue;
-      if (i.prio === 'baja' && !i.ctx) { this.set(i, 'CANCELADA', null, 'Se ha recuperado y sigue por su cuenta'); out.push({ kind: 'cancela', inc: i }); }
+      if ((i.prio === 'baja' || i.mission.job || i.mission.op) && !i.ctx) { this.set(i, 'CANCELADA', null, i.mission.gone ?? 'Se ha recuperado y sigue por su cuenta'); out.push({ kind: 'cancela', inc: i }); }
       else { i.prio = NEXT[i.prio]; i.left = PATIENCE[i.prio]; out.push({ kind: 'empeora', inc: i }); }
     }
     return out;

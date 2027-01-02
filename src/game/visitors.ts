@@ -49,7 +49,7 @@ const LEVEL = [{ v: [4.2, 6.2], amp: [4.5, 7.5], wl: [26, 36], care: 0.55, fall:
 
 const UP = new THREE.Vector3(0, 1, 0), ZX = new THREE.Vector3(1, 0, 0);
 export class Visitor extends Person {
-  /** ha visto una señal de accidente */ warned = false;
+  /** ha visto una señal de accidente */ warned = false; /** va demasiado rápido: cuánto más de lo suyo */ rush = 0; /** le han dado el alto */ stop = false; /** sin forfait: al llegar abajo se marcha */ out = false; /** advertencias de hoy, y si va más despacio desde entonces */ warns = 0; calmed = false;
   /** telesilla: silla que ocupa, de dónde parte cada maniobra y si va a cogerla al acabar la bajada */ pod = -1; from: [number, number] = [0, 0]; fromY = 0; /** cabina: lo que le falta para llegar a su asiento */ ease = 0; lag = [0, 0, 0, 0]; slid = false; up: boolean | null = null;
   private floor: (x: number, z: number) => number;
   state: State = 'esqui'; path: [number, number][] = []; t = 0; cab = -1; seat = 0; spot = -1; near = false; falls = 0; mishap = 0;
@@ -167,7 +167,7 @@ export class Visitors {
         if (dx < 0.35) { if (p.t < 1) p.t = 1; else { const s = this.place(p.cab, p.seat); p.lag = [p.pos.x - s.x, p.pos.y - s.y, p.pos.z - s.z, wrapAngle(p.heading - s.h)]; p.ease = 1; p.state = 'viaja'; p.act = 'reposa'; } }
       } else if (p.state === 'marcha') { if (this.follow(p, dt)) { p.state = 'casa'; p.t = 0; } }
       else if (p.state === 'casa') { // en el valle: solo deja de dibujarse cuando nadie puede verlo
-        p.speed = 0; if (d > 150) p.on = false; if (this.open && (p.t += dt) > 4 + p.id * 5 && (p.on || d > 150)) { p.on = true; this.walkTo(p, [...[...HOME].reverse().slice(1), ...IN]); }
+        p.speed = 0; if (d > 150) p.on = false; if (this.open && !p.out && (p.t += dt) > 4 + p.id * 5 && (p.on || d > 150)) { p.on = true; this.walkTo(p, [...[...HOME].reverse().slice(1), ...IN]); }
       } else if (p.state === 'viaja') this.seatAt(p, dt);
       else if (p.state === 'baja') {
         const q = lift.point(p.cab, 1.7, 0);
@@ -248,9 +248,9 @@ export class Visitors {
     g[1].copy(M).addScaledVector(V.sub(M), r / D); g[1].y -= 0.10 * clamp(1.1 - D, 0, 0.5); g[0].set(p.pos.x + s * (0.10 + 0.22 * p.low) + c * 0.20, p.pos.y + 0.86 - 0.26 * p.low, p.pos.z + c * (0.10 + 0.22 * p.low) - s * 0.20); p.hands = g;
   }
   /** Partida guardada: dónde va cada visitante en su ciclo. Con menos gente (equipo más modesto) sobran los últimos. */
-  save() { return this.list.map((p) => ({ fall: p.state === 'esqui' && p.near && fallen(p.phys.mode) ? p.phys.saveFall() : undefined, calls: p.calls, spill: p.spill.active ? p.spill.save() : undefined, s: p.state === 'socorre' ? 'prepara' as State : p.state, x: p.pos.x, y: p.pos.y, z: p.pos.z, h: p.heading, v: p.speed, a: p.act, on: p.on, path: p.path, t: p.state === 'socorre' ? 4.5 : p.t, cab: p.cab, seat: p.seat, spot: p.spot, falls: p.falls, mishap: p.mishap, back: p.back, eye: p.eye, q: p.q, sit: p.sit, halt: p.halt, mark: p.mark, lap: p.lap, pod: p.pod as number | undefined, from: p.from as [number, number] | undefined, up: p.up as boolean | null | undefined, route: p.route.id as string | undefined })); }
+  save() { return this.list.map((p) => ({ fall: p.state === 'esqui' && p.near && fallen(p.phys.mode) ? p.phys.saveFall() : undefined, calls: p.calls, spill: p.spill.active ? p.spill.save() : undefined, s: p.state === 'socorre' ? 'prepara' as State : p.state, x: p.pos.x, y: p.pos.y, z: p.pos.z, h: p.heading, v: p.speed, a: p.act, on: p.on, path: p.path, t: p.state === 'socorre' ? 4.5 : p.t, cab: p.cab, seat: p.seat, spot: p.spot, falls: p.falls, mishap: p.mishap, back: p.back, eye: p.eye, q: p.q, sit: p.sit, halt: p.halt, mark: p.mark, lap: p.lap, pod: p.pod as number | undefined, from: p.from as [number, number] | undefined, up: p.up as boolean | null | undefined, route: p.route.id as string | undefined, law: (p.rush || p.stop || p.out || p.warns || p.calmed ? [p.rush, +p.stop, +p.out, p.warns, +p.calmed] : undefined) as number[] | undefined })); }
   restore(a: ReturnType<Visitors['save']>) {
-    this.taken = -1; this.list.forEach((p, i) => { const s = a[i]; if (!s) return; p.place(s.x, s.z, s.h, s.a); p.pos.y = s.s === 'viaja' || s.s === 'embarca' || s.s === 'silla' ? s.y : p.pos.y; p.state = s.s; p.near = false; p.speed = s.s === 'esqui' ? Math.min(s.v, 8) : 0; p.on = s.on; p.path = s.path.map((q) => [...q] as [number, number]); Object.assign(p, { t: s.t, cab: s.cab, seat: s.seat, spot: s.spot, falls: s.falls, mishap: s.mishap, back: s.back ?? null, eye: s.eye ?? { x: 0, z: 0 }, q: s.q ?? 9, sit: s.sit ?? 0, halt: s.halt ?? 0, waited: 0, mark: s.mark ?? -200, hurt: 0, gawk: 0, lap: s.lap ?? 0, pod: s.pod ?? -1, from: s.from ?? [s.x, s.z], fromY: s.y, slid: false, up: s.up ?? null, low: 0, route: ROUTES.find((r) => r.id === s.route) ?? ROUTES[0] }); p.slide.set(0, 0, 0); if (s.s === 'cola') turn = Math.max(turn, s.t + 1); p.rig.reset(); if (s.s === 'viaja') this.seatAt(p); p.aid = null; p.hands = null; p.rig.grab = null; p.calls = !!s.calls; p.spill.restore(s.spill); p.phys.reset(s.x, s.z, s.h); if (s.fall) { p.near = true; p.speed = 0; p.phys.restoreFall(s.fall); p.phys.rest = 2.5; } });
+    this.taken = -1; this.list.forEach((p, i) => { const s = a[i]; if (!s) return; p.place(s.x, s.z, s.h, s.a); p.pos.y = s.s === 'viaja' || s.s === 'embarca' || s.s === 'silla' ? s.y : p.pos.y; p.state = s.s; p.near = false; p.speed = s.s === 'esqui' ? Math.min(s.v, 8) : 0; p.on = s.on; p.path = s.path.map((q) => [...q] as [number, number]); Object.assign(p, { t: s.t, cab: s.cab, seat: s.seat, spot: s.spot, falls: s.falls, mishap: s.mishap, back: s.back ?? null, eye: s.eye ?? { x: 0, z: 0 }, q: s.q ?? 9, sit: s.sit ?? 0, halt: s.halt ?? 0, waited: 0, mark: s.mark ?? -200, hurt: 0, gawk: 0, lap: s.lap ?? 0, pod: s.pod ?? -1, from: s.from ?? [s.x, s.z], fromY: s.y, slid: false, up: s.up ?? null, low: 0, route: ROUTES.find((r) => r.id === s.route) ?? ROUTES[0] }); { const l = s.law ?? [0, 0, 0, 0, 0]; p.rush = l[0]; p.stop = !!l[1]; p.out = !!l[2]; p.warns = l[3]; p.calmed = !!l[4]; } p.slide.set(0, 0, 0); if (s.s === 'cola') turn = Math.max(turn, s.t + 1); p.rig.reset(); if (s.s === 'viaja') this.seatAt(p); p.aid = null; p.hands = null; p.rig.grab = null; p.calls = !!s.calls; p.spill.restore(s.spill); p.phys.reset(s.x, s.z, s.h); if (s.fall) { p.near = true; p.speed = 0; p.phys.restoreFall(s.fall); p.phys.rest = 2.5; } });
   }
 /** Sitio libre, cerca de los suyos si va en grupo; quien va solo prefiere sentarse a veces. */
   private freeSpot(p: Visitor, top: boolean) {
@@ -297,6 +297,7 @@ export class Visitors {
 
   /** Velocidad que quiere llevar: a su nivel, con su grupo, o parado en un descanso. */
   private pace(p: Visitor, dt: number, z: number) {
+    if (p.stop) return 0; if (p.rush) { p.halt = 0; return Math.min(17.5, Math.max(p.v, 9) * p.rush); }
     const b = p.boss, mine = b === p, yard = p.park(z);
     // snowpark: se baja de uno en uno por cada línea; los demás esperan su turno arriba
     if (yard !== null && p.hurt === 0) {
@@ -313,7 +314,7 @@ export class Visitors {
     let f = b; if (b && !mine) for (const m of this.list) if (m.boss === b && m.idx < p.idx && m.state === 'esqui' && (f!.state !== 'esqui' || m.idx > f!.idx)) f = m;
     if (b && f && !mine && f.state === 'esqui') { const b = f, gap = z - b.pos.z - (b.idx ? 4.2 : 5.6); if (gap > -45 && gap < 160) return gap < 0.4 ? (b.speed < 1.5 ? 0 : clamp(b.speed + gap * 0.5, 0, p.v)) : clamp(b.speed + gap * 0.28, 0.9, p.v * 1.45); return gap < 0 ? p.v * 0.6 : p.v * 1.1; }
     if (z < p.mark && z > FINISH_Z + 90 && (mine || !b)) { p.halt = p.kind === 'clase' ? 14 : 8 + Math.random() * 18; return 0; }
-    return p.v;
+    return p.calmed ? p.v * 0.75 : p.v;
   }
   /** Ha acabado fuera de la pista: se quita los esquís, vuelve andando con ellos en la mano y se los pone dentro. */
   private back(p: Visitor, dt: number) {
@@ -323,7 +324,7 @@ export class Visitors {
   }
   private ski(p: Visitor, dt: number, d: number, block: Block[], tracks: Tracks) {
     const { phys: q, c } = p, want = this.pace(p, dt, p.pos.z);
-    if (p.pos.z > -940) p.up = null; else if (p.up === null && p.pos.z > -1000) p.up = !this.shut.has('enebros') && this.line.wants(p, this.list); const lift = p.up && p.pos.z < -985;
+    if (p.pos.z > -940) p.up = null; else if (p.up === null && p.pos.z > -1000) p.up = !this.shut.has('enebros') && !p.out && !p.rush && this.line.wants(p, this.list); const lift = p.up && p.pos.z < -985;
     if (p.near && d > FAR) { p.spill.clear(); p.near = false; p.pos.set(q.pos.x, q.pos.y, q.pos.z); tracks.cut('npc' + p.id + 0); tracks.cut('npc' + p.id + 1); }
     // se pasa a física completa solo con sitio libre alrededor
     if (!p.near && d < NEAR && (d < NEAR - 40 || !this.list.some((o) => o !== p && o.near && o.state === 'esqui' && Math.hypot(o.phys.pos.x - p.pos.x, o.phys.pos.z - p.pos.z) < 1.6))) { p.near = true; q.reset(p.pos.x, p.pos.z, p.heading); const v = p.speed; q.vel.set(Math.sin(p.heading) * v, 0, -Math.cos(p.heading) * v); p.rig.reset(); }
@@ -370,7 +371,7 @@ export class Visitors {
   /** todos los cuerpos del último paso, para verse venir */ around: Body[] = [];
   /** Se pone a la cola del telesilla sin quitarse los esquís. */
   private join(p: Visitor) { p.near = false; p.state = 'fila'; p.t = LATE + turn++; p.up = null; p.speed = Math.min(p.speed, 1.6); }
-  private arrive(p: Visitor) { p.near = false; p.speed = 0; p.mishap = 1 + (p.id * 3 + p.falls * 5) % 6; p.halt = p.waited = 0; p.mark = -90 - Math.random() * 160; p.q = 99; if (!this.open) return this.walkTo(p, HOME, 'marcha'); if (p.boss || Math.random() < 0.4) { p.state = 'descansa'; p.act = 'stand'; p.path = []; this.seek(p, false); p.t = 8 + Math.random() * 26; } else this.walkTo(p, [[IN[0][0] + 1.4, IN[0][1]]]); }
+  private arrive(p: Visitor) { p.near = false; p.speed = 0; p.mishap = 1 + (p.id * 3 + p.falls * 5) % 6; p.halt = p.waited = 0; p.mark = -90 - Math.random() * 160; p.q = 99; p.rush = 0; if (!this.open || p.out) return this.walkTo(p, HOME, 'marcha'); if (p.boss || Math.random() < 0.4) { p.state = 'descansa'; p.act = 'stand'; p.path = []; this.seek(p, false); p.t = 8 + Math.random() * 26; } else this.walkTo(p, [[IN[0][0] + 1.4, IN[0][1]]]); }
 
   /** Dibujo de los que esquían: la figura completa con esquís, huellas incluidas. */
   draw(dt: number, cam: THREE.Camera, tracks: Tracks) {

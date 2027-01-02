@@ -7,6 +7,9 @@ import type { World } from '../world/ground';
 import { ROAD_IN, ROAD_OUT } from '../world/layout';
 import { VAN, type Van } from '../world/van';
 import { CREW, Person } from './people';
+import { Car, TUNES } from '../player/car';
+import type { Obstacle } from '../player/physics';
+import { seatIn, type Drive } from './fleet';
 
 type State = 'fuera' | 'llega' | 'parada' | 'sale';
 export class Route {
@@ -27,11 +30,15 @@ export class Ambulance {
   /** gente delante: frena y espera a que se aparten */ people: () => { x: number; z: number; r?: number }[] = () => []; /** segundos detenida por alguien */ held = 0;
   readonly driver: Person;
   private s = 0; private pitch = 0; private roll = 0; private y = 0; private dive = 0; private hands: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private eye = new THREE.Vector3(); private q = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0); private hush = 0; private swing: [number, number] = [0, 0];
-  constructor(scene: THREE.Object3D, private w: World, readonly van: Van) { this.driver = new Person(scene, w, CREW); this.driver.on = false; van.root.visible = false; }
-  save() { return { state: this.state, s: this.s, speed: this.speed, care: this.care, hush: this.hush }; }
+  /** la lleva el jugador */ mine = false; /** prestada para un traslado: aparcada donde se haya dejado, sin ruta */ loan = false; readonly drive: Drive;
+  constructor(scene: THREE.Object3D, private w: World, readonly van: Van, near: (x: number, z: number) => Obstacle[] | undefined) { this.drive = { id: 'ambulancia', name: 'Ambulancia', van, car: new Car(w, near, van.dim, TUNES.ambulancia) }; this.driver = new Person(scene, w, CREW); this.driver.on = false; van.root.visible = false; }
+  save() { return { state: this.state, s: this.s, speed: this.speed, care: this.care, hush: this.hush, loan: this.loan ? [this.pos.x, this.pos.z, this.heading] : undefined }; }
+  /** Queda a disposición del jugador donde esté aparcada. */
+  hand(at?: number[]) { this.state = 'parada'; this.speed = 0; this.loan = true; this.van.root.visible = true; this.driver.on = false; const c = this.drive.car; c.place(at?.[0] ?? this.pos.x, at?.[1] ?? this.pos.z, at?.[2] ?? this.heading); this.pos.x = c.pos.x; this.pos.z = c.pos.z; this.heading = c.heading; this.y = this.w.height(this.pos.x, this.pos.z); this.stamp++; }
+  take() { this.mine = true; this.stamp++; } release() { this.mine = false; const c = this.drive.car; c.speed = 0; c.vel.set(0, 0, 0); this.stamp++; }
   /** Coloca la ambulancia en su punto de la carretera o parada en la recogida. */
-  restore(s: { state: State; s: number; speed: number; hush?: number }) {
-    if (s.state === 'fuera') { this.reset(); return; } this.van.root.visible = this.driver.on = true; this.state = s.state; this.s = s.state === 'parada' ? IN.len : s.s; this.speed = s.speed; this.hush = s.hush ?? 0; this.track(s.state === 'sale' ? OUT : IN); this.y = this.w.height(this.pos.x, this.pos.z); this.stamp++; this.want[0] = this.want[1] = 0; this.van.doors[0] = this.van.doors[1] = 0;
+  restore(s: { state: State; s: number; speed: number; hush?: number; loan?: number[] }) {
+    this.mine = this.loan = false; if (s.state === 'fuera') { this.reset(); return; } this.van.root.visible = this.driver.on = true; this.state = s.state; this.s = s.state === 'parada' ? IN.len : s.s; this.speed = s.speed; this.hush = s.hush ?? 0; this.track(s.state === 'sale' ? OUT : IN); this.y = this.w.height(this.pos.x, this.pos.z); this.stamp++; this.want[0] = this.want[1] = 0; this.van.doors[0] = this.van.doors[1] = 0; if (s.loan) this.hand(s.loan);
   }
   get here() { return this.state !== 'fuera'; }
   get parked() { return this.state === 'parada'; }
@@ -43,12 +50,16 @@ export class Ambulance {
   get horn() { return this.state === 'llega' ? this.left > 48 : this.state === 'sale' && this.care && this.s > 26; }
   call() { if (this.state === 'fuera') { this.s = 0; this.speed = 6; this.state = 'llega'; this.van.root.visible = true; this.driver.on = true; this.track(IN); this.y = this.pos.y = this.w.height(this.pos.x, this.pos.z); } }
   depart() { if (this.parked) { this.want[0] = this.want[1] = 0; this.s = 0; this.state = 'sale'; this.hush = 1.6; this.stamp++; } }
-  reset() { this.state = 'fuera'; this.speed = 0; this.want[0] = this.want[1] = 0; this.swing = [0, 0]; this.care = false; this.van.root.visible = false; this.van.doors[0] = this.van.doors[1] = 0; this.driver.on = false; this.stamp++; }
+  reset() { this.mine = this.loan = false; this.state = 'fuera'; this.speed = 0; this.want[0] = this.want[1] = 0; this.swing = [0, 0]; this.care = false; this.van.root.visible = false; this.van.doors[0] = this.van.doors[1] = 0; this.driver.on = false; this.stamp++; }
   private track(r: Route) { const [x, z] = r.at(this.s); this.heading = r.yaw(this.s); this.pos.x = x + Math.sin(this.heading) * VAN.rear; this.pos.z = z - Math.cos(this.heading) * VAN.rear; }
 
   advance(dt: number, tracks: Tracks) {
     const v = this.van; for (const i of [0, 1] as const) { /* la hoja arranca y frena: pesa */ const x = this.want[i] - v.doors[i], w = Math.sign(x) * Math.min(1.05, Math.sqrt(3.2 * Math.abs(x))); this.swing[i] += clamp(w - this.swing[i], -2.6 * dt, 2.6 * dt); if (Math.abs(x) < 0.004 && Math.abs(this.swing[i]) < 0.15) { v.doors[i] = this.want[i]; this.swing[i] = 0; } else v.doors[i] = clamp(v.doors[i] + this.swing[i] * dt, 0, 1); } v.cab = this.parked ? 1 : this.care ? 0.55 : 0;
     if (!this.here) return;
+    if (this.loan) { // la física manda: caja, ruedas y dirección salen del coche
+      const c = this.drive.car; if (!this.mine) c.body(dt); this.pos.x = c.pos.x; this.pos.z = c.pos.z; this.heading = c.heading; this.speed = Math.abs(c.speed); this.y = c.y; this.pos.y = c.y - v.dim.sit; v.steer = this.mine ? c.steer : damp(v.steer, 0, 2, dt); v.roll = c.wheel; v.brake = damp(v.brake, this.mine && c.brake > 0.15 && !c.reverse ? 1 : 0, 9, dt); v.head = this.mine ? 1 : 0; if (!this.mine) { v.blue = 0; seatIn(this.drive, this.driver, this.hands, this.q, this.up); } v.cab = this.care ? 0.55 : 0; v.turn = this.mine && Math.abs(v.steer) > 0.3 && this.speed < 6 ? Math.sign(v.steer) : 0;
+      if (this.speed > 0.4) { const s = Math.sin(this.heading), k = -Math.cos(this.heading); for (const e of [-1, 1]) tracks.trail('van' + e, this.pos.x - s * VAN.rear - k * VAN.track * e, this.pos.z - k * VAN.rear + s * VAN.track * e, s, k, 0.11, 0.35, 0.6); } return;
+    }
     let want = 0; const r = this.state === 'llega' ? IN : OUT, v0 = this.speed;
     if (this.state !== 'parada') {
       const rest = this.state === 'llega' ? this.left : 1e9; want = 12.5;
@@ -74,7 +85,7 @@ export class Ambulance {
   }
   /** Cápsulas de choque; va después del helicóptero, que vacía la lista. */
   solid() {
-    if (!this.here) return; const s = Math.sin(this.heading), c = -Math.cos(this.heading), p = this.pos;
+    if (!this.here || this.mine) return; const s = Math.sin(this.heading), c = -Math.cos(this.heading), p = this.pos;
     for (const e of [-0.45, 0.45]) this.w.capsules.push({ x0: p.x + s * 2.9 - c * e, z0: p.z + c * 2.9 + s * e, x1: p.x - s * 2.9 - c * e, z1: p.z - c * 2.9 + s * e, r: 0.60, y0: p.y, y1: p.y + 2.7 });
   }
   update(dt: number, cam: THREE.Camera, spray: Spray) {

@@ -34,7 +34,9 @@ import { Ambulance } from './ambulance';
 import { Handover, type Bay } from './handover';
 import type { Deck } from './loading';
 import { collide, type Body, type Contact } from './crowd';
-import { caseAt, LEVEL, MISSIONS, roamZ, type Kit, type Mission } from './missions';
+import { caseAt, CASES, draw, kindFor, LEVEL, MISSIONS, OPS, roamZ, type Draw, type Kit, type Mission, type Op } from './missions';
+import { crowdOf, dig, dress, job, layJob, stageJob, stageOp, triage } from './jobs';
+import { JobProps } from '../world/jobprops';
 import { Board, live, RATES, room, wait, type Incident, type Rate, type Unit } from './ops';
 import { Team, type Host } from './teams';
 import { PRIO } from '../core/air';
@@ -58,7 +60,7 @@ import { Bedding } from './bedding';
 import { Lift, type Step } from './lift';
 
 type Mode = 'walk' | 'ski' | 'drive' | 'fly' | 'ride';
-interface Action { x: number; z: number; r: number; label: string; run(): void; hold?: number; act?: Act; modes?: Mode[]; prio?: number; face?: boolean }
+export interface Action { x: number; z: number; r: number; label: string; run(): void; hold?: number; act?: Act; modes?: Mode[]; prio?: number; face?: boolean }
 type Script = Generator<void, void, void>;
 export interface Deps { site: THREE.Material; roofs: [number, number, number, number, number, number][]; infra: Infra; world: World; scene: THREE.Scene; input: Input; sound: Sound; hud: Hud; chase: ChaseCamera; phys: SkierPhysics; rig: Rig; model: Figure; tracks: Tracks; spray: Spray; base: ReturnType<typeof buildBase>; craft: Craft; van: Van; /** visitantes simulados */ people: number; day: Day; hq: ReturnType<typeof buildHQ>; hosp: ReturnType<typeof buildHospital>; ways: Ways }
 
@@ -73,7 +75,7 @@ export interface Ctx { script: Script | null; calm: number | null; time: number;
 /** lo que un guion necesita recordar para poder retomarse tras cerrar el juego */
 /** Camino a `to` sin pasar por encima de `c`. */
 function near0(c: { x: number; z: number }, a: { x: number; z: number }, to: [number, number], r: number): [number, number] { const A = Math.atan2(a.x - c.x, a.z - c.z), d = wrapAngle(Math.atan2(to[0] - c.x, to[1] - c.z) - A); if (Math.abs(d) < 0.7) return to; const k = A + Math.sign(d) * 0.6; return [c.x + Math.sin(k) * (r + 0.7), c.z + Math.cos(k) * (r + 0.7)]; }
-export interface Memo { lz?: { x: number; z: number }; flags?: number; afar?: boolean; drop?: number; to?: { x: number; z: number }; hang?: { x: number; y: number; z: number }; who?: number; k?: number; crew?: 'amb' | 'air' | 'clinic'; leg?: number; /** ya lleva puesto lo que necesitaba */ treated?: boolean }
+export interface Memo { lz?: { x: number; z: number }; flags?: number; afar?: boolean; drop?: number; to?: { x: number; z: number }; hang?: { x: number; y: number; z: number }; who?: number; k?: number; crew?: 'amb' | 'air' | 'clinic'; leg?: number; /** ya lleva puesto lo que necesitaba */ treated?: boolean; /** sillas ocupadas */ }
 const HURT = (m: Mission) => (m.fem ? 'Accidentada' : 'Accidentado');
 /** conversación de fondo: puesto, mensaje y respuesta de Central */
 const CHAT: [string, string, string][] = [
@@ -107,7 +109,9 @@ export class Game {
   mission: Mission | null = null; script: Script | null = null;
   time = 0; day = 0; calm: number | null = null; falls = 0; wrong = 0; lost = 0;
   /** equipo que está recogiendo o esperando a tu paciente */ private taking: Handover | null = null;
-  private target: { x: number; z: number; y?: number; label: string; r?: number } | null = null;
+  target: { x: number; z: number; y?: number; label: string; r?: number } | null = null;
+  /** objetos de los servicios */ readonly props: JobProps; /** tronco en mitad de la pista */ hazard: { x: number; z: number } | null = null; /** de dónde sale la señal si no es del punto del aviso */ beaconAt: { x: number; z: number } | null = null; /** advertencias y forfaits retirados hoy */ fines = { warn: 0, out: 0 }; /** sorteo de la jornada */ special: Draw = { op: null, at: 0, state: 'pasada' }; /** hora hasta la que sigue cerrada la montaña */ locked = 0;
+  /** segundos del último paso */ get step() { return this.dt; } /** fundido en marcha */ get travel0() { return !!this.travel; } /** segundos manteniendo el botón en el paso del guion */ get pressing() { return this.cur && this.stepActs.some((a) => a.label === this.cur!.label) ? this.held : 0; } /** mueve el marcador sin repetir el aviso */ aim(x: number, z: number) { if (this.target) { this.target.x = x; this.target.z = z; } }
   private ringing = false; private answered = false; private ringT = 0; callT = 0;
   storm = 0; stormTo = 0; sig = 0; sigT = 0;
   private stride = 0; private foot = 0; private radioT = 0; private travel: { t: number; mid(): void; done: boolean } | null = null;
@@ -123,7 +127,7 @@ export class Game {
     this.boarding = new Boarding(scene, w, this.heli, this.walk, d.model.bones.chest, this.packed, (k) => { if (k === 'paso') d.sound.step(false, true); else d.sound.door(k === 'cierre'); });
     const sm = snowmobileGeometry(); this.motoRoot.add((this.motoSkin = new THREE.Mesh(sm, base.mat)));
     this.med = new Medkit(scene, base.mat, w, d.model, this.walk, d.sound, this.packed.geometry); this.cross = new Cross(scene, w, d.model, this.walk, d.sound); this.med.onPut = (k) => this.applied(k); this.bedding = new Bedding(scene, w, base.mat, this.med); this.lift = new Lift(scene, base.mat, w, this.walk, d.sound, this.bedding, this.med);
-    this.spill = new Spill(scene, w, d.model, d.phys); this.skiers = new Visitors(scene, w, d.phys, base.lift, d.people, base.mat, base.chair); this.locals = new Locals(scene, w, base.mat, d.people > 20 ? 99 : 7); this.fleet = new Fleet(scene, w, near, d.van, base.mat); this.hq = new Elevator(scene, w, d.hq.lift, d.site); this.hq.onSound = (k) => { const L = d.hq.lift, v = Math.min(1, 3 / Math.max(3, Math.hypot(d.chase.cam.position.x - L.x, d.chase.cam.position.y - this.hq.y, d.chase.cam.position.z - L.z))); if (k === 'puerta') d.sound.prop('rueda', v); else if (v > 0.2) d.sound.tone('beep', 0.5 * v); }; this.town = new Town(scene, w, d.ways, base.mat, d.people / 44);
+    this.props = new JobProps(scene, w, base.mat); this.spill = new Spill(scene, w, d.model, d.phys); this.skiers = new Visitors(scene, w, d.phys, base.lift, d.people, base.mat, base.chair); this.locals = new Locals(scene, w, base.mat, d.people > 20 ? 99 : 7); this.fleet = new Fleet(scene, w, near, d.van, base.mat); this.hq = new Elevator(scene, w, d.hq.lift, d.site); this.hq.onSound = (k) => { const L = d.hq.lift, v = Math.min(1, 3 / Math.max(3, Math.hypot(d.chase.cam.position.x - L.x, d.chase.cam.position.y - this.hq.y, d.chase.cam.position.z - L.z))); if (k === 'puerta') d.sound.prop('rueda', v); else if (v > 0.2) d.sound.tone('beep', 0.5 * v); }; this.town = new Town(scene, w, d.ways, base.mat, d.people / 44);
     const P = (o = CREW) => new Person(scene, w, o);
     // operadora de radio, mecánico, dos sanitarios en el valle y personal de telecabina
     const op = (st: number) => { const q = local(st, 4.9, 3.4); return P().place(q.x, q.z, st ? Math.PI * 0.62 : -Math.PI * 0.38); };
@@ -134,7 +138,7 @@ export class Game {
     this.hurtP = [0, 3, 4, 2].map((i) => P(CLOTHES[i])); this.pals = [5, 1, 2, 4].map((i) => P(CLOTHES[i])); this.patient = this.hurtP[0]; this.friend = this.pals[0];
     const med = [P(), P(), P(), P()]; this.mate = P(); this.folk = [...this.hurtP, ...this.pals, ...med, this.mate]; for (const q of this.folk) q.on = false;
     this.kin = (o) => { const q = P(o); q.on = false; this.folk.push(q); return q; };
-    this.van = new Ambulance(scene, w, d.van); this.amb = new Handover(scene, w, base.mat, med[0], med[1]); { const v = d.van; this.deck = { root: v.root, want: this.van.want, doors: v.doors, seats: v.seats, hear: (k) => d.sound.prop(k, Math.min(1, 3 / Math.max(3, v.root.position.distanceTo(d.chase.cam.position)))) }; } this.air = new Handover(scene, w, base.mat, med[2], med[3], true); this.clinic = new Handover(scene, w, base.mat, this.crew[2], this.crew[3]);
+    this.van = new Ambulance(scene, w, d.van, near); this.amb = new Handover(scene, w, base.mat, med[0], med[1]); { const v = d.van; this.deck = { root: v.root, want: this.van.want, doors: v.doors, seats: v.seats, hear: (k) => d.sound.prop(k, Math.min(1, 3 / Math.max(3, v.root.position.distanceTo(d.chase.cam.position)))) }; } this.air = new Handover(scene, w, base.mat, med[2], med[3], true); this.clinic = new Handover(scene, w, base.mat, this.crew[2], this.crew[3]);
     const rb = new Builder(); rb.tube([0, 0, 0], [0, 1, 0], 0.012, M.fabric, 0xd8a516, 6); this.rope = new THREE.Mesh(rb.geometry(), base.mat); this.rope.visible = false; this.rope.frustumCulled = false;
     const fb = new Builder(); fb.tube([0, 0, 0], [0, 0.75, 0], 0.015, M.metal, 0x2a2d31, 6); fb.box(-0.02, 0.42, 0, 0.02, 0.74, 0.38, M.fabric, 0xff6a12); fb.tube([0, 0.75, 0], [0, 0.82, 0], 0.03, M.light, 0xff9320, 8); const fg = fb.geometry();
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(fg, base.mat); m.visible = false; this.flags.push(m); scene.add(m); }
@@ -153,7 +157,7 @@ export class Game {
   park(instant = false) {
     this.putSpare(SPARE.x, SPARE.z, SPARE.h); this.sled.load(false); this.sled.place(SLED0.x, SLED0.z, SLED0.h); this.moto.place(MOTO0.x, MOTO0.z, MOTO0.h); this.moto.load = 0; this.syncMoto(1);
     this.d.chase.up = 0; if (instant) this.heli.reset(); else this.heli.recall(); this.heli.doors.fill(0); for (const q of [...this.hurtP, ...this.pals, this.mate]) { q.on = false; q.tilt = null; }
-    this.ops.clear(); this.inc = null; this.siren = null; this.d.hud.alarm(null); this.d.base.alarm.on = 0; this.heliFor = null; this.teams.forEach((t) => t.reset()); this.crewBack();
+    this.ops.clear(); this.props.hide(); this.hazard = this.beaconAt = null; this.d.base.chair.running = true; this.inc = null; this.siren = null; this.d.hud.alarm(null); this.d.base.alarm.on = 0; this.heliFor = null; this.teams.forEach((t) => t.reset()); this.crewBack();
     this.van.reset(); this.fleet.reset(); this.auto = null; this.amb.hide(); this.air.hide(); this.clinic.arrive(this.clinicBay(), true); this.staged = null; this.vanWant = false; this.rope.visible = false; this.flags.forEach((f) => (f.visible = false));
     this.lift.cancel(); this.med.reset(); this.cross.reset(); this.marks.clear(); this.cones.clear(); for (const q of this.locals.list) if (q.duty) { q.duty = null; q.civil = true; } this.d.base.lift.resume(); this.kit = 0; this.d.phys.tow = 0; this.d.rig.tow = null;
   }
@@ -231,9 +235,9 @@ export class Game {
   }
   private mount() { this.set('drive'); this.moto.gas = 0; this.d.chase.snap(this.moto); }
   /** Al volante de un vehículo de la flota: se abre la puerta, fundido corto y dentro. */
-  private drive(u: Drive) { const f = this.fleet.list.find((q) => q === u); this.d.sound.door(false); this.go(() => { this.d.sound.door(true); if (f) { f.mine = true; f.leg = -1; f.stamp++; f.driver.on = false; } this.auto = u; this.set('drive'); this.auto = u; this.d.world.capsules.length = 0; /* su propio volumen ya no estorba */ u.car.gas = u.car.brake = 0; this.d.chase.extra = this.far(u); this.d.chase.snap(u.car); this.onStat?.('vehiculo', u.id); }); }
+  drive(u: Drive) { const f = this.fleet.list.find((q) => q === u); this.d.sound.door(false); this.go(() => { this.d.sound.door(true); if (f) { f.mine = true; f.leg = -1; f.stamp++; f.driver.on = false; } else if (u === this.van.drive) this.van.take(); this.auto = u; this.set('drive'); this.auto = u; this.d.world.capsules.length = 0; /* su propio volumen ya no estorba */ u.car.gas = u.car.brake = 0; this.d.chase.extra = this.far(u); this.d.chase.snap(u.car); this.onStat?.('vehiculo', u.id); }); }
   private far(u: Drive) { return u.van.dim.hw > 1.5 ? 6.4 : u.van.dim.h > 2.4 ? 5.4 : 3.9; }
-  private leaveCar() { const f = this.fleet.list.find((q) => q === this.auto); if (f) { f.mine = false; f.car.speed = 0; f.car.vel.set(0, 0, 0); f.van.blue = 0; f.stamp++; f.pose(); } this.auto = null; }
+  private leaveCar() { if (this.auto === this.van.drive) this.van.release(); const f = this.fleet.list.find((q) => q === this.auto); if (f) { f.mine = false; f.car.speed = 0; f.car.vel.set(0, 0, 0); f.van.blue = 0; f.stamp++; f.pose(); } this.auto = null; }
   /** baja por la puerta del conductor, o por la otra si esa da a una pared */
   private stepOut() { const u = this.auto!; if (Math.abs(u.car.speed) > 0.8) { this.d.hud.note('Detén el vehículo primero'); return; } const c = u.car, d = u.van.dim, s = Math.sin(c.heading), k = -Math.cos(c.heading), W = this.d.world; let at = { x: c.pos.x, z: c.pos.z }; for (const e of [-1, 1]) { const f = -d.seat[2], x = c.pos.x + s * f - k * e * (d.hw + 0.5), z = c.pos.z + k * f + s * e * (d.hw + 0.5), q = { x, y: W.height(x, z), z }; W.push(q, 0.32); at = { x: q.x, z: q.z }; if (Math.hypot(q.x - x, q.z - z) < 0.2) break; } this.d.sound.door(false); this.go(() => { this.d.sound.door(true); this.walk.place(at.x, at.z, c.heading); this.set('walk'); this.d.chase.snapWalk(this.walk, c.heading); this.onSave?.('modo'); }); }
   private dismount() {
@@ -244,7 +248,7 @@ export class Game {
   }
   private nearHitch(r: number, from = this.pos) { if (this.sled.by) return false; const h = this.sled.hitch(this.v); return Math.hypot(h.x - from.x, h.z - from.z) < r || Math.hypot(this.sled.pos.x - from.x, this.sled.pos.z - from.z) < r * 0.7; }
   /** Fundido, traslado y vuelta. */
-  private go(mid: () => void) { if (this.travel) return; this.travel = { t: 0, mid, done: false }; this.d.hud.fade(true); }
+  go(mid: () => void) { if (this.travel) return; this.travel = { t: 0, mid, done: false }; this.d.hud.fade(true); }
   // ---- telecabina: se sube andando, se viaja sentado y se sale andando
   trip: { /** silla del telesilla, si no va en cabina */ pod?: number; cab: number; seat: number; from: number; phase: 'entra' | 'viaje' | 'sale'; t: number; a: THREE.Vector3 } | null = null;
   /** cabina con las puertas abiertas delante del jugador */
@@ -306,7 +310,7 @@ export class Game {
     this.menu();
   }
   /** Lo que dices tú: se transmite y se ve. */
-  private tell(t: string) { this.radioT = 2.6; this.d.hud.say('Tú', t, true); }
+  tell(t: string) { this.radioT = 2.6; this.d.hud.say('Tú', t, true); }
   private menu() {
     const m = this.mission, near = m && this.dist(m.x, m.z) < 14, o: { label: string; sub?: string; run(): void }[] = [], n = this.ops.active.length;
     const board = { label: n ? `Ver las incidencias (${n})` : 'Ver los avisos', run: () => this.offers() };
@@ -332,7 +336,7 @@ export class Game {
     }
     this.callT = Math.max(this.callT, 40);
   }
-  private clear() { this.lift.cancel(); if (this.med.off || this.med.active) this.med.stow(); this.mission = null; this.inc = null; this.script = null; this.stepActs = []; this.target = null; this.calm = null; this.stormTo = 0; this.sig = 0; this.staged = null; this.taking = null; this.ringing = false; this.d.hud.ring(false); this.goal(this.bag ? 'De patrulla. Esquía o espera un aviso' : 'Equípate en tu taquilla'); }
+  private clear() { this.lift.cancel(); if (this.med.off || this.med.active) this.med.stow(); this.mission = null; this.inc = null; this.script = null; this.stepActs = []; this.target = null; this.calm = null; this.stormTo = 0; this.sig = 0; this.beaconAt = null; this.staged = null; this.taking = null; this.ringing = false; this.d.hud.ring(false); this.goal(this.bag ? 'De patrulla. Esquía o espera un aviso' : 'Equípate en tu taquilla'); }
   /** Por qué no se puede acudir desde aquí, o null. */
   private blocked(m: Mission) {
     if (m.moto && !this.onMoto && this.dist(BASE.x, BASE.z) > 140) return 'hace falta la moto, en la base';
@@ -360,21 +364,21 @@ export class Game {
   /** Lo que impide soltar el aviso actual, o null si se puede cambiar. */
   private stuck() { return this.med.off || this.med.active ? 'tienes la mochila en la nieve' : this.cross.on ? 'tus esquís señalan el accidente' : this.sled.loaded ? 'llevas al paciente en la camilla' : this.heliFor === 'Alfa' || this.mode === 'fly' ? 'el helicóptero está en marcha' : this.vanWant || this.taking || this.amb.busy && this.amb.patient === this.patient ? 'el transporte ya viene' : this.rope.visible ? 'estás descolgando a los pasajeros' : this.travel ? 'espera un momento' : null; }
   /** Bravo y Charlie van en moto con camilla: ni descuelgan cabinas ni embarcan en el vuelo de rescate. */
-  private able(m: Mission) { return m.evac !== 'cuerda' && m.evac !== 'vuelo'; }
+  private able(m: Mission) { return !m.job && !m.op && m.evac !== 'cuerda' && m.evac !== 'vuelo'; }
   private nearest(i: Incident) { return this.able(i.mission) ? this.teams.filter((t) => t.free).sort((a, b) => Math.hypot(a.where.x - i.x, a.where.z - i.z) - Math.hypot(b.where.x - i.x, b.where.z - i.z))[0] ?? null : null; }
   /** Abre una incidencia: la persona ya está en su sitio, vaya quien vaya. */
-  private open(m: Mission): Incident {
-    const i = this.ops.open(m, this.d.day.clock); i.due = this.ops.t + 45; if (!this.able(m)) i.left = Infinity; // solo Alfa puede: se espera a que quiera
-    if (m.evac !== 'cuerda') this.lay(i); if (m.prio === 'máxima') this.emergency(i); return i;
+  open(m: Mission): Incident {
+    const i = this.ops.open(m, this.d.day.clock); i.due = this.ops.t + 45; if (!this.able(m) && !m.job) i.left = m.op ? 900 : Infinity; // solo Alfa puede: se espera a que quiera
+    if (m.job) { layJob(this, i); dress(this, i); } else if (m.evac !== 'cuerda') { this.lay(i); if (m.op) dress(this, i); } if (m.prio === 'máxima') this.emergency(i); return i;
   }
   private kin: (o: (typeof CLOTHES)[number]) => Person;
   /** Persona libre de verdad: ni en un aviso abierto ni a la vista esperando a que la recojan. */
-  private body(list: Person[]) {
+  body(list: Person[]) {
     const used = (q: Person) => this.ops.active.some((i) => i.patients.includes(q) || i.friends.includes(q)) || q === this.amb.patient || q === this.air.patient || q === this.clinic.patient;
     let p = list.find((q) => !q.on && !used(q)); if (!p && list.length < 7) list.push((p = this.grow(list.length))); p ??= list.find((q) => !used(q) && !this.seen(q.pos.x, q.pos.z)) ?? list.find((q) => !used(q)) ?? list[0]; return p;
   }
   private lay(i: Incident) {
-    const m = i.mission, p = this.body(this.hurtP), fall = this.fall(m.x, m.z); i.patients = [p];
+    const m = i.mission, p = this.body(this.hurtP), fall = this.fall(m.x, m.z); i.patients = [p]; p.resize(m.size ?? 1); if (m.buried) { p.place(m.x, m.z, fall + Math.PI / 2, 'lie'); p.on = false; return; }
     p.place(m.x, m.z, m.evac === 'vuelo' ? 2.2 : fall + Math.PI / 2, m.evac === 'vuelo' ? 'hurt' : m.need === 'manta' ? 'sit' : m.need === 'collarin' ? 'lie' : 'hurt'); if (p.act === 'sit') p.pos.y -= 0.42; // sentado en la nieve
     if (m.friend) { const f = this.body(this.pals); i.friends = [f]; f.place(m.x + Math.sin(fall) * -1.9 + 0.7, m.z + Math.cos(fall) * 1.9, fall + Math.PI, 'wave'); }
   }
@@ -398,8 +402,8 @@ export class Game {
   /** El jugador se hace cargo. Lo que tuviera entre manos queda pendiente, tal como estaba. */
   take(i: Incident) {
     if (this.inc === i) return; if (this.inc) this.suspend(); const { hud } = this.d; hud.drop(); this.teams.find((t) => t.inc === i)?.recall(); this.mate.on = this.mate.on && this.seen(this.mate.pos.x, this.mate.pos.z);
-    if (i.mission.evac === 'cuerda' && !i.patients.length) i.patients = [this.body(this.hurtP), this.body(this.pals)];
-    this.patient = i.patients[0]; this.friend = i.friends[0] ?? i.patients[1] ?? this.pals.find((q) => !q.on) ?? this.pals[0]; if (!this.sled.loaded || !i.ctx) this.sled.load(false);
+    if (i.mission.evac === 'cuerda' && !i.mission.job && !i.patients.length) i.patients = [this.body(this.hurtP), this.body(this.pals)];
+    this.patient = i.patients[0] ?? this.hurtP.find((q) => !q.on) ?? this.hurtP[0]; this.friend = i.friends[0] ?? i.patients[1] ?? this.pals.find((q) => !q.on) ?? this.pals[0]; if (!this.sled.loaded || !i.ctx) this.sled.load(false);
     this.inc = i; this.mission = i.mission; this.ringing = false; this.calling = this.asked = null; hud.ring(false); this.ops.set(i, 'ASIGNADA', 'Alfa'); const c = i.ctx as Ctx | undefined; i.ctx = undefined;
     if (c) { Object.assign(this, { calm: c.calm, time: c.time, falls: c.falls, wrong: c.wrong, lost: c.lost, sig: c.sig, stormTo: c.stormTo, stepActs: c.stepActs, at: c.at, memo: c.memo, plot: 'rescate', script: c.script ?? this.rescue(i.mission, false) }); this.goalText = c.goal; hud.goal(c.goal); this.target = c.target; if (this.calm !== null) this.ops.set(i, 'EN ATENCIÓN'); this.say('Central', 'Recibido, Alfa. Retomas el aviso donde lo dejaste.'); return; }
     if (!this.loading) this.onStat?.('inicio', i.mission.id);
@@ -410,12 +414,24 @@ export class Game {
     if (this.d.hud.open) this.d.hud.close(true); this.ops.set(i, 'PENDIENTE', null); i.due = this.ops.t + 25; const k = i.ctx; this.clear(); i.ctx = k;
   }
   /** Siguiente aviso: primero los de la temporada que se pueden atender desde aquí; si no hay, uno cercano. */
-  skip: string[] = []; rounds = 0;
+  skip: string[] = []; rounds = 0; /** pruebas: solo esta categoría */ only: number | null = null;
+  roam(r: number) { return { z: Math.max(-1120, roamZ(this.pos, r)), h: this.rounds % 2 ? 1 : -1 }; }
+  /** Operación especial: con la radio encima, sin nada entre manos y dentro de su ventana. Una por jornada y solo si salió en el sorteo. */
+  private specials() {
+    const s = this.special, o = s.op && OPS.find((q) => q.op === s.op), h = this.d.day.hour; if (!o || s.state !== 'espera') return; if (h > o.to + 0.5) { s.state = 'pasada'; return; }
+    if (h < s.at || !this.bag || this.mission || this.script || this.siren || this.ringing || this.ops.active.length || this.travel || this.mode === 'fly' || this.mode === 'ride' || this.d.hud.open || this.d.hud.asking) return; if (this.launchOp(s.op!)) s.state = 'activa';
+  }
+  /** Abre la operación en el mundo y avisa como cualquier otra incidencia. */
+  launchOp(op: Op) { const m = stageOp(this, op); if (op !== 'cierre' && this.seen(m.x, m.z)) return null; if (m.triage) m.ids = crowdOf(this, m); return this.raise(m); }
+  /** Cierra un servicio que ya no tiene sentido. */
+  close(text: string) { const i = this.inc; this.d.hud.note(text, 5); if (i) this.ops.set(i, 'CANCELADA', null, text); this.stepActs = []; this.clear(); this.callT = Math.max(this.callT, 30); }
+  /** Cierre total: todas las cuerdas puestas y remontes sin público hasta dentro de dos horas. */
+  lockdown(on: boolean) { const I = this.d.infra; for (const q of I.gates) if (on) I.hand.set(q.run.id, true); else I.hand.delete(q.run.id); this.locked = on ? this.d.day.hour + 2 : 0; }
   private choose(): Mission | null {
     const open = (m: Mission) => this.ops.list.some((i) => i.mission === m), busy = !!this.mission || !!this.script;
     if (!busy) { const m = MISSIONS.find((q) => !this.done[q.id] && !open(q) && !this.skip.includes(q.id) && !this.blocked(q) && this.dist(q.x, q.z) > 130 && (this.dist(BASE.x, BASE.z) < 140 || q.z < this.pos.z - 60 || q.evac === 'vuelo')); if (m && !this.seen(m.x, m.z)) return m; }
     // aviso suelto: ni encima de otro ni delante de quien mira
-    const n = this.rounds; for (let k = 0; k < 12; k++) { const h = Math.sin((n * 12 + k) * 12.9898 + 4.1) * 43758.5453, r = h - Math.floor(h), z = busy || k > 6 ? -170 - r * 930 : roamZ(this.pos, r), m = caseAt(n, z, ((n + k) % 2 ? 1 : -1) * (0.35 + 0.35 * r)); if (this.ops.active.some((i) => Math.hypot(i.x - m.x, i.z - m.z) < 90) || this.seen(m.x, m.z) || this.dist(m.x, m.z) < 45) continue; this.rounds++; return m; }
+    const n = this.rounds, hour = this.d.day.hour, bad = new Set<number>(), fit = (i: number) => this.only !== null ? i === this.only : !bad.has(i) && !(CASES[i].job && (busy || this.ops.active.some((q) => q.mission.job === CASES[i].job))); for (let k = 0; k < 16; k++) { const h = Math.sin((n * 12 + k) * 12.9898 + 4.1) * 43758.5453, r = h - Math.floor(h), z = busy || k > 6 ? -170 - r * 930 : roamZ(this.pos, r), c = this.only ?? kindFor(n, hour, fit), m = CASES[c].job ? stageJob(this, c, r) : caseAt(c, z, ((n + k) % 2 ? 1 : -1) * (0.35 + 0.35 * r), n); if (!m) { bad.add(c); if (this.only !== null) return null; continue; } if (this.ops.active.some((i) => Math.hypot(i.x - m.x, i.z - m.z) < 90) || this.seen(m.x, m.z) || this.dist(m.x, m.z) < 45) continue; this.rounds++; return m; }
     return null;
   }
   /** Entra un aviso nuevo y Central decide a quién llama. */
@@ -427,7 +443,7 @@ export class Game {
     i.due = this.ops.t + 14; const t = this.teams.filter((q) => q.free); if (!hud.asking && t.length) hud.ask('Central', 'Alfa, ¿a quién enviamos?', [...t.map((q) => ({ label: `Que salga ${q.name}`, run: () => { this.tell(`Central, que salga ${q.name}.`); this.assign(i, q); } })), ...(this.stuck() || this.blocked(m) ? [] : [{ label: 'Voy yo y dejo esto', run: () => { this.tell('Alfa recibido. Vamos para allá.'); this.told = true; this.take(i); } }])], { sec: 12, prio: PRIO.critica });
     return i;
   }
-  private chat(who: string, text: string) { this.d.hud.say(who, text, false, PRIO.equipos); }
+  chat(who: string, text: string) { this.d.hud.say(who, text, false, PRIO.equipos); }
   // ---- emergencia general
   /** sirena y girofaros en marcha por una incidencia concreta */ siren: { i: Incident; t: number; horn: boolean } | null = null;
   emergency(i: Incident) {
@@ -449,7 +465,7 @@ export class Game {
     const { hud } = this.d, say = (t: string) => this.chat('Central', t);
     for (const e of this.ops.tick(dt)) {
       const m = e.inc.mission;
-      if (e.kind === 'cancela') { say(`Aviso cancelado. ${m.place}. La persona se ha levantado y sigue por su cuenta.`); for (const p of [...e.inc.patients, ...e.inc.friends]) { p.act = 'stand'; p.pos.y = this.d.world.height(p.pos.x, p.pos.z); const v = this.skiers.list.find((q) => q === p); if (v && v.state === 'herido') { if (v.spill.skis.length) { v.state = 'recoge'; v.t = 0; v.spill.carryRest(); } else { v.state = 'prepara'; v.t = 4.5; v.act = 'work'; } } } }
+      if (e.kind === 'cancela') { if (m.job === 'silla') this.d.base.chair.running = true; if (m.job === 'obstaculo') this.hazard = null; say(`Aviso cancelado. ${m.place}. ${e.inc.mission.job || e.inc.mission.op ? e.inc.result : 'La persona se ha levantado y sigue por su cuenta.'}`); const sp = m.job === 'velocidad' ? this.skiers.list.find((q) => q === e.inc.patients[0]) : null; if (sp) { sp.rush = 0; continue; } for (const p of [...e.inc.patients, ...e.inc.friends]) { p.act = 'stand'; p.pos.y = this.d.world.height(p.pos.x, p.pos.z); const v = this.skiers.list.find((q) => q === p); if (v && v.state === 'herido') { if (v.spill.skis.length) { v.state = 'recoge'; v.t = 0; v.spill.carryRest(); } else { v.state = 'prepara'; v.t = 4.5; v.act = 'work'; } } } }
       else if (e.inc.prio === 'máxima' && !this.siren) this.emergency(e.inc); else say(`Atención. El aviso pendiente empeora. ${m.place}. Prioridad ${e.inc.prio}.`);
     }
     for (const t of this.teams) t.tick(dt, this.pos); this.heliDesk(); this.alarmTick(dt); hud.count(this.ops.pending.length);
@@ -460,7 +476,7 @@ export class Game {
       const idle = this.bag && !this.mission && !this.script && !this.ringing && !hud.asking && !hud.open && this.mode !== 'fly' && !this.travel; i.due = this.ops.t + (idle ? 90 : 12);
       if (idle && !this.blocked(i.mission)) this.call(i); else if (!i.warned && this.able(i.mission)) { i.warned = true; say('No quedan equipos libres. El aviso queda pendiente.'); }
     }
-    if (!this.bag || this.travel) return;
+    this.specials(); if (!this.bag || this.travel) return;
     if (this.crash && this.dist(this.crash.x, this.crash.z) < 60) this.callT = Math.max(this.callT, 8); // hay un herido delante: primero se comunica ese
     if ((this.callT -= dt) <= 0) { const n = this.ops.active.length; if (this.ringing || hud.open || !room(this.rate, n, this.ops.pending.length) || !this.raise()) this.callT = 5; else this.callT = this.pause(n + 1); }
     // charla de fondo entre puestos cuando no pasa nada
@@ -490,12 +506,12 @@ export class Game {
     };
   }
   /** avisos resueltos por los otros equipos */ helped = 0;
-  private wantVan() { this.vanWant = true; this.inc?.vehicles.push('Ambulancia'); this.tell('Central, necesito una ambulancia en el valle, junto al puesto médico.'); this.say('Central', 'Recibido. Ambulancia en camino al punto de recogida del valle.'); this.van.call(); }
+  private wantVan() { if (this.van.loan) { this.van.reset(); this.amb.hide(); } this.vanWant = true; this.inc?.vehicles.push('Ambulancia'); this.tell('Central, necesito una ambulancia en el valle, junto al puesto médico.'); this.say('Central', 'Recibido. Ambulancia en camino al punto de recogida del valle.'); this.van.call(); }
   /** Un equipo de apoyo deja la camilla junto al accidentado. Solo aparece cuando no se la puede ver llegar de la nada. */
   private support(m: Mission) { this.staged = m; this.say('Apoyo', this.kit > 0 ? 'Recibido, subo la camilla. Os espero allí.' : 'Recibido, subo la camilla y material de repuesto.'); }
   staged: Mission | null = null; vanWant = false;
-  private seen(x: number, z: number, far = 190) { const c = this.d.chase.cam, dx = x - c.position.x, dz = z - c.position.z, d = Math.hypot(dx, dz); if (d < 14) return true; if (d > far) return false; c.getWorldDirection(this.v); return (dx * this.v.x + dz * this.v.z) / d > 0.2; }
-  private fall(x: number, z: number) { const w = this.d.world; return Math.atan2(-(w.height(x + 2, z) - w.height(x - 2, z)), w.height(x, z + 2) - w.height(x, z - 2)); }
+  seen(x: number, z: number, far = 190) { const c = this.d.chase.cam, dx = x - c.position.x, dz = z - c.position.z, d = Math.hypot(dx, dz); if (d < 14) return true; if (d > far) return false; c.getWorldDirection(this.v); return (dx * this.v.x + dz * this.v.z) / d > 0.2; }
+  fall(x: number, z: number) { const w = this.d.world; return Math.atan2(-(w.height(x + 2, z) - w.height(x - 2, z)), w.height(x, z + 2) - w.height(x, z - 2)); }
   private stage() {
     const m = this.staged; if (!m || this.sled.by || this.sled.loaded || this.seen(m.x, m.z) || this.seen(this.sled.pos.x, this.sled.pos.z, 60)) return;
     const f = this.fall(m.x, m.z), s = Math.sin(f), c = -Math.cos(f); this.sled.place(m.x - c * 3.4, m.z + s * 3.4, f); this.mate.place(m.x - c * 4.6 + s * 0.6, m.z + s * 4.6 + c * 0.6, f - Math.PI / 2); if (this.kit < 1) this.kit = 1; this.staged = null;
@@ -505,6 +521,7 @@ export class Game {
     const m = this.mission, gone = (q: Person) => { if (q.on && !this.seen(q.pos.x, q.pos.z)) { q.on = false; q.tilt = null; } };
     if (!this.sled.stock && !this.sled.loaded && !this.lift.active && !this.seen(this.sled.pos.x, this.sled.pos.z, 60)) { this.sled.stock = true; this.sled.show(); }
     const held = (q: Person) => this.ops.active.some((i) => i.patients.includes(q) || i.friends.includes(q)); for (const q of [...this.hurtP, ...this.pals, ...this.skiers.list.filter((v) => v.state === 'herido')]) if ((q !== this.patient && q !== this.friend || !m) && !held(q)) if (!(this.amb.patient === q && this.van.here) && !(this.air.patient === q && this.air.root.visible) && !(this.clinic.patient === q && this.clinic.busy)) gone(q);
+    if (!this.ops.active.some((i) => i.mission.job === 'baliza' || i.mission.job === 'obstaculo' || i.mission.op === 'alud')) { const P = this.props; this.hazard = null; for (const o of [...P.poles, P.trunk, P.slide, P.probe]) if (o.visible && !this.seen(o.position.x || this.propAt.x, o.position.z || this.propAt.z)) o.visible = false; }
     if (!m) { gone(this.mate); const s = this.sled; if (!s.by && !s.loaded && Math.hypot(s.pos.x - SLED0.x, s.pos.z - SLED0.z) > 4 && !this.seen(s.pos.x, s.pos.z, 120) && !this.seen(SLED0.x, SLED0.z, 90)) s.place(SLED0.x, SLED0.z, SLED0.h);
       { const q = this.spare; if (Math.hypot(q.x - SPARE.x, q.z - SPARE.z) > 1 && !this.seen(q.x, q.z, 120) && !this.seen(SPARE.x, SPARE.z, 90)) this.putSpare(SPARE.x, SPARE.z, SPARE.h); }
       const o = this.moto; if (!this.onMoto && Math.hypot(o.pos.x - MOTO0.x, o.pos.z - MOTO0.z) > 4 && !this.seen(o.pos.x, o.pos.z, 120) && !this.seen(MOTO0.x, MOTO0.z, 90)) o.place(MOTO0.x, MOTO0.z, MOTO0.h);
@@ -521,12 +538,12 @@ export class Game {
   private hm = new THREE.Matrix4();
   /** Ambulancia, tripulación y puesto médico: avanzan solos, haya o no un aviso delante. */
   private crews(dt: number) {
-    const { van, amb, air, clinic, heli } = this; van.care = amb.state === 'viaja' || amb.done; van.advance(dt, this.d.tracks); van.solid(); this.fleet.on = !this.free; this.fleet.update(dt, this.d.day.hour, this.pos, this.onRoad(), this.d.tracks, (x, z) => this.seen(x, z, 120)); this.fleet.solid();
-    if (van.here && amb.state === 'dentro') amb.arrive(this.vanBay());
+    const { van, amb, air, clinic, heli } = this; van.care = amb.state === 'viaja' || amb.done; if (van.loan && !van.mine && this.mission?.job !== 'traslado' && !this.ops.active.some((i) => i.mission.job === 'traslado') && !this.seen(van.pos.x, van.pos.z)) { van.reset(); amb.hide(); } van.advance(dt, this.d.tracks); van.solid(); this.fleet.on = !this.free; this.fleet.update(dt, this.d.day.hour, this.pos, this.onRoad(), this.d.tracks, (x, z) => this.seen(x, z, 120)); this.fleet.solid();
+    if (van.here && !van.loan && amb.state === 'dentro') amb.arrive(this.vanBay());
     if (van.parked && amb.state === 'viaja' && this.mission && this.vanWant) { amb.open(this.vanBay()); this.say('Ambulancia', 'Ambulancia en el punto de recogida. Preparamos la camilla.'); }
     { const k = this.d.base.clinic; k.open += clamp(k.want - k.open, -0.9 * dt, 0.9 * dt); }
     amb.update(dt); air.update(dt); clinic.update(dt);
-    if (amb.done) { if (van.parked) van.depart(); else if (!van.here) { if (amb.patient) { amb.patient.on = false; amb.patient = null; } amb.hide(); } }
+    if (amb.done && !van.loan) { if (van.parked) van.depart(); else if (!van.here) { if (amb.patient) { amb.patient.on = false; amb.patient = null; } amb.hide(); } }
     this.heliAt.copy(this.hm); this.hm.makeRotationFromEuler(this.he.set(heli.nose, -heli.heading, heli.bank, 'YXZ')).setPosition(heli.pos); if (air.done && !heli.onGround) air.carry(this.hm, this.heliAt); if (air.done && (heli.atBase || (heli.away > 0 && heli.landed))) { if (air.patient) { air.patient.on = false; air.patient = null; } air.hide(); }
     if (clinic.done && (this.clinicT += dt) > 9) { this.clinicT = 0; clinic.arrive(this.clinicBay()); }
   }
@@ -535,16 +552,16 @@ export class Game {
   // ---------------------------------------------------------------- guion
   goalText = '';
   /** Pregunta por radio dentro del guion; devuelve qué se ha contestado (-1 si nadie contesta). */
-  private *talk(who: string, text: string, opts: string[], sec = 1e9): Generator<void, number, void> { let r = -2; this.d.sound.tone('ring'); this.d.hud.ask(who, text, opts.map((label, i) => ({ label, run: () => { this.tell(label.endsWith('.') ? label : `${label}.`); r = i; } })), { sec, end: () => { r = -1; } }); while (r === -2) { if (!this.d.hud.asking && r === -2) r = -1; yield; } return r; }
+  *talk(who: string, text: string, opts: string[], sec = 1e9): Generator<void, number, void> { let r = -2; this.d.sound.tone('ring'); this.d.hud.ask(who, text, opts.map((label, i) => ({ label, run: () => { this.tell(label.endsWith('.') ? label : `${label}.`); r = i; } })), { sec, end: () => { r = -1; } }); while (r === -2) { if (!this.d.hud.asking && r === -2) r = -1; yield; } return r; }
   goal(t: string, at: { x: number; z: number; y?: number; label?: string; r?: number } | null = null) { this.goalText = t; this.d.hud.goal(t); this.target = at ? { label: this.mission?.title ?? 'Aviso', ...at } : null; }
   say(who: string, ...t: string[]) { for (const x of t) this.d.hud.say(who, x); }
   stepActs: Action[] = [];
   /** último paso terminado del guion en marcha y sus datos: con esto se retoma una partida guardada */ at = 0; memo: Memo = {}; plot: 'rescate' | 'barrido' | null = null;
-  private mark(n: number) { this.at = Math.max(this.at, n); }
-  private *act(a: Action): Script { let ok = false; const b = { ...a, prio: a.prio ?? 5, run: () => { ok = true; a.run(); } }; this.stepActs = [b]; while (!ok) yield; this.stepActs = []; }
-  private *wait(f: () => boolean): Script { while (!f()) yield; }
-  private dist(x: number, z: number) { return Math.hypot(this.pos.x - x, this.pos.z - z); }
-  private spot(id: string) { return SPOTS.find((s) => s.id === id)!; }
+  mark(n: number) { this.at = Math.max(this.at, n); }
+  *act(a: Action): Script { let ok = false; const b = { ...a, prio: a.prio ?? 5, run: () => { ok = true; a.run(); } }; this.stepActs = [b]; while (!ok) yield; this.stepActs = []; }
+  *wait(f: () => boolean): Script { while (!f()) yield; }
+  dist(x: number, z: number) { return Math.hypot(this.pos.x - x, this.pos.z - z); }
+  spot(id: string) { return SPOTS.find((s) => s.id === id)!; }
 
   /** Atención de rodillas junto al paciente: valorar, mochila, material, recoger. `a` y `b`: pasos del guion al valorar y al terminar. */
   private *care(m: Mission, a: number, b: number): Script {
@@ -621,6 +638,7 @@ export class Game {
     const w = this.d.world, i = this.inc!; const st = (s: Incident['state']) => { if (this.inc === i) this.ops.set(i, s); };
     if (this.at) { /* se retoma: nadie repite el aviso */ } else if (told) this.say('Central', 'Recibido, Alfa. El aviso es tuyo.'); else this.say('Central', ...m.call, `${m.place}. Prioridad ${m.prio}. El aviso es tuyo.`); this.stormTo = m.storm ?? 0;
     const p = this.patient, f = this.friend;
+    if (m.job) { yield* job(this, m); return; }
     if (m.evac === 'cuerda') { yield* this.cabin(m); return; }
     if (m.evac === 'vuelo') { yield* this.airlift(m); return; }
     // ---- equipo
@@ -640,6 +658,8 @@ export class Game {
     }
     this.mark(1); st('EN CAMINO'); }
     // ---- aproximación
+    if (m.triage && this.at < 2) yield* triage(this, m);
+    if (m.buried && this.at < 2) { yield* dig(this, m); this.mark(2); }
     if (this.at < 2) {
     if (m.search) {
       const a = { x: m.x + 21, z: m.z + 26 };
@@ -739,7 +759,7 @@ export class Game {
       const r = yield* this.talk('Central', 'Alfa, ¿cómo está el paciente y qué transporte necesitas?', opts); if (r === (heli ? 1 : 0)) break; if (r < 0) { yield; continue; }
       this.say('Central', heli ? 'Con posible lesión de cuello no conviene bajarlo por la pista. Pide el helicóptero.' : r === 1 ? 'El helicóptero queda reservado para casos graves. Con una pierna inmovilizada, por carretera.' : 'Necesita radiografía en el hospital. Mejor que lo espere una ambulancia abajo.'); while (this.d.hud.talking) yield;
     }
-    if (!heli) { this.vanWant = true; this.inc?.vehicles.push('Ambulancia'); this.van.call(); this.say('Central', 'Recibido. Ambulancia en camino. Os espera en el valle, junto al puesto médico.'); }
+    if (!heli) { if (this.van.loan) { this.van.reset(); this.amb.hide(); } this.vanWant = true; this.inc?.vehicles.push('Ambulancia'); this.van.call(); this.say('Central', 'Recibido. Ambulancia en camino. Os espera en el valle, junto al puesto médico.'); }
   }
   /** El equipo recoge al paciente; termina con él dentro y la puerta cerrada. */
   private *deliver(crew: Handover, at: () => { x: number; z: number; h: number }, lift: () => void): Script {
@@ -853,11 +873,11 @@ export class Game {
   }
 
   /** Cierra el aviso donde estés: ni ficha de resultados ni vuelta obligada a la base. */
-  private finish(m: Mission) {
-    const { hud, sound } = this.d, t = this.time, old = this.done[m.id], once = m.id === 'ronda', rec = !old || t < old;
+  finish(m: Mission) {
+    const { hud, sound } = this.d, t = this.time, old = this.done[m.id], once = m.id === 'ronda' || !!m.op, rec = !old || t < old;
     if (rec && !once) this.done[m.id] = t; this.jobs++; this.save(); this.onStat?.('fin', m.id); sound.tone('ok'); this.last = { id: m.id, t, calm: this.calm, falls: this.falls, wrong: this.wrong, lost: this.lost };
-    { const id = this.inc?.id, ok = this.falls + this.wrong + this.lost === 0; if (!once) { const k = this.career.worth(m.id), night = G.uNight.value > 0.5, bad = (m.storm ?? 0) > 0.5; this.earn(`${id}:rescate`, { baja: 120, media: 160, alta: 220, máxima: 300 }[m.prio] * k * (night ? 1.25 : 1) * (bad ? 1.2 : 1), night ? `${m.title}, de noche` : bad ? `${m.title}, con tormenta` : m.title, 'rescues'); if (ok) this.earn(`${id}:limpio`, 40 * k, 'Rescate limpio', 'clean'); } }
-    hud.note(`${this.falls + this.wrong + this.lost === 0 ? 'Rescate limpio' : 'Rescate completado'} · ${mmss(t)}${!once && old && rec ? `, mejor que ${mmss(old)}` : ''}`, 5);
+    { const id = this.inc?.id, ok = this.falls + this.wrong + this.lost === 0, aid = m.job && !m.op; { const k = this.career.worth(once ? m.title : m.id), night = G.uNight.value > 0.5, bad = (m.storm ?? 0) > 0.5; this.earn(`${id}:rescate`, (m.op ? 400 : aid ? { baja: 60, media: 90, alta: 130, máxima: 160 }[m.prio] : { baja: 120, media: 160, alta: 220, máxima: 300 }[m.prio]) * k * (night ? 1.25 : 1) * (bad ? 1.2 : 1), night ? `${m.title}, de noche` : bad ? `${m.title}, con tormenta` : m.title, aid ? 'helps' : 'rescues'); if (ok) this.earn(`${id}:limpio`, (aid ? 15 : 40) * k, aid ? 'Servicio sin fallos' : 'Rescate limpio', 'clean'); } }
+    hud.note(`${m.op ? `Operación ${m.title} completada` : m.job ? 'Servicio completado' : this.falls + this.wrong + this.lost === 0 ? 'Rescate limpio' : 'Rescate completado'} · ${mmss(t)}${!once && old && rec ? `, mejor que ${mmss(old)}` : ''}`, 5);
     if (this.inc) this.ops.set(this.inc, 'RESUELTA', 'Alfa', `Entregado en ${mmss(t)}`); if (this.heliFor === 'Alfa') this.heliFor = null; this.clear(); this.callT = Math.max(this.callT, Math.min(50, this.every * 0.4)); this.skip = []; for (const i of this.ops.pending) i.due = Math.max(i.due ?? 0, this.ops.t + 8); this.onSave?.('rescate');
   }
   /** último aviso cerrado */ last: { id: string; t: number; calm: number | null; falls: number; wrong: number; lost: number } | null = null;
@@ -914,9 +934,9 @@ export class Game {
     if (m === 'walk') { const c = this.cross, M = this.mission, q = this.patient; // señalizar con los esquís, ladera arriba del accidente
       if (c.on && this.dist(c.x, c.z) < 1.9) a.push({ x: c.x, z: c.z, r: 1.9, label: 'Recoger los esquís', prio: this.sled.loaded || !M || this.at > 8 ? 6 : 1, run: () => c.pull() });
       if (c.on && !M && this.dist(c.x, c.z) > 60) { const k = [SPOTS.find((s) => s.id === 'locker')!, WING_SPOTS.find((s) => s.id === 'skis')!].find((s) => this.dist(s.x, s.z) < s.r + 0.6); if (k) a.push({ ...k, label: 'Coger unos esquís de repuesto', prio: 5, run: () => { c.reset(); this.d.sound.tone('ok'); } }); }
-      if (M && this.at < 8 && !this.sled.loaded && !this.med.off && M.evac !== 'cuerda' && this.patient.on && this.marks.up < 4) { const q = this.patient.pos, d = this.dist(q.x, q.z), s = this.dist(this.sled.pos.x, this.sled.pos.z); if ((s < 9 || this.marks.up) && d > 3.5 && d < 16 && p.y > q.y - 0.3 && this.marks.list.every((m) => !m.visible || this.dist(m.position.x, m.position.z) > 2)) a.push({ x: p.x, z: p.z, r: 1, label: `Poner un cono (${this.marks.up} de 4)`, prio: -1, hold: 0.8, act: 'work', run: () => { const i = this.marks.list.findIndex((m) => !m.visible), h = this.walk.heading; this.marks.put(i, p.x + Math.sin(h) * 0.6, p.z - Math.cos(h) * 0.6); this.d.sound.prop('nieve', 0.7); if (this.marks.up === 3) this.earn(`${M.id}:conos`, 20, 'Zona señalizada'); } }); }
+      if (M && !M.job && this.at < 8 && !this.sled.loaded && !this.med.off && M.evac !== 'cuerda' && this.patient.on && this.marks.up < 4) { const q = this.patient.pos, d = this.dist(q.x, q.z), s = this.dist(this.sled.pos.x, this.sled.pos.z); if ((s < 9 || this.marks.up) && d > 3.5 && d < 16 && p.y > q.y - 0.3 && this.marks.list.every((m) => !m.visible || this.dist(m.position.x, m.position.z) > 2)) a.push({ x: p.x, z: p.z, r: 1, label: `Poner un cono (${this.marks.up} de 4)`, prio: -1, hold: 0.8, act: 'work', run: () => { const i = this.marks.list.findIndex((m) => !m.visible), h = this.walk.heading; this.marks.put(i, p.x + Math.sin(h) * 0.6, p.z - Math.cos(h) * 0.6); this.d.sound.prop('nieve', 0.7); if (this.marks.up === 3) this.earn(`${M.id}:conos`, 20, 'Zona señalizada'); } }); }
       if (this.marks.up && (!M || this.at >= 8)) { const i = this.marks.list.findIndex((m) => m.visible && this.dist(m.position.x, m.position.z) < 1.3); if (i >= 0) a.push({ x: p.x, z: p.z, r: 1, label: 'Recoger el cono', prio: 3, hold: 0.5, act: 'work', run: () => { this.marks.take(i); this.d.sound.prop('nieve', 0.5); } }); }
-      if (M && !c.on && this.packed.visible && !this.sled.loaded && !this.med.off && q.on && M.evac !== 'cuerda') { const d = this.dist(q.pos.x, q.pos.z); if (d > 4.5 && d < 20 && p.y > q.pos.y + 0.35) a.push({ x: p.x, z: p.z, r: 1, label: 'Clavar los esquís en cruz', prio: 0, run: () => c.plant() }); } }
+      if (M && !M.job && !c.on && this.packed.visible && !this.sled.loaded && !this.med.off && q.on && M.evac !== 'cuerda') { const d = this.dist(q.pos.x, q.pos.z); if (d > 4.5 && d < 20 && p.y > q.pos.y + 0.35) a.push({ x: p.x, z: p.z, r: 1, label: 'Clavar los esquís en cruz', prio: 0, run: () => c.plant() }); } }
     if (m === 'walk' && !this.inside) for (const u of this.fleet.list) { const c = u.car, d = u.van.dim, s = Math.sin(c.heading), k = -Math.cos(c.heading), x = c.pos.x - s * d.seat[2] + k * d.hw, z = c.pos.z - k * d.seat[2] - s * d.hw; if (!u.busy && this.dist(x, z) < 1.7) a.push({ x, z, r: 1.7, label: `Conducir ${u.id === 'mando' ? 'el todoterreno de mando' : `la ${u.name.toLowerCase()}`}`, prio: 2, run: () => this.drive(u) }); }
     if (m === 'walk' && this.dist(this.d.hq.lift.x, this.d.hq.lift.z) < 30) { const E = this.hq, H = this.d.hq, f = E.door(p);
       if (E.inside(p) && !E.moving) a.push({ x: p.x, z: p.z, r: 1, label: 'Elegir planta', prio: 6, face: false, run: () => { this.d.input.release(); hud.sheet('Ascensor', `Estás en la ${['planta baja', 'primera planta', 'segunda planta'][E.floor]}.`, PLANTAS.map((t, i) => ({ label: t, run: () => E.go(i) })).filter((_, i) => i !== E.floor)); } });
@@ -1048,7 +1068,7 @@ export class Game {
     // ---- compañeros
     const mv = this.crew[0]; mv.look = 0;
   }
-  private lying() { const o: Block[] = []; if (this.cross.on) o.push({ x: this.cross.x, z: this.cross.z, wide: MARK.wide, far: MARK.far }); for (const i of this.ops.active) for (const p of i.patients) if (p.on) o.push(p.pos); for (const t of this.teams) if (t.aboard || t.inc) o.push(t.pos); if (this.marks.up) { const m = this.marks.list.filter((q) => q.visible), n = m.length; o.push({ x: m.reduce((s, q) => s + q.position.x, 0) / n, z: m.reduce((s, q) => s + q.position.z, 0) / n, wide: 7 + n, far: 50 }); } const H = this.heli.danger; if (H && H.z < -30) o.push({ x: H.x, z: H.z, wide: 15, far: 75, stop: true }); return o; }
+  private lying() { const o: Block[] = []; if (this.cross.on) o.push({ x: this.cross.x, z: this.cross.z, wide: MARK.wide, far: MARK.far }); for (const i of this.ops.active) for (const p of i.patients) if (p.on && i.mission.job !== 'velocidad' && i.mission.job !== 'silla') o.push(p.pos); if (this.hazard) o.push({ x: this.hazard.x, z: this.hazard.z, wide: 6, far: 50 }); for (const t of this.teams) if (t.aboard || t.inc) o.push(t.pos); if (this.marks.up) { const m = this.marks.list.filter((q) => q.visible), n = m.length; o.push({ x: m.reduce((s, q) => s + q.position.x, 0) / n, z: m.reduce((s, q) => s + q.position.z, 0) / n, wide: 7 + n, far: 50 }); } const H = this.heli.danger; if (H && H.z < -30) o.push({ x: H.x, z: H.z, wide: 15, far: 75, stop: true }); return o; }
   // ---- seguridad: zonas que nadie de paso pisa
   cones!: Cones; /** conos de la camilla, para el accidente */ marks!: Cones; private told2 = { heli: '', van: 0 };
   /** gente a pie (y el jugador) cerca de un punto */
@@ -1059,7 +1079,7 @@ export class Game {
     const m = this.moto; if (this.auto) { const c = this.auto.car; add(lane(c.pos.x, c.pos.z, c.vel.x, c.vel.z, 1.2, 3.4, 2.6)); } for (const u of this.fleet.list) if (u.busy && u.wait <= 0) { const s = Math.sin(u.car.heading), c = -Math.cos(u.car.heading), e = u.car.speed < 0 ? -1 : 1, w = Math.max(u.v, 1.2) * e; add(lane(u.car.pos.x, u.car.pos.z, s * w, c * w, u.van.dim.hw + 0.15, -u.van.dim.z0, 2.6)); } if (this.onMoto) add(lane(m.pos.x, m.pos.z, m.vel.x, m.vel.z, 0.75, 1.4)); for (const t of this.teams) if (t.aboard) add(lane(t.moto.pos.x, t.moto.pos.z, t.moto.vel.x, t.moto.vel.z, 0.75, 1.4));
     if (v.here && !v.parked) { const s = Math.sin(v.heading), c = -Math.cos(v.heading), w = Math.max(v.speed, 1.3); add(lane(v.pos.x, v.pos.z, s * w, c * w, 1.15, 3.4, 2.6)); }
     const bay = v.parked ? { x: v.rear.x + v.rear.dx * 2.2, z: v.rear.z + v.rear.dz * 2.2 } : null; if (bay) Z.push(disc(bay.x, bay.z, 4.2, 'carga'));
-    for (const i of this.ops.active) for (const p of i.patients) if (p.on && i.state !== 'PENDIENTE') Z.push(disc(p.pos.x, p.pos.z, 3.2, 'rescate')); Person.zones = Z;
+    for (const i of this.ops.active) for (const p of i.patients) if (p.on && i.state !== 'PENDIENTE' && !i.mission.job) Z.push(disc(p.pos.x, p.pos.z, 3.2, 'rescate')); Person.zones = Z;
     // Central avisa de cada llegada una vez
     const key = H && !h.onGround ? `${Math.round(H.x)},${Math.round(H.z)}` : ''; if (key && key !== this.told2.heli && this.dist(H!.x, H!.z) < 220 && !this.loading) this.chat('Central', h.toBase ? 'Helicóptero entrando en la base. Plataforma despejada, por favor.' : 'Helicóptero en aproximación. Despejad la zona y nadie a menos de quince metros.'); this.told2.heli = key || (H ? this.told2.heli : '');
     if (v.held > 2.5 && this.dist(v.pos.x, v.pos.z) < 14 && this.told2.van <= 0) { this.told2.van = 12; this.d.hud.note('La ambulancia está esperando a que le dejes paso', 3); } this.told2.van -= dt;
@@ -1074,7 +1094,7 @@ export class Game {
   /** Acompañantes: avisan, hacen señas, señalan a quién atender, se apartan y miran con preocupación. */
   private company(dt: number) {
     for (const i of this.ops.active) {
-      const f = i.friends[0], p = i.patients[0], mine = this.inc === i; if (!f?.on || !p?.on || f === p || f.tilt || f.hands || (mine && (this.at >= 7 || this.lift.active))) continue; const team = mine ? null : this.teams.find((t) => t.inc === i);
+      if (i.mission.job) continue; const f = i.friends[0], p = i.patients[0], mine = this.inc === i; if (!f?.on || !p?.on || f === p || f.tilt || f.hands || (mine && (this.at >= 7 || this.lift.active))) continue; const team = mine ? null : this.teams.find((t) => t.inc === i);
       if (team && team.at >= 1 && team.at < 9 && !team.aboard) continue; // el equipo ya lo ha apartado
       let s = this.mood.get(f); if (!s) this.mood.set(f, (s = { t: 0, at: null, told: false })); s.t += dt; const r = team ? team.pos : this.pos, d = Math.hypot(r.x - p.pos.x, r.z - p.pos.z), to = (x: number, z: number) => f.face(dt, Math.atan2(x - f.pos.x, -(z - f.pos.z)));
       if (d > 9) { s.at = null; s.told = false; const k = s.t % 15; if (s.t < 7) { f.act = 'radio'; to(p.pos.x, p.pos.z); } else if (d < 90 || k < 6) { f.act = 'wave'; to(r.x, r.z); } else if (k < 11) { f.act = 'kneel'; to(p.pos.x, p.pos.z); } else { f.act = 'stand'; to(p.pos.x, p.pos.z); } continue; }
@@ -1084,7 +1104,7 @@ export class Game {
       if (Math.hypot(s.at[0] - f.pos.x, s.at[1] - f.pos.z) > 0.3) { f.act = 'stand'; /* rodea al paciente, nunca por encima */ const g = near0(p.pos, f.pos, s.at, 2.4); f.go(dt, g[0], g[1], 1.4, g !== s.at); } else { to(p.pos.x, p.pos.z); f.act = (s.t - 102) % 14 > 9 ? 'kneel' : 'stand'; }
     }
   }
-  tidyT = 0;
+  tidyT = 0; /** dónde está el alud */ propAt = { x: 0, z: 0 };
   // ---- choques entre personas
   private bods: Body[] = []; /** choques recientes, para las pruebas */ readonly hits: Contact[] = []; private trip0 = { t: 0, x: 0, z: 0 };
   private contacts(dt: number) {
@@ -1114,10 +1134,10 @@ export class Game {
   /** falso solo en pruebas */ crowd = true;
   // ---- jornada
   jobs = 0; shifts = 0; newsN = 0; swept = false; drops = 0;
-  private newDay() { this.career.tour = {}; this.swapAtHome(); this.jobs = this.drops = 0; this.newsN = 0; this.helped = 0; this.swept = false; }
+  private newDay() { for (const i of this.ops.active) if ((i.mission.job || i.mission.op) && i !== this.inc) { this.ops.set(i, 'CANCELADA', null, i.mission.gone ?? 'Lo ha resuelto el turno de noche'); for (const p of i.patients) { const v = this.skiers.list.find((q) => q === p); if (v) v.rush = 0; } } this.props.hide(); this.hazard = null; this.d.base.chair.running = true; this.special = draw(Math.random); this.fines = { warn: 0, out: 0 }; if (this.locked) this.lockdown(false); for (const v of this.skiers.list) { v.out = v.calmed = v.stop = false; v.warns = v.rush = 0; } this.career.tour = {}; this.swapAtHome(); this.jobs = this.drops = 0; this.newsN = 0; this.helped = 0; this.swept = false; }
   /** Horario: apertura a las 9:00, cierre al público a las 16:45, barrido y vuelta a la base. */
   private workday() {
-    const h = this.d.day.hour; this.skiers.open = h >= 9 && h < 16.75;
+    const h = this.d.day.hour; if (this.locked && (h > this.locked || h < 6)) { this.lockdown(false); if (this.bag && h < 16.5) this.say('Central', 'El viento ha bajado. Reabrimos pistas y remontes.'); } this.skiers.open = h >= 9 && h < 16.75 && !this.locked;
     const at = (n: number, t: number, ...l: string[]) => { if (this.newsN === n && h >= t) { this.newsN = n + 1; if (this.bag && h < t + 0.6) this.say('Central', ...l); return true; } return false; };
     at(0, 8.75, 'Buenos días a todos. Pista azul pisada y abierta. Variante del bosque abierta, con hielo en las palas.', 'La telecabina abre al público a las nueve.');
     at(1, 9, 'Son las nueve. Telecabina abierta al público.');
@@ -1169,7 +1189,7 @@ export class Game {
   private swapAtHome() { const c = this.career; c.bike = c.using('moto').id; this.dress(); }
   private hurt(n: number) { if (this.calm !== null && this.sled.loaded && this.sled.by) this.calm = Math.max(0, this.calm - n); }
   private beacon(dt: number) {
-    const m = this.mission!, d = this.dist(m.x, m.z); this.sig = clamp(1 - (d - 10) / 190, 0.02, 1);
+    const m = this.beaconAt ?? this.mission!, d = this.dist(m.x, m.z); this.sig = clamp(1 - (d - 10) / 190, 0.02, 1);
     if ((this.sigT -= dt) <= 0) { this.sigT = lerp(1.7, 0.16, Math.pow(this.sig, 1.4)); this.d.sound.tone('beep', this.sig); }
   }
   private bounds() {
