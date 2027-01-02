@@ -15,6 +15,11 @@ export interface Hole { a: number; b: number; y0: number; y1: number; door?: boo
 export interface Place { x: number; z: number; y: number; h: number; act: Act; kind: string; /** por dónde se llega */ via?: [number, number] }
 export interface Node { x: number; z: number; y: number; tag: string; /** enlaces a mano (escaleras) */ to?: number[] }
 
+/** Parte una malla en casillas de `size` metros, para no dibujar lo que queda fuera de la vista o lejos. Cada triángulo va entero a la casilla de su centro. `part`: 1 solo los triángulos grandes, −1 solo el detalle menudo, que de lejos no llega a un píxel. */
+function split(g: THREE.BufferGeometry, size: number, part = 0) {
+  const ix = g.index!.array, P = g.getAttribute('position') as THREE.BufferAttribute, cells = new Map<number, number[]>(); for (let i = 0; i < ix.length; i += 3) { const a = ix[i], b = ix[i + 1], c = ix[i + 2]; if (part) { const e = (p: number, q: number) => Math.hypot(P.getX(p) - P.getX(q), P.getY(p) - P.getY(q), P.getZ(p) - P.getZ(q)); if ((Math.max(e(a, b), e(b, c), e(c, a)) > 0.45 ? 1 : -1) !== part) continue; } const k = Math.floor((P.getX(a) + P.getX(b) + P.getX(c)) / 3 / size) * 4096 + Math.floor((P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3 / size); (cells.get(k) ?? cells.set(k, []).get(k)!).push(a, b, c); }
+  return [...cells.values()].map((l) => { const at = new Map<number, number>(), from: number[] = [], idx = l.map((v) => { let n = at.get(v); if (n === undefined) { at.set(v, (n = from.length)); from.push(v); } return n; }), o = new THREE.BufferGeometry(); for (const [name, q] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) { const s = q.itemSize, d = new Float32Array(from.length * s); from.forEach((v, i) => { for (let k = 0; k < s; k++) d[i * s + k] = q.array[v * s + k]; }); o.setAttribute(name, new THREE.BufferAttribute(d, s)); } o.setIndex(idx); o.computeBoundingSphere(); o.computeBoundingBox(); return o; });
+}
 export class Kit {
   readonly b = new Builder(); readonly i = new Builder(); readonly g = new Builder();
   readonly solids: Aabb[] = []; readonly floors: Floor[] = []; readonly lamps: Lamp[] = []; readonly roofs: [number, number, number, number, number, number][] = []; readonly places: Place[] = []; readonly nodes: Node[] = [];
@@ -36,11 +41,11 @@ export class Kit {
     return this.paint(id, w, h, (c) => { c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = '#ece8dd'; c.textBaseline = 'middle'; let q = w * 0.095; do { c.font = `600 ${q}px "Barlow Condensed", "Arial Narrow", sans-serif`; q *= 0.95; } while (c.measureText(title).width > w * 0.86); c.fillText(title, w * 0.07, h * 0.09); c.fillRect(w * 0.07, h * 0.155, w * 0.86, 2); const s = Math.min(w * 0.072, (h * 0.78) / rows.length * 0.62); c.font = `500 ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`; rows.forEach(([a, b], k) => { const y = h * (0.21 + (k + 0.3) * 0.78 / rows.length); c.textAlign = 'left'; c.fillText(a, w * 0.07, y); c.textAlign = 'right'; c.fillText(b, w * 0.93, y); }); c.textAlign = 'left'; });
   }
   /** Mallas: cáscara (da sombra), interiores (solo de cerca) y cristales. */
-  finish(near = 130) {
-    const mat = structMaterial(this.tex), group = new THREE.Group(), shell = new THREE.Mesh(this.b.geometry(), mat), ig = this.i.geometry(), a = ig.getAttribute('aC') as THREE.BufferAttribute;
+  finish(near = 75) {
+    const mat = structMaterial(this.tex), group = new THREE.Group(), sg = this.b.geometry(), shells = split(sg, 64, 1).map((g) => new THREE.Mesh(g, mat)), fine = split(sg, 64, -1).map((g) => nearOnly(g, mat, 120)), ig = this.i.geometry(), a = ig.getAttribute('aC') as THREE.BufferAttribute;
     for (let k = 0; k < a.count; k++) a.setW(k, a.getW(k) + 32);
-    const glass = new THREE.Mesh(this.g.geometry(), structMaterial(null, { glass: true })); glass.renderOrder = 3; group.add(shell, glass, nearOnly(ig, mat, near)); this.tex.needsUpdate = true;
-    return { group, shell, mat };
+    const pane = structMaterial(null, { glass: true }); for (const g of split(this.g.geometry(), 128)) { const m = new THREE.Mesh(g, pane); m.renderOrder = 3; group.add(m); } group.add(...shells, ...fine, ...split(ig, 32).map((g) => nearOnly(g, mat, near))); this.tex.needsUpdate = true;
+    return { group, shells: [...shells, ...fine.map((o) => ({ geometry: (o.children[0] as THREE.Mesh).geometry, position: o.position }))], mat };
   }
 }
 

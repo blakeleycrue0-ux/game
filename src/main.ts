@@ -115,7 +115,7 @@ async function boot() {
   const signs = makeSigns(field), base = buildBase(field, signs);
   // helicóptero: si el modelo no se puede leer, el juego sigue con el anterior
   let craft: Craft; try { if (!heliP) throw null; craft = await heliP; } catch (e) { if (e) { console.error('Helicóptero:', e); stats.error(e); } craft = oldCraft(base.mat); }
-  const kit = new Kit(), hq = buildHQ(kit), hosp = buildHospital(kit); buildTown(kit); const site = kit.finish(), hut = new Kit(1024); buildRefuge(hut); const collada = hut.finish(110); scene.add(collada.group); for (const k of ['solids', 'floors', 'lamps', 'roofs', 'places', 'nodes'] as const) (kit[k] as unknown[]).push(...hut[k]); scene.add(site.group); kit.roofs.forEach((r, i) => { G.uRoof.value[4 + i]?.set(r[0], r[1], r[2], r[3]); G.uRoofY.value[4 + i]?.set(r[4], r[5]); });
+  const kit = new Kit(), hq = buildHQ(kit), hosp = buildHospital(kit); buildTown(kit); const site = kit.finish(), hut = new Kit(1024); buildRefuge(hut); const collada = hut.finish(); scene.add(collada.group); for (const k of ['solids', 'floors', 'lamps', 'roofs', 'places', 'nodes'] as const) (kit[k] as unknown[]).push(...hut[k]); scene.add(site.group); kit.roofs.forEach((r, i) => { G.uRoof.value[4 + i]?.set(r[0], r[1], r[2], r[3]); G.uRoofY.value[4 + i]?.set(r[4], r[5]); });
   const van = await vanP;
   const plaza = buildPlaza(field, base.mat); scene.add(base.group, van.root, plaza.mesh);
   const world = new World(field, [...base.solids, ...plaza.solids], logs), day = new Day([...HALL_LAMPS, ...base.lamps, ...kit.lamps]); world.addSolids(kit.solids); world.addFloors(kit.floors); const ways = new Ways(kit.nodes, kit.places, world);
@@ -123,7 +123,7 @@ async function boot() {
   const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
   const spray = new Spray(tier.spray, world);
   scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray * 2));
-  const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup, under.shadowGroup, ...[...base.casters, plaza.mesh, site.shell, collada.shell].map((o) => { const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.position.copy(o.position); return m; })], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
+  const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup, under.shadowGroup, ...[...base.casters, plaza.mesh, ...site.shells, ...collada.shells].map((o) => { const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.position.copy(o.position); return m; })], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
   const applyTier = () => {
     forest.setQuality(tier.d0, tier.d1);
     terrain.lodScale = tier.lod;
