@@ -103,7 +103,7 @@ export class Game {
   private stride = 0; private foot = 0; private radioT = 0; private travel: { t: number; mid(): void; done: boolean } | null = null;
   free: { t: number; top: number; falls: number; on: boolean } | null = null;
   done: Record<string, number> = {}; best = 0; topSpeed = 0;
-  onFinish: (() => void) | null = null; /** algo que merece guardarse: cambio de vehículo, edificio o fin de un rescate */ onSave: ((why: 'modo' | 'puerta' | 'rescate') => void) | null = null; private wasIn = false;
+  onFinish: (() => void) | null = null; /** hechos para las estadísticas de uso */ onStat: ((k: 'inicio' | 'fin' | 'rango' | 'vehiculo', id: string) => void) | null = null; /** nombre del patrullero, si lo ha puesto */ name = ''; /** algo que merece guardarse: cambio de vehículo, edificio o fin de un rescate */ onSave: ((why: 'modo' | 'puerta' | 'rescate') => void) | null = null; private wasIn = false;
   private v = new THREE.Vector3();
 
   constructor(readonly d: Deps) {
@@ -382,6 +382,7 @@ export class Game {
     this.patient = i.patients[0]; this.friend = i.friends[0] ?? i.patients[1] ?? this.pals.find((q) => !q.on) ?? this.pals[0]; if (!this.sled.loaded || !i.ctx) this.sled.load(false);
     this.inc = i; this.mission = i.mission; this.ringing = false; this.calling = this.asked = null; hud.ring(false); this.ops.set(i, 'ASIGNADA', 'Alfa'); const c = i.ctx as Ctx | undefined; i.ctx = undefined;
     if (c) { Object.assign(this, { calm: c.calm, time: c.time, falls: c.falls, wrong: c.wrong, lost: c.lost, sig: c.sig, stormTo: c.stormTo, stepActs: c.stepActs, at: c.at, memo: c.memo, plot: 'rescate', script: c.script ?? this.rescue(i.mission, false) }); this.goalText = c.goal; hud.goal(c.goal); this.target = c.target; if (this.calm !== null) this.ops.set(i, 'EN ATENCIÓN'); this.say('Central', 'Recibido, Alfa. Retomas el aviso donde lo dejaste.'); return; }
+    if (!this.loading) this.onStat?.('inicio', i.mission.id);
     this.time = 0; this.falls = this.wrong = this.lost = 0; this.topSpeed = 0; this.calm = null; this.vanWant = false; this.at = 0; this.memo = {}; this.plot = 'rescate'; this.script = this.rescue(i.mission, this.told); this.told = false;
   }
   private suspend() {
@@ -554,7 +555,7 @@ export class Game {
 
   // ---------------------------------------------------------------- trayectoria
   /** Cada hecho se paga una vez: la clave lleva la partida, el turno y la incidencia. */
-  private earn(key: string, xp: number, why: string) { if (this.free || this.loading) return; const g = this.career.award(`${this.career.epoch}:${this.shifts}:${key}`, xp, why); if (g) this.cheer(g); }
+  private earn(key: string, xp: number, why: string) { if (this.free || this.loading) return; const g = this.career.award(`${this.career.epoch}:${this.shifts}:${key}`, xp, why); if (g) { if (g.up) this.onStat?.('rango', g.up); this.cheer(g); } }
   private cheer(g: Gain) { this.d.hud.gain(`+${g.xp} XP`, g.why); if (g.up) { this.d.hud.gain('Ascenso', g.up); this.d.sound.tone('ok'); this.d.hud.note(`Has ascendido: ${g.up}`, 5); } }
   private walked = { x: 0, z: 0, d: 0 };
   /** Patrullar y revisar pistas: cuenta lo recorrido de verdad, no los traslados. */
@@ -566,10 +567,10 @@ export class Game {
   private seenRun(id: string, u: number, name: string) { const t = (this.career.tour[id] ??= []), i = Math.min(9, Math.floor(u * 10)); if (t.includes(i)) return; t.push(i); if (t.length === 8) this.earn(`revisa:${id}`, 40, `${name}, revisada`); }
   /** Rango, créditos y vestuario. */
   career0() {
-    const c = this.career, n = c.next; this.d.input.release(); this.d.hud.sheet(c.title, `${n ? `Faltan ${n.left} XP para ${n.name.toLowerCase()}. ` : ''}Cada rescate, pista revisada o aviso suma. El material médico está siempre disponible.`, (Object.keys(SLOTS) as Slot[]).map((s) => ({ label: SLOTS[s], sub: c.using(s).name, run: () => this.rack(s) })), { stats: [['Experiencia', `${c.xp} XP`], ['Créditos', String(c.credits)]] });
+    const c = this.career, n = c.next; this.d.input.release(); this.d.hud.sheet(this.name || c.title, `${this.name ? `${c.title}. ` : ''}${n ? `Faltan ${n.left} XP para ${n.name.toLowerCase()}. ` : ''}Cada rescate, pista revisada o aviso suma. El material médico está siempre disponible.`, (Object.keys(SLOTS) as Slot[]).map((s) => ({ label: SLOTS[s], sub: c.using(s).name, run: () => this.rack(s) })), { stats: [['Experiencia', `${c.xp} XP`], ['Créditos', String(c.credits)]] });
   }
   private rack(s: Slot) {
-    const c = this.career; this.d.hud.sheet(SLOTS[s], `Tienes ${c.credits} créditos.`, [...GEAR.filter((g) => g.slot === s).map((g) => { const on = c.using(s) === g, no = c.why(g.id); return { label: g.name, sub: on ? 'En uso' : c.has(g.id) ? 'Tuyo. Toca para usarlo' : no ? `${g.cost} créditos. ${no}` : `Conseguir por ${g.cost} créditos`, off: on || !!no, run: () => { if (c.has(g.id)) c.wear(g.id); else if (!c.buy(g.id)) return; this.dress(); this.d.sound.tone('ok'); this.onSave?.('puerta'); this.rack(s); } }; }), { label: 'Volver', run: () => this.career0() }]);
+    const c = this.career; this.d.hud.sheet(SLOTS[s], `Tienes ${c.credits} créditos.`, [...GEAR.filter((g) => g.slot === s).map((g) => { const on = c.using(s) === g, no = c.why(g.id); return { label: g.name, sub: on ? 'En uso' : c.has(g.id) ? 'Tuyo. Toca para usarlo' : no ? `${g.cost} créditos. ${no}` : `Conseguir por ${g.cost} créditos`, off: on || !!no, run: () => { if (c.has(g.id)) c.wear(g.id); else { if (!c.buy(g.id)) return; if (s === 'moto') this.onStat?.('vehiculo', g.id); } this.dress(); this.d.sound.tone('ok'); this.onSave?.('puerta'); this.rack(s); } }; }), { label: 'Volver', run: () => this.career0() }]);
   }
   private motoSkin!: THREE.Mesh; private worn0 = '';
   /** Aplica los colores del equipo elegido a lo que lleva el jugador y a su moto. */
@@ -817,7 +818,7 @@ export class Game {
   /** Cierra el aviso donde estés: ni ficha de resultados ni vuelta obligada a la base. */
   private finish(m: Mission) {
     const { hud, sound } = this.d, t = this.time, old = this.done[m.id], once = m.id === 'ronda', rec = !old || t < old;
-    if (rec && !once) this.done[m.id] = t; this.jobs++; this.save(); sound.tone('ok'); this.last = { id: m.id, t, calm: this.calm, falls: this.falls, wrong: this.wrong, lost: this.lost };
+    if (rec && !once) this.done[m.id] = t; this.jobs++; this.save(); this.onStat?.('fin', m.id); sound.tone('ok'); this.last = { id: m.id, t, calm: this.calm, falls: this.falls, wrong: this.wrong, lost: this.lost };
     { const id = this.inc?.id, ok = this.falls + this.wrong + this.lost === 0; if (!once) { this.earn(`${id}:rescate`, { baja: 120, media: 160, alta: 220, máxima: 300 }[m.prio], m.title); if (ok) this.earn(`${id}:limpio`, 40, 'Rescate limpio'); } }
     hud.note(`${this.falls + this.wrong + this.lost === 0 ? 'Rescate limpio' : 'Rescate completado'} · ${mmss(t)}${!once && old && rec ? `, mejor que ${mmss(old)}` : ''}`, 5);
     if (this.inc) this.ops.set(this.inc, 'RESUELTA', 'Alfa', `Entregado en ${mmss(t)}`); if (this.heliFor === 'Alfa') this.heliFor = null; this.clear(); this.callT = Math.max(this.callT, Math.min(50, this.every * 0.4)); this.skip = []; for (const i of this.ops.pending) i.due = Math.max(i.due ?? 0, this.ops.t + 8); this.onSave?.('rescate');

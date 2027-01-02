@@ -43,12 +43,28 @@ import { ChaseCamera } from './player/camera';
 import { makeFlakes, Spray, Tracks } from './player/snowfx';
 import { Input } from './core/input';
 import { Sound } from './core/audio';
+import { fetchAlps } from './world/alps';
+import { fetchFigure } from './player/figure';
+import { getName, setName } from './core/player';
+import { stats } from './core/stats';
+import { SettingScreen } from './ui/settings';
 import { detectTier, TIERS } from './core/quality';
 import { clamp, wrapAngle } from './core/math';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
 type State = 'load' | 'menu' | 'run' | 'pause' | 'done';
+
+const T0 = performance.now();
+// la portada responde desde el primer momento: se puede poner el nombre y pulsar Jugar mientras carga
+let wanted = false; const settings = new SettingScreen();
+$('go').onclick = () => { if (wanted) return; wanted = true; stats.ev('play_clicked'); $('load').textContent = 'Empiezas en cuanto termine de cargar'; $('menu').classList.add('wanted'); };
+$<HTMLButtonElement>('go').disabled = false; $<HTMLInputElement>('name').value = getName();
+$('name').addEventListener('input', () => setName($<HTMLInputElement>('name').value));
+for (const t of ['keydown', 'keyup']) $('name').addEventListener(t, (e) => { e.stopPropagation(); if ((e as KeyboardEvent).key === 'Enter') (e.target as HTMLElement).blur(); });
+addEventListener('error', (e) => { if (e.message) stats.error(`${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`); });
+addEventListener('unhandledrejection', (e) => stats.error(e.reason));
+stats.start();
 
 async function boot() {
   const canvas = $<HTMLCanvasElement>('view');
@@ -68,6 +84,8 @@ async function boot() {
     await paint();
   };
   await paint();
+  const heliP = params.get('heli') === 'antiguo' ? null : loadSmurd(tier.heli), vanP = loadVan(tier.shadow > 1600 ? 2048 : 1024); heliP?.catch(() => { /* se trata al usarlo */ }); vanP.catch(() => { /* ídem */ });
+  await Promise.all([fetchAlps(), fetchFigure()]);
   G.uArea.value.set(AREA.x0, AREA.z0, AREA.w, AREA.d);
   G.uNoise.value = makeNoiseTexture();
   const field = new HeightField();
@@ -93,8 +111,8 @@ async function boot() {
   const under = new Under(field, logs); scene.add(under.group);
   const signs = makeSigns(field), base = buildBase(field, signs);
   // helicóptero: si el modelo no se puede leer, el juego sigue con el anterior
-  let craft: Craft; try { if (params.get('heli') === 'antiguo') throw null; craft = await loadSmurd(tier.heli); } catch (e) { if (e) console.error('Helicóptero:', e); craft = oldCraft(base.mat); }
-  const van = await loadVan(tier.shadow > 1600 ? 2048 : 1024);
+  let craft: Craft; try { if (!heliP) throw null; craft = await heliP; } catch (e) { if (e) { console.error('Helicóptero:', e); stats.error(e); } craft = oldCraft(base.mat); }
+  const van = await vanP;
   const plaza = buildPlaza(field, base.mat); scene.add(base.group, van.root, plaza.mesh);
   const world = new World(field, [...base.solids, ...plaza.solids], logs), day = new Day([...HALL_LAMPS, ...base.lamps]);
   world.cabins = base.lift.caps; world.chairs = base.chair.caps; const towers = [...base.lift.circles, ...base.chair.circles], infra = new Infra(field, base.mat); world.ropes = infra.caps; scene.add(infra.group);
@@ -148,22 +166,24 @@ async function boot() {
   ).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
   const mute = (v = !sound.muted) => { sound.setMuted(v); try { localStorage.setItem('mr.mute', v ? '1' : '0'); } catch { /* sin almacenamiento */ } $('mute').textContent = sound.muted ? 'Sonido apagado' : 'Sonido activado'; };
   const menu = (title: string, text: string, go: string) => {
-    $('mt').textContent = title; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('fly').hidden = $('fresh').hidden = true; $('saveNow').hidden = false;
+    $('mt').textContent = title; $('sub').hidden = $('who0').hidden = $('load').hidden = true; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('fly').hidden = $('fresh').hidden = true; $('saveNow').hidden = false;
     $('menu').classList.remove('off');
   };
   const enter = () => { state = 'run'; $('menu').classList.add('off'); $('menu').classList.remove('dim'); $('hud').hidden = false; (document.activeElement as HTMLElement | null)?.blur(); hud.close(true); };
   // si se empezó con el mando, algunos navegadores callan el sonido hasta el primer clic o tecla
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (state === 'run') sound.start(); });
-  const begin = () => { game.startShift(); enter(); };
+  game.name = getName(); $('name').addEventListener('input', () => { game.name = getName(); });
+  game.onStat = (k, id) => { if (k === 'inicio') stats.mission(id, false); else if (k === 'fin') stats.mission(id, true); else stats.ev(k === 'rango' ? 'level_up' : 'vehicle_unlocked'); };
+  const begin = () => { game.startShift(); enter(); stats.ev('session_started'); stats.ev('guest_started', 1); };
   const fresh = () => { game.career.reset(); game.done = {}; game.save(); begin(); void saves.save(); };
   const free = () => { game.startFree(); enter(); }; // solo para las pruebas
-  const flight = () => { game.startFlight(); enter(); };
-  const pads = new PadScreen(input.pad, touch), opts = new OptionScreen(sound, hud, game), saves: SaveScreen = new SaveScreen(game, { playing: () => state === 'run' || state === 'pause', fresh: () => { sound.start(); sound.suspend(false); fresh(); }, loaded: () => { sound.start(); sound.suspend(false); enter(); }, note: (s) => hud.note(s, 2.4) });
+  const flight = () => { game.startFlight(); enter(); stats.ev('session_started'); stats.ev('guest_started', 1); };
+  const pads = new PadScreen(input.pad, touch), opts = new OptionScreen(sound, hud, game), saves: SaveScreen = new SaveScreen(game, { playing: () => state === 'run' || state === 'pause', fresh: () => { sound.start(); sound.suspend(false); fresh(); }, loaded: () => { sound.start(); sound.suspend(false); enter(); stats.ev('session_started'); stats.ev('game_continued'); stats.ev('guest_started', 1); }, note: (s) => hud.note(s, 2.4) }); saves.onSaved = () => stats.ev('save_completed');
   const pause = () => {
     if (state === 'run') { state = 'pause'; void saves.save(); input.release(); $('menu').classList.add('dim'); menu('Pausa', 'Las situaciones médicas son una simulación simplificada para jugar, no una guía de primeros auxilios.', 'Seguir'); if (input.device === 'pad') $('go').focus({ preventScroll: true }); sound.suspend(true); }
-    else if (state === 'pause') { if (opts.open) opts.show(false); if (saves.open) saves.show(false); state = 'run'; $('menu').classList.add('off'); sound.suspend(false); }
+    else if (state === 'pause') { if (opts.open) opts.show(false); if (saves.open) saves.show(false); if (settings.open) settings.show(false); state = 'run'; $('menu').classList.add('off'); sound.suspend(false); }
   };
-  $('go').onclick = () => { sound.start(); state === 'pause' ? pause() : saves.latest() ? saves.resume() || begin() : begin(); };
+  const play = () => { sound.start(); if (state === 'menu' && !wanted) stats.ev('play_clicked'); state === 'pause' ? pause() : saves.latest() ? saves.resume() || begin() : begin(); };
   $('saveNow').onclick = async () => { $('saveNow').textContent = (await saves.save()) ? 'Partida guardada' : 'No se ha podido guardar'; setTimeout(() => { $('saveNow').textContent = 'Guardar partida'; }, 2500); };
   $('fresh').onclick = () => saves.confirmNew();
   $('padBtn').onclick = () => pads.show(true);
@@ -191,6 +211,7 @@ async function boot() {
     if (pads.open) { if (p.hit('circle')) { p.eat(); pads.show(false); } else pads.nav($('pads'), dt); return; }
     if (opts.open) { if (p.hit('circle')) { p.eat(); opts.show(false); } else pads.nav($('opts'), dt); return; }
     if (saves.open) { if (p.hit('circle')) { p.eat(); saves.cancel(); } else pads.nav($('saves'), dt); return; }
+    if (settings.open) { if (p.hit('circle')) { p.eat(); settings.show(false); } else pads.nav($('conf'), dt); return; }
     if (state === 'menu' || state === 'pause') { if (state === 'pause' && (p.hit('options') || p.hit('circle'))) { p.eat(); pause(); } else pads.nav($('menu'), dt); return; }
     if (hud.open) { if (hud.closable && (p.hit('circle') || p.hit('options') || p.hit('create'))) { p.eat(); hud.close(); } else pads.nav($('sheet'), dt); return; }
     if (state !== 'run') return;
@@ -235,8 +256,8 @@ async function boot() {
       base.lift.update(dt); base.chair.update(dt);
       // portada: el patrullero en la explanada, con la base y el macizo detrás
       const a = Math.sin(G.uTime.value * 0.05) * 0.05, tall = cam.aspect < 1, q = game.walk.pos;
-      cam.position.set(q.x + (tall ? 4.9 : 4.4), q.y + 1.45, q.z + (tall ? 0.5 : 1.9) + a * 6);
-      cam.lookAt(q.x - 4, q.y + (tall ? 1.75 : 1.9), q.z + (tall ? -0.3 : 1.7));
+      cam.position.set(q.x + (tall ? 4.9 : 4.4), q.y + 1.45, q.z + 1.9 + a * 6);
+      cam.lookAt(q.x - 4, q.y + (tall ? 0.9 : 1.9), q.z + (tall ? -1.5 : 1.7));
       const fv = tall ? 58 : 46; if (cam.fov !== fv) { cam.fov = fv; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
     }
@@ -288,9 +309,9 @@ async function boot() {
   await renderer.compileAsync(scene, cam);
   state = 'menu';
   bar.style.width = '100%';
-  $<HTMLButtonElement>('go').disabled = false;
-  const last0 = saves.latest(); $('goT').textContent = last0 ? 'Continuar partida' : 'Empezar turno'; $('fly').hidden = false; $('fresh').hidden = !last0; if (last0) { $('ms').textContent = `${last0.label}, ${ago(last0.when)}.`; }
-  setTimeout(() => (bar.style.opacity = '0'), 300);
+  $('go').onclick = play; $('menu').dataset.listo = ''; $('load').textContent = '';
+  const last0 = saves.latest(); $('goT').textContent = last0 ? 'Continuar partida' : 'Jugar ahora'; $('fly').hidden = false; $('fresh').hidden = !last0; if (last0) { $('ms').textContent = `${last0.label}, ${ago(last0.when)}.`; }
+  setTimeout(() => (bar.style.opacity = '0'), 300); stats.loaded(performance.now() - T0); if (wanted) play();
 
   let last = performance.now(), manual = false;
   const frame = (now: number) => {
@@ -302,7 +323,7 @@ async function boot() {
     padFrame(dt);
     if (state === 'pause') return;
     const c0 = performance.now();
-    if (state !== 'menu') advance(dt); if (state === 'run') saves.update(dt);
+    if (state !== 'menu') advance(dt); if (state === 'run') { saves.update(dt); stats.tick(Math.min(ms / 1000, 1)); }
     present(dt);
     if (meter) measure(ms, performance.now() - c0);
     if (state === 'run' && ms < 250) adapt(ms);
@@ -312,7 +333,7 @@ async function boot() {
   // ganchos de prueba (scripts/)
   if (params.has('dev')) Object.assign(window, {
     game: {
-      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, saves, pisteAt, park: { JUMPS, LANES, PIECES, parkAt }, runs: RUNS, routes: ROUTES, marks: marks.list, infra, snapshot, restore, voiceId, missing, clips, missions: MISSIONS,
+      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, settings, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, saves, pisteAt, park: { JUMPS, LANES, PIECES, parkAt }, runs: RUNS, routes: ROUTES, marks: marks.list, infra, snapshot, restore, voiceId, missing, clips, missions: MISSIONS,
       get state() { return state; },
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },
@@ -327,7 +348,7 @@ async function boot() {
 }
 
 boot().catch((e) => {
-  console.error(e);
-  $('goT').textContent = 'Este navegador no puede mostrar la montaña';
-  $('ms').textContent = 'Hace falta WebGL 2. Prueba con Safari o Chrome actualizados.';
+  console.error(e); stats.error(e); const gl = !!document.createElement('canvas').getContext('webgl2'); $('load').hidden = true;
+  $('goT').textContent = gl ? 'Volver a intentarlo' : 'Este navegador no puede mostrar la montaña'; $<HTMLButtonElement>('go').disabled = !gl; $('go').onclick = () => location.reload();
+  $('ms').textContent = gl ? 'La carga se ha interrumpido. Comprueba la conexión. Tu partida guardada sigue en este navegador.' : 'Hace falta WebGL 2. Prueba con Safari o Chrome actualizados.';
 });

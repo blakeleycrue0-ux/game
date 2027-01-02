@@ -1,18 +1,16 @@
 /** Relieve real de los Alpes berneses (Terrain Tiles, dominio abierto) en ejes del juego. Ver Docs/RECURSOS.md. */
 import { inflateSync } from 'three/examples/jsm/libs/fflate.module.js';
-import raw from '../assets/alps.bin?inline';
+import { need, pull } from '../core/assets';
+import raw from '../assets/alps.bin?url';
 
 export const ALPS = { n: 768, step: 24, x0: -9216, z0: -12800 };
 let H: Float32Array | null = null;
 
-export function bytesOf(uri: string) {
-  const s = atob(uri.slice(uri.indexOf(',') + 1)), b = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
-  return inflateSync(b) as Uint8Array;
-}
+export const fetchAlps = () => pull('alps', raw);
+export const bytesOf = (name: string) => inflateSync(need(name)) as Uint8Array;
 
 function decode() {
-  const { n } = ALPS, b = bytesOf(raw), N = n * n, q = new Int32Array(N), h = new Float32Array(N);
+  const { n } = ALPS, b = bytesOf('alps'), N = n * n, q = new Int32Array(N), h = new Float32Array(N);
   for (let k = 0; k < N; k++) {
     const z = b[k] | (b[k + N] << 8), d = z & 1 ? -((z + 1) >> 1) : z >> 1, i = k % n;
     const p = k < n ? (i ? q[k - 1] : 0) : i ? q[k - 1] + q[k - n] - q[k - n - 1] : q[k - n];

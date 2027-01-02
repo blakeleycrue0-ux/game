@@ -1,7 +1,7 @@
 // Mete JS y CSS dentro del HTML: un único archivo que se abre con doble clic o desde el iPhone.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-let h = readFileSync('dist/index.html', 'utf8');
-const read = (p) => readFileSync('dist/' + p.replace(/^\.\//, ''), 'utf8');
+let h = readFileSync('dist-single/index.html', 'utf8');
+const read = (p) => readFileSync('dist-single/' + p.replace(/^\.\//, ''), 'utf8');
 h = h.replace(/<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g, (_, p) => `<style>${read(p)}</style>`);
 let js = '';
 h = h.replace(/<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/g, (_, p) => { js += read(p); return ''; });

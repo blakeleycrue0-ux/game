@@ -4,7 +4,8 @@
  */
 import * as THREE from 'three';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.js';
-import raw from '../assets/ambulancia.bin?inline';
+import { bytes } from '../core/assets';
+import raw from '../assets/ambulancia.bin?url';
 import { clamp01, damp } from '../core/math';
 import { G, shader, SHADOWS } from '../shaders';
 import { Builder, M } from './build';
@@ -160,7 +161,7 @@ function wheel() {
 }
 
 export async function loadVan(size: number): Promise<Van> {
-  const buf = await (await fetch(raw)).arrayBuffer(), n = new DataView(buf).getUint32(0, true), base = 4 + n, head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as { box: number[][]; verts: number; vb: [number, number]; lods: [number, number, number][]; door: { x: number; z: number } };
+  const buf = (await bytes(raw)).buffer, n = new DataView(buf).getUint32(0, true), base = 4 + n, head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as { box: number[][]; verts: number; vb: [number, number]; lods: [number, number, number][]; door: { x: number; z: number } };
   const V = head.verts, vb = new Uint8Array(V * 16); MeshoptDecoder.decodeGltfBuffer(vb, V, 16, new Uint8Array(buf, base + head.vb[0], head.vb[1]), 'ATTRIBUTES');
   const u = new Uint16Array(vb.buffer), s = new Int16Array(vb.buffer), P = new Uint16Array(V * 3), N = new Int16Array(V * 3), T = new Uint8Array(V);
   for (let i = 0; i < V; i++) { const k = i * 8; P.set([u[k], u[k + 1], u[k + 2]], i * 3); T[i] = u[k + 3]; N.set([s[k + 4], s[k + 5], s[k + 6]], i * 3); }

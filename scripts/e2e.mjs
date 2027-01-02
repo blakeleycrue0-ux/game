@@ -8,7 +8,7 @@ const ok = (c, m) => { console.log(c ? 'OK  ' : 'MAL ', m); if (!c) process.exit
 const open = async (o, init) => {
   const c = await b.newContext(o), p = await c.newPage(); if (init) await p.addInitScript(...init);
   p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && p.errs.push(m.text()));
-  await p.goto(url + '?q=baja&fixed&dev'); await p.waitForSelector('#go:not([disabled])', { timeout: 90000 });
+  await p.goto(url + '?q=baja&fixed&dev'); await p.waitForSelector('#menu[data-listo]', { timeout: 90000 });
   return p;
 };
 const st = (p) => p.evaluate(() => ({ s: game.state, mode: game.g.mode, v: game.g.speed, x: game.g.pos.x, z: game.g.pos.z, h: game.g.heading, m: game.phys.mode, bag: game.g.bag, goal: document.querySelector('#goal').textContent, act: document.querySelector('#actT').textContent, open: game.hud.open, by: game.g.sled.by, mission: game.g.mission?.id }));
@@ -80,7 +80,7 @@ const pad = async (raw = false) => {
   const txt = () => p.textContent('#padBtn');
   ok(/sin detectar/.test(await txt()), T + 'antes de la primera pulsación lo explica'); await p.evaluate(() => { fake.on = true; }); await tick(); ok(/DualSense conectado/.test(await txt()), T + 'lo detecta');
   if (!raw) {
-    await p.click('#padBtn'); await ax(0, 0.7); await set(4, 1); await tick(5); await p.waitForTimeout(400); await p.screenshot({ path: 'shots/mando.png' });
+    await p.click('#confBtn'); await p.click('#padBtn'); await ax(0, 0.7); await set(4, 1); await tick(5); await p.waitForTimeout(400); await p.screenshot({ path: 'shots/mando.png' });
     ok(await p.evaluate(() => document.querySelector('#padB .on')?.textContent === 'L1'), T + 'la pantalla de prueba marca lo pulsado'); await ax(0, 0); await set(4, 0); await tick(); await press(I.o); ok(!(await p.evaluate(() => game.pads.open)), T + '○ cierra la pantalla');
     await p.evaluate(() => document.activeElement.blur());
   }

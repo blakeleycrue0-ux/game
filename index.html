@@ -2,7 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Mountain Rescue</title>
+<title>Alpine Mountain Rescue</title>
+<meta name="description" content="Juego de rescate en montaña en 3D. Se juega en el navegador, sin instalar nada y sin registro.">
 <meta name="claude:search" content="Simulador de rescate en montaña 3D para navegador y iPhone. Eres patrullero en una estación alpina: base transitable, esquí, moto de nieve, camilla, helicóptero y seis misiones de rescate. Ski patrol, mountain rescue game.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -49,23 +50,34 @@
 
 <main id="menu">
   <section>
-    <h1 id="mt">Mountain Rescue</h1>
+    <h1 id="mt">ALPINE</h1>
+    <p id="sub">MOUNTAIN RESCUE</p>
     <p id="ms">Esquí y rescate en los Alpes.</p>
-    <button id="go" disabled><span id="goT">Preparando la nieve</span><i id="bar"></i></button>
+    <button id="go" disabled><span id="goT">Jugar ahora</span><i id="bar"></i></button>
+    <p id="load" role="status">Preparando la nieve</p>
+    <label id="who0"><span>Tu nombre</span><input id="name" maxlength="20" placeholder="Opcional" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
     <button id="saveNow" class="plain" hidden>Guardar partida</button>
-    <button id="fresh" class="plain" hidden>Nueva partida</button>
+    <button id="fresh" class="plain" hidden>Partida nueva</button>
+    <button id="savesBtn" class="plain">Guardar progreso o crear cuenta</button>
+    <button id="confBtn" class="plain">Ajustes</button>
     <button id="fly" class="plain" hidden>Vuelo de rescate</button>
-    <button id="padBtn" class="plain" aria-live="polite">Mando</button>
-    <button id="optsBtn" class="plain">Radio y avisos</button>
-    <button id="savesBtn" class="plain">Partidas guardadas</button>
-    <button id="pace" class="plain">Ritmo del día</button>
-    <button id="mute" class="plain">Sonido activado</button>
   </section>
   <footer>
     <aside id="help"></aside>
+    <p id="privL">Estadísticas anónimas de uso. <button id="privBtn">Qué se mide y cómo apagarlo</button></p>
     <p id="credit">Helicóptero: <a href="https://sketchfab.com/3d-models/elicopter-smurd-romania-d505c4eba9ef46c1b8725d1977bd0263" target="_blank" rel="noopener">Elicopter SMURD Romania</a>, de <a href="https://sketchfab.com/solid3ddd" target="_blank" rel="noopener">solid3DDD</a>. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Adaptado para el juego. Levantarse tras una caída: captura de movimiento de <a href="http://mocap.cs.cmu.edu" target="_blank" rel="noopener">mocap.cs.cmu.edu</a>, creada con financiación NSF EIA-0196217. Ambulancia: carrocería <a href="https://github.com/cyberbotics/webots" target="_blank" rel="noopener">Mercedes-Benz Sprinter de Webots</a>, © Cyberbotics, <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a>, modificada. Voces: sintéticas, con Piper; las de Central y piloto usan el <a href="https://datashare.ed.ac.uk/handle/10283/574" target="_blank" rel="noopener">Sharvard Corpus</a>, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, modificado.</p>
   </footer>
 </main>
+<div id="conf" role="dialog" aria-labelledby="confT"><section>
+  <h2 id="confT">Ajustes</h2>
+  <button id="padBtn" class="row" aria-live="polite">Mando</button>
+  <button id="optsBtn" class="row">Radio y avisos</button>
+  <button id="pace" class="row">Ritmo del día</button>
+  <button id="mute" class="row">Sonido activado</button>
+  <button id="statsBtn" class="row">Estadísticas anónimas</button>
+  <p id="confP">Se cuentan visitas, partidas, tiempo de juego, misiones y errores, con un número al azar guardado en este navegador. No se envían tu nombre, tu correo ni tu partida, y no hay publicidad ni servicios de terceros. Al apagarlas se borra ese número.</p>
+  <button id="confX" class="done">Listo</button>
+</section></div>
 <div id="pads" role="dialog" aria-labelledby="padT"><section>
   <h2 id="padT" role="status">Mando</h2><p id="padP"></p>
   <div class="live"><i id="padL" class="stick"></i><i id="padK" class="stick"></i><div class="trig"><span>L2</span><i id="padL2"></i><span>R2</span><i id="padR2"></i></div></div>
@@ -80,11 +92,12 @@
   <button id="optsX" class="done">Listo</button><button id="optsTry" class="plain">Probar la radio</button>
 </section></div>
 <div id="saves" role="dialog" aria-labelledby="savesT"><section>
-  <h2 id="savesT">Partida</h2><p id="savesP" role="status"></p>
+  <h2 id="savesT">Guardar progreso</h2><p id="savesP" role="status"></p>
   <button id="savesYes" class="done" hidden>Borrar y empezar de nuevo</button><button id="savesNo" class="plain" hidden>Conservar mi partida</button>
   <button id="savesNow" class="plain">Guardar ahora</button><button id="savesNew" class="plain">Nueva partida</button>
   <button id="savesOut" class="plain">Exportar a un archivo</button><button id="savesIn" class="plain">Importar de un archivo</button><input id="savesF" type="file" accept="application/json,.json" hidden>
   <p id="savesI">La partida se guarda sola cada 30 segundos en este navegador. No se sincroniza entre dispositivos, y se pierde si borras los datos del sitio o si el sistema los elimina para liberar espacio. El archivo exportado sirve de copia y para pasarla a otro dispositivo.</p>
+  <div id="acct"><h3>Cuenta permanente</h3><p>Todavía no está disponible. Servirá para seguir tu partida en otro dispositivo con tu correo, y podrás llevarte la que ya tienes. Hasta entonces juegas como invitado, sin límites.</p></div>
   <button id="savesX" class="done">Listo</button>
 </section></div>
 <script type="module" src="/src/main.ts"></script>

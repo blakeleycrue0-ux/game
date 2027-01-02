@@ -4,7 +4,7 @@ import type { Game } from '../game/game';
 import { MIGRATIONS, restore, snapshot, VERSION } from '../game/save';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const PREFS = ['mr.radio', 'mr.pad', 'mr.pace', 'mr.mute'];
+const PREFS = ['mr.radio', 'mr.pad', 'mr.pace', 'mr.mute', 'mr.nombre'];
 /** segundos entre guardados automáticos */
 export const EVERY = 30;
 export const ago = (when: number, now = Date.now()) => { const m = Math.floor((now - when) / 60000); return m < 1 ? 'hace un momento' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.floor(m / 60)} h` : new Date(when).toLocaleDateString('es', { day: 'numeric', month: 'long' }); };
@@ -17,7 +17,7 @@ export class SaveScreen {
     $('savesNew').onclick = () => this.confirmNew(); $('savesYes').onclick = () => { const f = this.ask; this.ask = null; this.show(false); f?.(); }; $('savesNo').onclick = () => { this.ask = null; this.opened ? this.face() : this.show(false); };
     $<HTMLInputElement>('savesF').onchange = async (e) => { const i = e.target as HTMLInputElement, f = i.files?.[0]; i.value = ''; if (f) await this.importFile(f); };
   }
-  private opened = false;
+  private opened = false; /** copia escrita */ onSaved: (() => void) | null = null;
   async read() { this.list = (await this.store.all()).filter((e) => { try { unpack(e, VERSION, MIGRATIONS); return true; } catch { return false; } }); return this.latest(); }
   latest(kind: Kind = 'turno') { return this.list.find((e) => e.kind === kind) ?? null; } // las bajadas libres guardadas por versiones anteriores ya no se ofrecen
   private label() { const g = this.game; return g.free ? 'Bajada libre' : g.mission ? g.mission.title : g.mode === 'ride' ? 'En la telecabina' : g.mode === 'drive' ? 'En la moto de nieve' : g.mode === 'fly' ? 'En el helicóptero' : g.indoors ? 'En un edificio' : g.mode === 'ski' ? 'Esquiando' : 'A pie'; }
@@ -27,7 +27,7 @@ export class SaveScreen {
   async save(loud = false) {
     this.t = 0; this.soon = 0; let e: Entry; try { e = this.take(); } catch (x) { console.error('Guardado:', x); if (loud) this.h.note('No se ha podido guardar'); return false; }
     this.list = [e, ...this.list.filter((q) => q.kind !== e.kind), ...this.list.filter((q) => q.kind === e.kind).slice(0, 3)].sort((a, b) => b.when - a.when);
-    const ok = await this.store.put(e); if (!ok && (loud || !this.warned)) { this.warned = true; this.h.note('Este navegador no permite guardar la partida'); } else if (ok && loud) this.h.note('Partida guardada');
+    const ok = await this.store.put(e); if (ok) this.onSaved?.(); if (!ok && (loud || !this.warned)) { this.warned = true; this.h.note('Este navegador no permite guardar la partida'); } else if (ok && loud) this.h.note('Partida guardada');
     if (ok && !this.kept) { this.kept = true; void this.store.keep(); } return ok;
   }
   private async manual() { const ok = await this.save(true); this.face(); $('savesP').textContent = ok ? 'Partida guardada.' : 'Este navegador no permite guardar la partida. Puedes exportarla a un archivo.'; }
@@ -61,8 +61,8 @@ export class SaveScreen {
   private tryOne(e: Entry) { const g = this.game, before = this.h.playing() ? snapshot(g) : null; try { restore(g, unpack(e, VERSION, MIGRATIONS) as never); return true; } catch (x) { console.warn('Importación:', x); if (before) try { restore(g, before); } catch { g.startShift(); } else g.startShift(); return false; } }
 
   private face(question = '') {
-    const e = this.latest(), q = !!question; $('savesT').textContent = q ? 'Empezar una partida nueva' : 'Partida'; $('savesP').textContent = question || (e ? `Última copia: ${e.label.toLowerCase()}, ${ago(e.when)}.` : 'Todavía no hay ninguna partida guardada.');
-    for (const id of ['savesNow', 'savesNew', 'savesOut', 'savesIn', 'savesX', 'savesI']) $(id).hidden = q; $('savesNow').hidden ||= !this.h.playing(); $('savesOut').hidden ||= !e && !this.h.playing(); $('savesYes').hidden = $('savesNo').hidden = !q;
+    const e = this.latest(), q = !!question; $('savesT').textContent = q ? 'Empezar una partida nueva' : 'Guardar progreso'; $('savesP').textContent = question || (e ? `Última copia: ${e.label.toLowerCase()}, ${ago(e.when)}.` : 'Todavía no hay ninguna partida guardada.');
+    for (const id of ['savesNow', 'savesNew', 'savesOut', 'savesIn', 'savesX', 'savesI', 'acct']) $(id).hidden = q; $('savesNow').hidden ||= !this.h.playing(); $('savesOut').hidden ||= !e && !this.h.playing(); $('savesYes').hidden = $('savesNo').hidden = !q;
   }
   show(v: boolean, asking = false) { this.open = v; if (v && !asking) { this.opened = true; this.face(); } if (!v) this.opened = false; $('saves').classList.toggle('on', v); if (!asking) (v ? $('savesX') : $('savesBtn')).focus({ preventScroll: true }); }
   cancel() { if (this.ask) $('savesNo').click(); else this.show(false); }

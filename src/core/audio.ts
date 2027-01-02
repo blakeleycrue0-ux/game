@@ -1,7 +1,8 @@
 /** Sonido: ambiente, motores y sirena sintetizados por código; voces desde archivos, con filtro de radio o de megafonía. */
 import { clamp01, smoothstep } from './math';
 import type { Way } from './air';
-import { BREATH, bytes, type Clip } from './voices';
+import { bytes } from './assets';
+import { BREATH, type Clip } from './voices';
 
 export interface Heard { mode: 'walk' | 'ski' | 'drive'; speed: number; groom: number; steer: number; skid: number; landed: number; crashed: number; inside: boolean; gas: number; engine: number; heli: { state: string; touch: boolean; rpm: number; engine: number; load: number; dist: number; away: number }; storm: number; motion: boolean; van: { dist: number; speed: number; on: boolean; horn: boolean };
   /** moto de otro equipo que se oye */ sled: { k: number; speed: number; gas: number }; /** sirena de la base: distancia y lado */ siren: { on: boolean; dist: number; pan: number } }
@@ -164,7 +165,7 @@ export class Sound {
   private async play(way: Way, list: Clip[], at: number) {
     const c = this.c!, me = ++this.turn;
     try {
-      const b = await Promise.all(list.map((q) => c.decodeAudioData(bytes(q.url)))); if (me !== this.turn) return;
+      const b = await Promise.all(list.map((q) => bytes(q.url).then((d) => c.decodeAudioData(d.buffer)))); if (me !== this.turn) return;
       let t = Math.max(at, c.currentTime + 0.01); const t0 = t; for (const [i, q] of b.entries()) { const s = c.createBufferSource(); s.buffer = q; s.connect(this.bus[way]); s.start(t); t += list[i].sec + BREATH; this.playing.push(s); s.onended = () => { this.playing = this.playing.filter((o) => o !== s); }; }
       this.duck(t - t0); this.played++;
     } catch (e) { this.failed = String(e); /* sin voz queda el texto */ }

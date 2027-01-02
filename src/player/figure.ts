@@ -1,16 +1,18 @@
 /** Personaje: una sola malla con piel (cuerpo, ropa y equipo) y un material que pinta el uniforme en pose de reposo. */
 import * as THREE from 'three';
-import raw from '../assets/patroller.bin?inline';
+import { pull } from '../core/assets';
+import raw from '../assets/patroller.bin?url';
 import { bytesOf } from '../world/alps';
 import { shader, SHADOWS } from '../shaders';
 import { ANKLE, BONES, EYE, HEM, MESH, NECK, PACK_Y, PACK_Z, REST, type BoneName } from './joints';
 
 export { BONES, REST, type BoneName };
 
+export const fetchFigure = () => pull('patroller', raw);
 const geos: THREE.BufferGeometry[] = [];
 function geometries() {
   if (geos.length) return geos;
-  const b = bytesOf(raw);
+  const b = bytesOf('patroller');
   let o = 0;
   const u16 = (n: number) => { const r = new Uint16Array(n); for (let i = 0; i < n; i++) r[i] = b[o + i] | (b[o + n + i] << 8); o += 2 * n; return r; };
   const undo = (z: Uint16Array) => { let p = 0; for (let i = 0; i < z.length; i++) { p = (p + ((z[i] >> 1) ^ -(z[i] & 1))) & 0xffff; z[i] = p; } return z; };

@@ -4,7 +4,9 @@
  * los rotores, las turbinas y las puertas giran en el sombreador, así que animarlos no añade llamadas de dibujo.
  */
 import * as THREE from 'three';
-import raw from '../assets/smurd.bin?inline';
+import { bytes } from '../core/assets';
+import raw from '../assets/smurd.bin?url';
+import light from '../assets/smurd-ligero.bin?url';
 import { G, shader, SHADOWS } from '../shaders';
 import { clamp, damp, smoothstep } from '../core/math';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.js';
@@ -60,8 +62,9 @@ const ENV = /* glsl */ `
     return mix(gr, sky, smoothstep(hz - w, hz + w, R.y));
   }`;
 
-async function decode(size: number) {
-  const buf = await (await fetch(raw)).arrayBuffer(), dv = new DataView(buf), n = dv.getUint32(0, true), base = 4 + n;
+/** La versión ligera es el mismo modelo sin el nivel de detalle que esos equipos no dibujan nunca y con las texturas a su tamaño. */
+async function decode(size: number, full: boolean) {
+  const buf = (await bytes(full || import.meta.env.MODE === 'single' ? raw : light)).buffer, dv = new DataView(buf), n = dv.getUint32(0, true), base = 4 + n;
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as { box: number[][]; pivots: number[][]; tex: Record<string, [number, number]>; mats: { name: string; verts: number; vb: [number, number]; lods: [number, number, number][] }[] };
   const at = (o: number, l: number) => new Uint8Array(buf, base + o, l);
   const geos: Record<string, { geo: THREE.BufferGeometry; ranges: [number, number][] }> = {};
@@ -70,7 +73,7 @@ async function decode(size: number) {
     const u = new Uint16Array(vb.buffer), s = new Int16Array(vb.buffer), P = new Uint16Array(m.verts * 3), N = new Int16Array(m.verts * 3), U = new Uint16Array(m.verts * 2), T = new Uint8Array(m.verts);
     for (let i = 0; i < m.verts; i++) { const k = i * 10; P.set([u[k], u[k + 1], u[k + 2]], i * 3); T[i] = u[k + 3]; N.set([s[k + 4], s[k + 5], s[k + 6]], i * 3); U.set([u[k + 8], u[k + 9]], i * 2); }
     const total = m.lods.reduce((a, l) => a + l[0], 0), I = new Uint32Array(total), ranges: [number, number][] = []; let c = 0;
-    for (const [cnt, o, l] of m.lods) { const q = new Uint32Array(cnt); MeshoptDecoder.decodeGltfBuffer(new Uint8Array(q.buffer), cnt, 4, at(o, l), 'TRIANGLES'); I.set(q, c); /* el descodificador ignora byteOffset: necesita su propio buffer */ ranges.push([c, cnt]); c += cnt; }
+    for (const [cnt, o, l] of m.lods) { if (!cnt) { ranges.push([0, 0]); continue; } const q = new Uint32Array(cnt); MeshoptDecoder.decodeGltfBuffer(new Uint8Array(q.buffer), cnt, 4, at(o, l), 'TRIANGLES'); I.set(q, c); /* el descodificador ignora byteOffset: necesita su propio buffer */ ranges.push([c, cnt]); c += cnt; }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3, true)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3, true)); geo.setAttribute('uv', new THREE.BufferAttribute(U, 2, true)); geo.setAttribute('aT', new THREE.BufferAttribute(T, 1));
     geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.8, 1.6), 7); geos[m.name] = { geo, ranges };
@@ -103,7 +106,7 @@ function discMaterial(u: Record<string, THREE.IUniform>) {
 }
 
 export async function loadSmurd(d: Detail): Promise<Craft> {
-  const { head, geos, tex } = await decode(d.tex), V3 = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
+  const { head, geos, tex } = await decode(d.tex, d.full), V3 = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
   const span = V3(head.box[1]).sub(V3(head.box[0]));
   const u = { uMin: { value: V3(head.box[0]) }, uSpan: { value: span }, uPiv: { value: head.pivots.map(V3) }, uRot: { value: new THREE.Vector4() }, uDoor: { value: new THREE.Vector4() }, uCone: { value: new THREE.Vector4() }, uBlur: { value: 0 }, uFar: { value: 0 }, uLamp: { value: new THREE.Vector4() } };
   const lit = (k: 'frame' | 'body' | 'interior') => shader({ side: THREE.DoubleSide, defines: k === 'interior' ? { CABIN: 1, ALB: "0.9" } : k === "body" ? { COAT: 1, ALB: "0.80" } : { ALB: "1.0" }, uniforms: { ...u, tC: { value: tex[`${k}_c`] }, tR: { value: tex[`${k}_r`] }, tN: { value: tex[`${k}_n`] } }, vertex: VERT,
