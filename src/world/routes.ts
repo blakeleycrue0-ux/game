@@ -30,6 +30,6 @@ export const runOn = (r: Route, z: number) => r.on[at(z) | 0];
 /** Qué bajada toca: depende de quién es y de la vuelta que lleva, para que un grupo entero elija la misma. */
 export function pickRoute(level: number, kind: string, id: number, lap: number, shut: ReadonlySet<string>): Route {
   const ok = ROUTES.filter((r) => !r.runs.some((q) => shut.has(q))), by = (ids: string[]) => ids.map((i) => ok.find((r) => r.id === i)).filter((r): r is Route => !!r);
-  const L = level === 0 || kind === 'clase' || kind === 'familia' ? by(['enebros', 'vaguada', 'enebros', 'solana']) : level === 1 ? by(['vaguada', 'solana', 'parkS', 'enebros', 'umbria', 'solana', 'parkM']) : by(['barranco', 'parkL', 'canal', 'variante', 'loma', 'tubo', 'parkM', 'umbria']);
+  const L = level === 0 || kind === 'clase' || kind === 'familia' ? by(['enebros', 'vaguada', 'enebros', 'solana']) : level === 1 ? by(['vaguada', 'solana', 'parkS', 'umbria', 'enebros', 'umbria', 'parkM']) : by(['barranco', 'parkL', 'canal', 'variante', 'loma', 'tubo', 'umbria', 'parkM']);
   return L.length ? L[(id * 13 + lap * 5) % L.length] : ROUTES[0];
 }

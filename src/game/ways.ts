@@ -10,7 +10,7 @@ export interface Step { x: number; z: number; y: number }
 export class Ways {
   readonly links: { to: number; d: number }[][]; private grid = new Map<number, number[]>(); /** a qué zona conectada pertenece cada punto */ readonly part: number[];
   constructor(readonly nodes: Node[], readonly places: Place[], private w: World) {
-    for (const n of nodes) if (n.tag === 'carretera') n.y = w.height(n.x, n.z); const key = (x: number, z: number) => Math.floor(x / REACH) * 65536 + Math.floor(z / REACH); nodes.forEach((n, i) => { const k = key(n.x, n.z); (this.grid.get(k) ?? this.grid.set(k, []).get(k)!).push(i); });
+    for (const n of nodes) if (n.tag === 'carretera' || n.tag.startsWith('senda')) n.y = w.height(n.x, n.z); const key = (x: number, z: number) => Math.floor(x / REACH) * 65536 + Math.floor(z / REACH); nodes.forEach((n, i) => { const k = key(n.x, n.z); (this.grid.get(k) ?? this.grid.set(k, []).get(k)!).push(i); });
     this.links = nodes.map(() => []); const join = (a: number, b: number) => { const p = nodes[a], q = nodes[b], d = Math.hypot(p.x - q.x, p.z - q.z, (p.y - q.y) * 2); if (!this.links[a].some((l) => l.to === b)) { this.links[a].push({ to: b, d }); this.links[b].push({ to: a, d }); } };
     nodes.forEach((n, i) => { for (const j of n.to ?? []) join(i, j); for (const j of this.around(n.x, n.z)) if (j > i && Math.hypot(nodes[j].x - n.x, nodes[j].z - n.z) < REACH && Math.abs(nodes[j].y - n.y) < 1.2 && this.clear(n, nodes[j])) join(i, j); });
     this.part = nodes.map(() => -1); let c = 0; nodes.forEach((_, i) => { if (this.part[i] >= 0) return; const q = [i]; this.part[i] = c; while (q.length) for (const l of this.links[q.pop()!]) if (this.part[l.to] < 0) { this.part[l.to] = c; q.push(l.to); } c++; });
