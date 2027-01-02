@@ -31,7 +31,7 @@ export interface Snapshot {
   sky: { hour: number; day: number; storm: number; stormTo: number };
   shift: { jobs: number; shifts: number; news: number; swept: boolean; drops: number; helped: number; skip: string[]; rounds: number; callT: number; chatT: number; chats: number };
   done: Record<string, number>; best: number;
-  moto: V3; spare?: V3; sled: { at: V3; by: 'ski' | 'moto' | 'mano' | null; loaded: boolean }; flags: V3[]; staged: string | Mission | null; van: { state: 'fuera' | 'llega' | 'parada' | 'sale'; s: number; speed: number; hush: number }; vanWant: boolean;
+  moto: V3; spare?: V3; sled: { at: V3; by: 'ski' | 'moto' | 'mano' | null; loaded: boolean }; flags: V3[]; cones?: (number[] | null)[][]; staged: string | Mission | null; van: { state: 'fuera' | 'llega' | 'parada' | 'sale'; s: number; speed: number; hush: number }; vanWant: boolean;
   heli: ReturnType<Game['heli']['save']>; heliFor: Unit | null; heliTo: { x: number; z: number };
   hands: Record<'amb' | 'air' | 'clinic', Hand>; doorAt: V3 | null;
   ops: { n: number; t: number; list: Inc[]; mine: number | null; call: number | null; siren: { id: number; t: number } | null };
@@ -63,7 +63,7 @@ export function snapshot(g: Game): Snapshot {
     kit: { bag: g.bag, kit: g.kit, coffee: g.coffee }, sky: { hour: d.day.hour, day: g.day, storm: g.storm, stormTo: g.stormTo },
     shift: { jobs: g.jobs, shifts: g.shifts, news: g.newsN, swept: g.swept, drops: g.drops, helped: g.helped, skip: [...g.skip], rounds: g.rounds, callT: g.callT, chatT: g.chatT, chats: g.chats },
     done: { ...g.done }, best: g.best, moto: P3(g.moto.pos, g.moto.heading), spare: [g.spare.x, g.spare.z, g.spare.h], sled: { at: P3(g.sled.pos, g.sled.heading), by: g.sled.by, loaded: g.sled.loaded },
-    flags: g.flags.filter((f) => f.visible).map((f) => P3(f.position, f.rotation.y)), staged: g.staged && known(g.staged), van: g.van.save(), vanWant: g.vanWant,
+    cones: [g.cones.save(), g.marks.save()], flags: g.flags.filter((f) => f.visible).map((f) => P3(f.position, f.rotation.y)), staged: g.staged && known(g.staged), van: g.van.save(), vanWant: g.vanWant,
     heli: g.heli.save(), heliFor: g.heliFor, heliTo: { ...g.heliTo }, hands: { amb: hand(g.amb), air: hand(g.air), clinic: hand(g.clinic) }, doorAt: null,
     ops: { n: g.ops.count, t: g.ops.t, mine: g.inc?.id ?? null, call: (g.calling ?? asked)?.id ?? null, siren: g.siren && { id: g.siren.i.id, t: g.siren.t },
       list: g.ops.list.filter((i) => keep.has(i)).map((i) => ({ id: i.id, m: known(i.mission), prio: i.prio, born: i.born, clock: i.clock, state: i.state, log: i.log.map((l) => ({ ...l })), p: who(i.patients), f: who(i.friends), by: i.by, vehicles: [...i.vehicles], left: isFinite(i.left) ? i.left : null, result: i.result, due: i.due, warned: i.warned, sent: i.sent, ctx: i.ctx ? task(i.ctx as Ctx) : undefined })) },
@@ -101,7 +101,7 @@ export function restore(g: Game, s: Snapshot) {
     g.career.restore(s.career); g.dress();
     // ---- vehículos
     const M = s.moto, L = s.sled; g.moto.place(M[0], M[1], M[2]); { const q = s.spare ?? [SPARE.x, SPARE.z, SPARE.h]; g.putSpare(q[0], q[1], q[2]); } g.sled.place(L.at[0], L.at[1], L.at[2]); g.sled.by = L.by; g.sled.load(L.loaded); g.staged = W(s.staged); g.vanWant = s.vanWant;
-    s.flags.forEach((f, i) => { const m = g.flags[i]; m.position.set(f[0], w.height(f[0], f[1]), f[1]); m.rotation.y = f[2]; m.visible = true; });
+    g.cones.restore(s.cones?.[0]); g.marks.restore(s.cones?.[1]); s.flags.forEach((f, i) => { const m = g.flags[i]; m.position.set(f[0], w.height(f[0], f[1]), f[1]); m.rotation.y = f[2]; m.visible = true; });
     g.heli.restore(s.heli); g.heliFor = s.heliFor; g.heliTo = { ...s.heliTo }; g.skiers.restore(s.crowd); g.locals.restore(s.locals); g.teams.forEach((t, i) => t.restore(s.teams[i], inc, who));
     // ---- entregas a medias: la misma maniobra, adelantada hasta donde iba
     for (const k of ['amb', 'air', 'clinic'] as const) bring(g, k, s, who);

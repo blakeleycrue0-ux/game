@@ -47,7 +47,7 @@ export class Team {
   private aside: { q: Person; x: number; z: number; at: Person } | null = null;
   readonly who: [Person, Person]; readonly moto: Moto; readonly root = new THREE.Group(); readonly sled: Sled;
   inc: Incident | null = null; /** motores en marcha a la espera de destino */ ready = false; alert = false; running = false; aboard = false; phase = 'en la base';
-  private script: Script | null = null; private dt = 0; private k = [0, 0]; private patient: Person | null = null; /** qué guion sigue, su aviso y el último paso terminado: para retomar una partida guardada */ private plan: 'aviso' | 'base' | 'alarma' | null = null; private task: Incident | null = null; private at = 0; private mp = 0; private mr = 0; private wait = 0;
+  private script: Script | null = null; private dt = 0; private k = [0, 0]; private patient: Person | null = null; /** qué guion sigue, su aviso y el último paso terminado: para retomar una partida guardada */ private plan: 'aviso' | 'base' | 'alarma' | null = null; private task: Incident | null = null; at = 0; private mp = 0; private mr = 0; private wait = 0;
   readonly post: (typeof POSTS)['Bravo']; private q = new THREE.Quaternion(); private seats = [0, 1].map(() => new THREE.Vector3()); private hands: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   /** pruebas: tramo recorrido y saltos bruscos de posición */ readonly stat = { dist: 0, jump: 0, stuck: 0, moved: 0 }; private last = new THREE.Vector3(); private lastP = [new THREE.Vector3(), new THREE.Vector3()];
   constructor(readonly name: 'Bravo' | 'Charlie', private h: Host, scene: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material) {

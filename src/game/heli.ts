@@ -38,6 +38,7 @@ export class Heli {
     this.pos.fromArray(s.pos); this.vel.fromArray(s.vel); this.to.fromArray(s.to); this.from.fromArray(s.from); Object.assign(this, { heading: s.heading, yawTo: s.yawTo, state: s.state, phase: s.phase, home: s.home, busy: s.busy, queued: s.queued });
     [this.engine, this.rpm, this.load, this.nose, this.bank, this.nv, this.bv, this.yv, this.t, this.clock, this.hold, this.up, this.away] = s.n; if (this.phase === 'suelo' && this.w.onPad(this.pos.x, this.pos.z)) this.pos.y = Math.max(this.pos.y, this.w.height(this.pos.x, this.pos.z)); if (this.home) this.to.y = this.w.height(this.to.x, this.to.z); for (let i = 0; i < 4; i++) { this.doors[i] = s.doors[i]; this.craft.doors[i] = s.open[i]; } this.sync(0); this.craft.root.updateMatrixWorld();
   }
+  /** a dónde va */ get goalAt() { return this.to; } get toBase() { return this.home; }
   get root() { return this.craft.root; }
   get atBase() { return this.state === 'apagado' && this.home; }
   get onGround() { return this.phase === 'suelo'; }
@@ -46,6 +47,7 @@ export class Heli {
   get free() { return this.away <= 0; }
   get landed() { return this.onGround && !this.home && this.state === 'listo' && !this.busy; }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
+  /** el rotor es un peligro: va a posarse, está en tierra girando o acaba de salir */ get danger() { const d = Math.hypot(this.to.x - this.pos.x, this.to.z - this.pos.z); if (this.onGround) return this.rpm > 0.12 ? { x: this.pos.x, z: this.pos.z, near: true } : null; if (this.phase === 'estacionario' || this.phase === 'descenso' || this.phase === 'contacto' || this.phase === 'crucero' && d < 170 && this.away <= 0) return { x: this.to.x, z: this.to.z, near: this.phase !== 'crucero' }; return this.agl < 14 ? { x: this.pos.x, z: this.pos.z, near: true } : null; }
   /** altura de los patines sobre el terreno */
   get agl() { return this.pos.y - this.ground(this.pos.x, this.pos.z); }
 
@@ -57,7 +59,7 @@ export class Heli {
   send(x: number, z: number, yaw?: number) { this.away = 0; this.go(x, z, false, yaw ?? this.uphill(x, z)); }
   /** Se lleva al paciente fuera de la zona, detrás del monte del este; luego vuelve solo a la base. */
   hospital() { this.away = 30; this.go(356, -760, false, Math.PI / 2); }
-  away = 0;
+  away = 0; /** ¿está despejado el suelo? si no, espera en estacionario */ clear: () => boolean = () => true; /** segundos esperando a que se aparten */ waits = 0;
   back() { this.away = 0; this.go(PAD_H.x, PAD_H.z, true, HOME_YAW); }
   /** Fin de un aviso: si anda fuera, vuelve volando; si está en la base, sigue a lo suyo. */
   recall() { this.queued = null; if (!this.home || (this.busy && this.onGround)) this.back(); }
@@ -116,7 +118,7 @@ export class Heli {
       if (d < 3.5 && v < 2.4) { this.phase = 'estacionario'; this.hold = 0; this.set('aterrizando'); }
     } else if (this.phase === 'estacionario') {
       keep(to.x, to.z); yaw = this.yawTo; wy = clamp((to.y + 11 - pos.y) * 0.4, -1.6, 1.6);
-      if (this.hold > 2 && d < 0.7 && v < 0.6 && Math.abs(wrapAngle(this.yawTo - this.heading)) < 0.08) this.phase = 'descenso';
+      if (this.hold > 2 && d < 0.7 && v < 0.6 && Math.abs(wrapAngle(this.yawTo - this.heading)) < 0.08) { if (this.clear() || this.waits > 25) { this.phase = 'descenso'; this.waits = 0; } else this.waits += dt; }
     } else if (this.phase === 'descenso') {
       keep(to.x, to.z, 0.5, 1.2); yaw = this.yawTo; wy = -clamp(0.32 + 0.22 * (pos.y - this.rest()), 0.42, 2.3);
       if (pos.y - this.rest() < 0.015) { this.phase = 'contacto'; this.hold = 0; }

@@ -5,6 +5,7 @@ import { Figure, RESCUE, type Outfit } from '../player/figure';
 import { Rig, type Act } from '../player/rig';
 import type { Body } from '../player/climb';
 import type { World } from '../world/ground';
+import { guard, inside, out, type Zone } from './safety';
 
 const wear = (jacket: number, second: number, pants: number, helmet: number, stripe = 0xd8d5cc, ski = 0x20242a): Outfit => ({ ...RESCUE, jacket, second, pants, helmet, stripe, ski, rescue: false, bag: false });
 export const CREW: Outfit = { ...RESCUE, bag: false };
@@ -36,6 +37,7 @@ export class Person {
   readonly fig: Figure; readonly rig: Rig;
   pos = new THREE.Vector3(); heading = 0; speed = 0; act: Act = 'stand'; look = 0; tilt: THREE.Quaternion | null = null; /** agarres en mundo */ hands: [THREE.Vector3, THREE.Vector3] | null = null; /** agachado 0..1 */ low = 0; /** apoyos en un vehículo */ body: Body | null = null;
   /** estatura respecto al adulto de referencia */ size = 1; resize(k: number) { this.size = this.rig.size = k; this.fig.root.scale.setScalar(k); return this; }
+  /** zonas en las que nadie de paso entra */ static zones: readonly Zone[] = []; /** respeta las zonas; los rescatistas no llevan esta marca */ civil = false; /** apartándose o esperando fuera */ wary = 0;
   on = true; /** sentado en la silla, con esquís o con tabla */ skis = true;
   /** segundos que lleva en la misma postura y a la vista */ still = 0; private posture: Act = 'stand'; private posed = false; private hold = 0; /** agachado a la vista: nunca de golpe */ private crouch = 0; /** lo que le falta a cada mano para llegar a un agarre nuevo */ private slip: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private last: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   constructor(scene: THREE.Object3D, private w: World, outfit: Outfit) { this.fig = new Figure(outfit); this.rig = new Rig(this.fig, w); this.rig.poles = false; scene.add(this.fig.root); this.fig.root.visible = false; }
@@ -45,6 +47,7 @@ export class Person {
   private yaw = 0;
   /** Camina hacia un punto; true al llegar. Encara primero, arranca poco a poco y frena al final (`pass`: punto de paso, no frena). */
   go(dt: number, x: number, z: number, v = 1.5, pass = false) {
+    if (this.civil && Person.zones.length) { const g = guard(Person.zones, this.pos.x, this.pos.z, x, z); if (g === 'espera') { const q = inside(Person.zones, this.pos.x, this.pos.z, 3); if (q) this.face(dt, Math.atan2((q.ax + q.bx) / 2 - this.pos.x, -((q.az + q.bz) / 2 - this.pos.z))); this.wary = 0.5; return false; } if (g) { [x, z] = g; pass = true; } }
     const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz);
     if (d < (pass ? 0.45 : 0.12)) { if (!pass) this.speed = 0; return true; }
     const off = wrapAngle(Math.atan2(dx, -dz) - this.heading);
@@ -55,6 +58,12 @@ export class Person {
     const k = clamp(1.4 - d, 0, 1), s = Math.min(d, this.speed * dt), fx = Math.sin(this.heading) * (1 - k) + (dx / d) * k, fz = -Math.cos(this.heading) * (1 - k) + (dz / d) * k;
     this.pos.x += fx * s; this.pos.z += fz * s; this.pos.y = this.w.height(this.pos.x, this.pos.z);
     return false;
+  }
+  /** Si está dentro de una zona, sale deprisa por el lado más corto y luego se queda mirando. Devuelve true mientras se ocupa de ello. */
+  clearOff(dt: number) {
+    if (!this.civil) return false; this.wary = Math.max(0, this.wary - dt); const Z = Person.zones, q = Z.length ? inside(Z, this.pos.x, this.pos.z, this.wary > 0 ? 0.7 : 0) : null; if (!q) return false; this.wary = 1.2;
+    let ex = 0, ez = 0; for (const o of Z) { const e = out(o, this.pos.x, this.pos.z), k = Math.max(0, o.r + 1 - e.d); ex += e.x * k; ez += e.z * k; } const e = out(q, this.pos.x, this.pos.z), l = Math.hypot(ex, ez); if (l < 0.05) { ex = e.x; ez = e.z; } else { ex /= l; ez /= l; }
+    if (e.d > q.r + 0.55) { this.face(dt, Math.atan2(-e.x, e.z)); return true; } const c = this.civil; this.civil = false; this.act = 'stand'; this.go(dt, this.pos.x + ex * 3, this.pos.z + ez * 3, q.why === 'vehículo' ? 2.7 : 2.1, true); this.civil = c; this.w.push(this.pos, 0.3); this.pos.y = this.w.height(this.pos.x, this.pos.z); return true;
   }
   /** Últimos centímetros hasta el sitio exacto, para que al agarrar algo no haya un salto; true al quedar clavado. */
   settle(dt: number, x: number, z: number) { const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz), k = Math.min(1, 0.4 * dt / Math.max(1e-6, d)); this.pos.x += dx * k; this.pos.z += dz * k; this.pos.y = this.w.height(this.pos.x, this.pos.z); return d < 0.006; }

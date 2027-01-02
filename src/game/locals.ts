@@ -14,6 +14,7 @@ import type { World } from '../world/ground';
 import type { Act } from '../player/rig';
 import type { Outfit } from '../player/figure';
 import { onFoot, type Body } from './crowd';
+import type { Cones, Duty } from './safety';
 import { clothes, OPERATOR, Person, TEACHER, WORKER } from './people';
 
 /** parada: sitio, hacia dónde mira, qué hace y cuántos segundos. Sin segundos es un punto de paso */
@@ -42,9 +43,10 @@ export const ROLES: Role[] = [
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion();
 export class Local extends Person {
+  /** señalizando una carga */ duty: Duty | null = null;
   at = 0; t = 0; home = false; slide = new THREE.Vector3(); down = 0; tool: THREE.Mesh | null = null;
   private way: [number, number][] = []; private to = [1e9, 1e9]; private old = 0;
-  constructor(scene: THREE.Object3D, w: World, readonly role: Role) { super(scene, w, role.wear); this.fig.skis = false; this.resize(role.size); }
+  constructor(scene: THREE.Object3D, w: World, readonly role: Role) { super(scene, w, role.wear); this.civil = true; this.fig.skis = false; this.resize(role.size); }
   /** Va a un sitio rodeando mesas y esquieros. */
   walk(dt: number, x: number, z: number, v: number, pass = false) {
     if ((this.old -= dt) < 0 || Math.hypot(x - this.to[0], z - this.to[1]) > 0.4) { this.way = route(this.pos.x, this.pos.z, x, z); this.to = [x, z]; this.old = 4; }
@@ -68,6 +70,8 @@ export class Locals {
       const r = p.role, work = hour >= r.hours[0] && hour < r.hours[1], d = Math.hypot(p.pos.x - me.x, p.pos.z - me.z);
       if (p.slide.lengthSq() > 1e-4) { p.pos.x += p.slide.x * dt; p.pos.z += p.slide.z * dt; this.w.push(p.pos, 0.3); p.slide.multiplyScalar(Math.exp(-3.2 * dt)); p.pos.y = this.w.height(p.pos.x, p.pos.z); }
       if (p.down > 0) { p.down -= dt; p.speed = 0; p.act = p.down > 4.2 ? 'lie' : p.down > 2 ? 'hurt' : p.down > 0.8 ? 'kneel' : 'stand'; }
+      else if (p.duty && this.cones) this.warden(p, p.duty, dt);
+      else if (p.on && p.clearOff(dt)) p.act = 'stand';
       else if (p.home) { if (work) { p.home = false; p.on = true; p.at = 0; } else if (p.on && p.walk(dt, r.door[0], r.door[1], r.v) && (d > 70 || !seen(p, cam))) p.on = false; else p.act = 'stand'; }
       else if (!work) { p.home = true; p.act = 'stand'; }
       else if (r.with !== undefined) { // al lado del otro, sin pisarle; se para y charla con él
@@ -81,17 +85,28 @@ export class Locals {
       p.update(dt, cam, p.act === 'shovel' ? undefined : me); if (p.tool) this.carry(p);
     }
   }
+  /** conos para señalizar; los pone `Game` */ cones: Cones | null = null; /** sonido al dejar un cono */ onCone = (_x: number, _z: number) => {};
+  /** Encarga la señalización a quien esté más cerca y de servicio. */
+  assign(d: Duty, hour: number, far = 130) { const p = this.list.filter((q) => q.on && !q.home && !q.duty && q.down <= 0 && /Mantenimiento|apoyo|telesilla|accesos/.test(q.role.name) && hour >= q.role.hours[0] && hour < q.role.hours[1]).map((q) => ({ q, d: Math.hypot(q.pos.x - d.x, q.pos.z - d.z) })).sort((a, b) => a.d - b.d)[0]; if (!p || p.d > far) return null; p.q.duty = d; p.q.civil = false; p.q.act = 'stand'; return p.q; }
+  private warden(p: Local, d: Duty, dt: number) {
+    const C = this.cones!, face = (x: number, z: number) => p.face(dt, Math.atan2(x - p.pos.x, -(z - p.pos.z)));
+    if (d.phase === 'control') { p.act = 'stand'; if (d.t > 0 || p.walk(dt, d.post[0], d.post[1], 1.5)) { d.t += dt; face(2 * p.pos.x - d.x, 2 * p.pos.z - d.z); if (d.t % 9 > 6.4) p.act = 'point'; } return; }
+    const putting = d.phase === 'pone', i = putting ? d.k : d.spots.length - 1 - d.k, s = d.spots[i]; if (!s) { if (putting) { d.phase = 'control'; d.t = 0; } else { p.duty = null; p.civil = true; p.act = 'stand'; p.t = 0; } return; }
+    if (!putting && d.t <= 0 && !C.list[i].visible) { d.k++; return; } const a = Math.atan2(s[0] - d.x, -(s[1] - d.z)), x = s[0] + Math.sin(a) * 0.55, z = s[1] - Math.cos(a) * 0.55;
+    if (d.t <= 0) { p.act = 'stand'; if (p.walk(dt, x, z, 1.9)) d.t = 0.01; return; }
+    face(s[0], s[1]); p.act = 'kneel'; const was = d.t; d.t += dt; if (was < 1.0 && d.t >= 1.0) { if (putting) C.put(i, s[0], s[1]); else C.take(i); this.onCone(s[0], s[1]); } if (d.t > 1.5) { d.t = 0; d.k++; p.act = 'stand'; }
+  }
   /** la pala va en las manos al trabajar y al hombro al andar */
   private carry(p: Local) {
-    const t = p.tool!, B2 = p.fig.bones; t.visible = p.fig.root.visible && p.down <= 0; if (!t.visible) return; const k = p.size;
+    const t = p.tool!, B2 = p.fig.bones; t.visible = p.fig.root.visible && p.down <= 0 && !p.duty; if (!t.visible) return; const k = p.size;
     if (p.act === 'shovel') { A.copy(B2.handR.position).multiplyScalar(k).add(p.pos); B.copy(B2.handL.position).multiplyScalar(k).add(p.pos); const d = A.clone().sub(B).normalize(); t.quaternion.setFromUnitVectors(UP, d); Q.setFromAxisAngle(UP, -p.heading); t.quaternion.multiply(Q); t.position.copy(A).addScaledVector(d, -1.18); return; }
     const s = Math.sin(p.heading), c = -Math.cos(p.heading); A.copy(B2.handR.position).multiplyScalar(k).add(p.pos); t.quaternion.setFromAxisAngle(UP, -p.heading).multiply(Q.setFromAxisAngle(A.clone().set(1, 0, 0), -1.35)); B.set(0, 0.72, 0).applyQuaternion(t.quaternion); t.position.copy(A).sub(B); void s; void c;
   }
   bodies(me: { x: number; z: number }, out: Body[]) {
     if (this.on) for (const p of this.list) { if (!p.on || Math.hypot(p.pos.x - me.x, p.pos.z - me.z) > 90) continue; out.push({ x: p.pos.x, y: p.pos.y, z: p.pos.z, vx: Math.sin(p.heading) * p.speed + p.slide.x, vz: -Math.cos(p.heading) * p.speed + p.slide.z, r: 0.27, m: 78, who: p, shift: (x, z) => { p.pos.x += x; p.pos.z += z; p.pos.y = this.w.height(p.pos.x, p.pos.z); }, hit: (x, z) => { p.slide.x += x * 0.8; p.slide.z += z * 0.8; if (onFoot(Math.hypot(x, z)) === 'cae' && p.down <= 0) p.down = 6.5; } }); }
   }
-  save() { return this.list.map((p) => ({ x: p.pos.x, z: p.pos.z, h: p.heading, at: p.at, t: p.t, home: p.home, on: p.on })); }
-  restore(a?: ReturnType<Locals['save']>) { this.list.forEach((p, i) => { const s = a?.[i]; if (!s) return; p.place(s.x, s.z, s.h); p.at = Math.min(s.at, Math.max(0, p.role.round.length - 1)); p.t = s.t; p.home = s.home; p.on = s.on; p.down = 0; p.slide.set(0, 0, 0); }); }
+  save() { return this.list.map((p) => ({ duty: p.duty ? (JSON.parse(JSON.stringify(p.duty)) as Duty) : undefined, x: p.pos.x, z: p.pos.z, h: p.heading, at: p.at, t: p.t, home: p.home, on: p.on })); }
+  restore(a?: ReturnType<Locals['save']>) { this.list.forEach((p, i) => { const s = a?.[i]; if (!s) return; p.place(s.x, s.z, s.h); p.at = Math.min(s.at, Math.max(0, p.role.round.length - 1)); p.t = s.t; p.home = s.home; p.on = s.on; p.down = 0; p.slide.set(0, 0, 0); p.duty = s.duty ? JSON.parse(JSON.stringify(s.duty)) : null; p.civil = !p.duty; }); }
 }
 const F = new THREE.Vector3();
 /** ¿lo está viendo la cámara? */

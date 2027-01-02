@@ -23,6 +23,7 @@ export class Ambulance {
   state: State = 'fuera'; readonly pos = new THREE.Vector3(); heading = 0; speed = 0;
   /** cambia al pararse o arrancar: la sombra fija se rehace */ stamp = 0;
   /** 0..1 pedido para cada puerta trasera, derecha e izquierda */ readonly want: [number, number] = [0, 0]; /** alguien trabaja o viaja en la parte de atrás */ care = false;
+  /** gente delante: frena y espera a que se aparten */ people: () => { x: number; z: number }[] = () => []; /** segundos detenida por alguien */ held = 0;
   readonly driver: Person;
   private s = 0; private pitch = 0; private roll = 0; private y = 0; private dive = 0; private hands: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private eye = new THREE.Vector3(); private q = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0); private hush = 0; private swing: [number, number] = [0, 0];
   constructor(scene: THREE.Object3D, private w: World, readonly van: Van) { this.driver = new Person(scene, w, CREW); this.driver.on = false; van.root.visible = false; }
@@ -52,7 +53,8 @@ export class Ambulance {
       const rest = this.state === 'llega' ? this.left : 1e9; want = 12.5;
       for (let k = 0; k <= 22; k += 2) want = Math.min(want, Math.sqrt(2.1 / Math.max(1e-3, Math.abs(r.bend(this.s + k))) + 2 * 1.5 * k)); // frena antes de la curva
       want = Math.min(want, Math.sqrt(2 * 1.25 * Math.max(0, rest)) + (rest > 0.05 ? 0.12 : 0)); if (this.hush > 0) { if (Math.max(...v.doors) < 0.03) this.hush -= dt; want = 0; }
-      this.speed = Math.max(0, this.speed + clamp(want - this.speed, -3.2 * dt, 1.5 * dt)); this.s += this.speed * dt; this.track(r);
+      let gap = 1e9; { const s = Math.sin(this.heading), c = -Math.cos(this.heading), far = 7 + this.speed * 2.6; for (const q of this.people()) { const dx = q.x - this.pos.x, dz = q.z - this.pos.z, f = dx * s + dz * c; if (f < 1 || f > far + 3) continue; /* por la trazada, no en línea recta */ const e = r.at(Math.min(r.len - 0.01, this.s + f + VAN.rear)); if (Math.hypot(q.x - e[0], q.z - e[1]) < 1.75) gap = Math.min(gap, f - 3.4); } } const stop = Math.sqrt(2 * 2.8 * Math.max(0, gap - 1.6)); this.held = stop < 0.6 ? this.held + dt : 0; want = Math.min(want, stop);
+      this.speed = Math.max(0, this.speed + clamp(want - this.speed, (stop < this.speed ? -6 : -3.2) * dt, 1.5 * dt)); this.s += this.speed * dt; this.track(r);
       v.steer = damp(v.steer, Math.atan(r.bend(this.s) * 4.25), 5, dt); v.roll += this.speed * dt / VAN.wheel;
       if (this.state === 'llega' && rest < 0.06) { this.state = 'parada'; this.speed = 0; this.stamp++; }
       if (this.state === 'sale' && this.s >= OUT.len - 2.5) { this.reset(); return; }
