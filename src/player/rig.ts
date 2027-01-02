@@ -14,7 +14,7 @@ import type { Body } from './climb';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = () => new THREE.Quaternion();
 const UP = V(0, 1, 0), FWD = V(0, 0, -1), XAX = V(1, 0, 0);
-type Ground = { height(x: number, z: number): number; normal(x: number, z: number, o: THREE.Vector3, e?: number): THREE.Vector3 };
+type Ground = { height(x: number, z: number, y?: number): number; normal(x: number, z: number, o: THREE.Vector3, e?: number): THREE.Vector3 };
 
 /** Cuaternión que lleva (dir0, hint0) a (dir, hint). */
 const _m = new THREE.Matrix4(), _x = V(), _y = V(), _z = V(), _q0 = Q(), _q1 = Q();
@@ -302,7 +302,7 @@ export class Rig {
     this.origin.set(w.pos.x, w.pos.y, w.pos.z);
     p.turn(_q1.setFromAxisAngle(UP, -w.heading));
     if (w.tilt) p.turn(w.tilt);
-    else if ((act === 'lie' || act === 'hurt') && Math.abs(w.pos.y - this.field.height(w.pos.x, w.pos.z)) < 0.25) p.turn(_q1.setFromUnitVectors(UP, this.field.normal(w.pos.x, w.pos.z, _slope, 0.8))); // tumbado sigue la ladera
+    else if ((act === 'lie' || act === 'hurt') && Math.abs(w.pos.y - this.field.height(w.pos.x, w.pos.z, w.pos.y)) < 0.25) p.turn(_q1.setFromUnitVectors(UP, this.field.normal(w.pos.x, w.pos.z, _slope, 0.8))); // tumbado sigue la ladera
     if (w.hands) for (const i of [0, 1]) p.hand[i].lerp(_h.copy(w.hands[i]).sub(this.origin).divideScalar(K), w.hold ?? 1);
     // ---- apoyo fijo: el pie que pisa se queda clavado; el que vuela corrige hasta su sitio
     const free = !w.tilt && (act === 'stand' || act === 'talk' || act === 'shovel' || act === 'radio' || act === 'wave' || act === 'point');
@@ -325,7 +325,7 @@ export class Rig {
       F.x += g.off.x; F.z += g.off.z; const a = clamp(g.dy, -0.7, 0.7); if (Math.abs(a) > 0.002) { _q0.setFromAxisAngle(UP, -a); p.fq[i].premultiply(_q0); p.knee[i].applyQuaternion(_q1.setFromAxisAngle(UP, -a * 0.6)); }
     }
     // los pies pisan el terreno real
-    if (act !== 'lie' && act !== 'sit' && act !== 'mesa' && act !== 'reposa' && act !== 'silla' && !w.tilt) for (const i of [0, 1]) p.foot[i].y += clamp((this.field.height(w.pos.x + p.foot[i].x * K, w.pos.z + p.foot[i].z * K) - w.pos.y) / K, -0.35, 0.35);
+    if (act !== 'lie' && act !== 'sit' && act !== 'mesa' && act !== 'reposa' && act !== 'silla' && !w.tilt) for (const i of [0, 1]) p.foot[i].y += clamp((this.field.height(w.pos.x + p.foot[i].x * K, w.pos.z + p.foot[i].z * K, w.pos.y) - w.pos.y) / K, -0.35, 0.35);
     this.m.root.position.copy(this.origin);
     const on = act === 'silla' && (w.skis ?? true); this.solve(on, on);
   }

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { shader, SHADOWS, SNOW } from '../shaders';
 
 /** Materiales del sombreador común. */
-export const M = { paint: 0, boards: 1, planks: 2, concrete: 3, metal: 4, snow: 5, light: 6, fabric: 7, sign: 8, floor: 9, gloss: 10, stone: 11, glass: 12, rubber: 13, plaster: 14, heli: 15, sled: 16 } as const;
+export const M = { paint: 0, boards: 1, planks: 2, concrete: 3, metal: 4, snow: 5, light: 6, fabric: 7, sign: 8, floor: 9, gloss: 10, stone: 11, glass: 12, rubber: 13, plaster: 14, heli: 15, sled: 16, /** ventana con habitación simulada: uv en metros, color = (semilla, ancho/4, alto/4) */ room: 17 } as const;
 export type P3 = [number, number, number];
 export interface Aabb { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
 type Uv = [number, number, number, number];
@@ -36,6 +36,8 @@ export class Builder {
     this.vert(b, n, col, mat, [u1, v0]); this.vert(c, n, col, mat, [u1, v1]); this.vert(d, n, col, mat, [u0, v1]);
     this.ix.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
+  /** ventana con habitación simulada, antihoraria desde fuera */
+  room(a: P3, b: P3, c: P3, d: P3, seed: number) { const w = Math.hypot(b[0] - a[0], b[2] - a[2]), h = d[1] - a[1]; this.quad(a, b, c, d, M.room, new THREE.Color().setRGB(seed, Math.min(1, w / 4), Math.min(1, h / 4), THREE.LinearSRGBColorSpace).getHex(), [0, 0, w, h]); }
   box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: number, col: number, solid = false, skip = '') {
     const s = (k: string) => !skip.includes(k);
     if (s('t')) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], mat, col);
@@ -135,18 +137,18 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
     transparent: !!o.glass, depthWrite: !o.glass,
     defines: { ...(o.inst ? { INST: 1 } : {}), ...(o.glass ? { PANE: 1 } : {}) },
     vertex: /* glsl */ `
-      attribute vec4 aC; varying vec3 vW, vN, vL, vLN, vC; varying vec2 vU; flat varying int vM;
+      attribute vec4 aC; varying vec3 vW, vN, vL, vLN, vC; varying vec2 vU; flat varying int vM; flat varying float vI;
       void main(){
         mat4 mm = modelMatrix;
         #ifdef INST
           mm = modelMatrix * instanceMatrix;
         #endif
         vec4 w = mm * vec4(position, 1.0);
-        vW = w.xyz; vN = mat3(mm) * normal; vL = position; vLN = normal; vC = aC.rgb; vU = uv; vM = int(aC.a + 0.5);
+        vW = w.xyz; vN = mat3(mm) * normal; vL = position; vLN = normal; vC = aC.rgb; vU = uv; vM = int(aC.a + 0.5); vI = vM >= 32 ? 1.0 : 0.0; if (vM >= 32) vM -= 32;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragment: SHADOWS + SNOW + /* glsl */ `
-      varying vec3 vW, vN, vL, vLN, vC; varying vec2 vU; flat varying int vM; uniform sampler2D uSign, uAo; uniform vec4 uAoR[3]; uniform int uAoN;
+      varying vec3 vW, vN, vL, vLN, vC; varying vec2 vU; flat varying int vM; flat varying float vI; uniform sampler2D uSign, uAo; uniform vec4 uAoR[3]; uniform int uAoN;
       float floorAo(vec3 p){ for (int i = 0; i < 3; i++) { if (i >= uAoN) break; vec2 q = (p.xz - uAoR[i].xy) * uAoR[i].zw; if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) return texture2D(uAo, vec2(q.x, (clamp(q.y, 0.003, 0.997) + float(i)) / float(uAoN))).r; } return 1.0; }
       // reflejo borroso de las luminarias del techo en suelos y superficies pulidas
       float bars(vec3 p, vec3 R, float rough){ if (R.y < 0.08) return 0.0; float t = (uInMax.y - 0.30 - p.y) / R.y; vec2 q = p.xz + R.xz * t - uInMin.xz - vec2(2.22, 1.82); q -= vec2(4.4, 3.6) * floor(q / vec2(4.4, 3.6) + 0.5); float w = 0.05 + rough * t; vec2 a = smoothstep(vec2(0.6, 0.09) + w, vec2(0.6, 0.09) - w * 0.6, abs(q)); return a.x * a.y * min(1.0, 0.16 / w + 0.12); }
@@ -185,7 +187,7 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
         } else if (vM == 3) { alb *= 0.80 + 0.28 * n1 + 0.16 * (n2 - 0.5); }
         else if (vM == 4) { alb *= 0.82 + 0.30 * n2; gl = 0.42; spec = 0.13; }
         else if (vM == 7) { alb *= 0.84 + 0.26 * n2; vec2 wv = q * 1500.0; float wa = max(fwidth(wv.x), fwidth(wv.y)); alb *= 1.0 + 0.16 * sin(wv.x) * sin(wv.y) * (1.0 - smoothstep(0.8, 2.6, wa)); }
-        else if (vM == 8) { vec4 t = texture2D(uSign, vU); alb = pow(t.rgb, vec3(2.2)); gl = 0.12; }
+        else if (vM == 8) { vec4 t = texture2D(uSign, vU); alb = pow(t.rgb, vec3(2.2)); gl = 0.12; emi = 0.55 * smoothstep(0.2, 0.7, uNight) * uLampK; }
         else if (vM == 9) {
           vec2 t = fract(q / 0.60) - 0.5; float j = max(groove(abs(t.x) - 0.5, 0.008), groove(abs(t.y) - 0.5, 0.008));
           float id9 = texture2D(uNoise, floor(q / 0.60) * 0.137 + 0.31).r; vec3 mt = texture2D(uNoise, q * 1.9 + id9 * 3.0).rgb;
@@ -236,6 +238,20 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
           float dirt = smoothstep(0.60, 0.36, y) * smoothstep(0.38, 0.66, n1 * 0.6 + n2 * 0.5); alb = mix(alb, vec3(0.55, 0.57, 0.60), dirt * 0.7); gl *= 1.0 - 0.8 * dirt;
           alb *= 0.90 + 0.16 * n2;
         }
+        else if (vM == 17) { // habitación detrás del cristal: se traza el rayo dentro de una caja, sin geometría
+          vec2 sz = vC.gb * 4.0; float sd = vC.r, nt = smoothstep(0.25, 0.7, uNight); vec3 d = -V, T = normalize(cross(vec3(0.0, 1.0, 0.0), N)), D = vec3(dot(d, T), d.y, max(-dot(d, N), 1e-3)), p = vec3(vU, 0.0);
+          vec3 lo = vec3(-0.6, -0.95, -0.01), hi = vec3(sz.x + 0.6, sz.y + 0.35, 3.8), t3 = (mix(lo, hi, step(0.0, D)) - p) / (sign(D) * max(abs(D), vec3(1e-4))); float tt = min(t3.x, min(t3.y, t3.z)); vec3 h = p + D * tt;
+          float s2 = fract(sd * 17.31), s3 = fract(sd * 43.7), lit = step(s2, 0.62) * nt; vec3 wl = mix(vec3(0.52, 0.45, 0.36), vec3(0.42, 0.44, 0.44), s3);
+          vec3 rc = tt == t3.z ? wl * (abs(h.x - sz.x * (0.3 + 0.4 * s2)) < 0.42 && abs(h.y - 1.05) < 0.28 ? 0.45 : 1.0) : tt == t3.y ? (D.y < 0.0 ? vec3(0.24, 0.16, 0.10) : vec3(0.7)) : wl * 0.85;
+          // mueble a media sala y lámpara
+          float tb = 2.3 / D.z; vec3 k = p + D * tb; if (tb < tt && k.y < -0.28 + 0.34 * step(abs(k.x - sz.x * s3), 0.5) && abs(k.x - sz.x * 0.5) < 0.9 + 0.4 * s3) { rc = mix(vec3(0.20, 0.10, 0.07), vec3(0.25, 0.27, 0.30), step(0.5, s3)); tt = tb; h = k; }
+          float fall = 1.0 / (1.0 + 0.5 * dot(h - vec3(sz.x * 0.5, 1.2, 1.7), h - vec3(sz.x * 0.5, 1.2, 1.7)));
+          vec3 rm = rc * (uDayK * 0.22 * exp(-h.z * 0.35) + vec3(2.5, 1.75, 1.02) * lit * fall * 2.0 * uLampK + vec3(0.02, 0.025, 0.04) * uLampK);
+          float cw = sz.x * (0.10 + 0.17 * s3), cur = step(min(vU.x, sz.x - vU.x), cw); vec3 cc = mix(vec3(0.62, 0.58, 0.50), vec3(0.34, 0.12, 0.09), step(0.72, s2)) * (0.78 + 0.22 * sin(vU.x * 62.0));
+          rm = mix(rm, cc * (uDayK * 0.42 + vec3(1.3, 0.9, 0.55) * lit * 0.62 * uLampK), cur); float fr = 0.05 + 0.95 * pow(1.0 - abs(dot(N, V)), 4.0);
+          vec3 R0 = reflect(-V, N); rm = mix(rm, envi(R0, 0.0, vW), clamp(0.10 + fr * 0.8, 0.0, 0.9)) + uSunCol * pow(max(dot(R0, uSunDir), 0.0), 500.0) * 3.0;
+          gl_FragColor = vec4(grade(applyFog(rm, vW)), 1.0); return;
+        }
         if (vM == 6) { gl_FragColor = vec4(grade(applyFog(vC * 5.5 * uLampK, vW)), 1.0); return; }
 
         float occ = 1.0;
@@ -246,10 +262,14 @@ export function structMaterial(sign: THREE.Texture | null, o: { inst?: boolean; 
         if (vLN.y > 0.9 && (vM == 9 || vM == 2 || vM == 3 || vM == 13)) { float fa = floorAo(vW); occ *= fa; if (ins > 0.5 && vM == 2) gl = 0.16; }
         float nl = max(dot(N, uSunDir), 0.0);
         vec3 amb = mix(mix(uBounce * 0.98, uSkyCol * 0.80, N.y * 0.5 + 0.5), lampLight(vW, N), ins) * occ + (uLampN > 0 || uHead.w > 0.0 || uFloodK.x + uFloodK.y + uFloodK.z + uFloodK.w > 0.001 ? lamps(vW, N) * (1.0 - ins) : vec3(0.0));
+        if (vI > 0.5) { // interiores de los edificios: luz propia de techo en retícula de 4 m, rincones y algo de día
+          vec2 gq = (fract(vW.xz / 4.0) - 0.5) * 4.0; float pool = exp(-dot(gq, gq) * 0.30);
+          amb = uLampK * vec3(1.42, 1.24, 1.00) * (0.50 + 0.16 * N.y + (0.30 + 0.34 * max(N.y, 0.0)) * pool) + uDayK * vec3(0.16, 0.19, 0.24) + lamps(vW, N) * 0.8; sh *= smoothstep(45.0, 28.0, dist);
+        }
         vec3 c = alb * (uSunCol * nl * sh + amb);
-        vec3 H = normalize(V + uSunDir), R = reflect(-V, N); float fr = pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        c += alb * emi; vec3 H = normalize(V + uSunDir), R = reflect(-V, N); float fr = pow(1.0 - max(dot(N, V), 0.0), 5.0);
         c += uSunCol * sh * nl * gl * pow(max(dot(N, H), 0.0), mix(12.0, 260.0, gl)) * mix(0.6, 5.0, gl);
-        c += envi(R, ins, vW) * mix(vec3(1.0), alb * 2.0, vM == 4 ? 0.7 : 0.0) * (spec + gl * 0.75 * fr) * occ;
+        c += envi(R, max(ins, vI), vW) * mix(vec3(1.0), alb * 2.0, vM == 4 ? 0.7 : 0.0) * (spec + gl * 0.75 * fr) * occ;
         if (ins > 0.5 && gl > 0.1) c += vec3(2.6, 2.2, 1.7) * uLampK * bars(vW, R, mix(0.42, 0.05, gl) + 0.10 * n1) * (0.11 + 0.8 * fr) * (0.5 + gl) * occ;
         gl_FragColor = vec4(grade(applyFog(c, vW)), 1.0);
         #endif

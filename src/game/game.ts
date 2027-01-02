@@ -26,6 +26,8 @@ import { Cross, MARK } from './cross';
 import { Medkit, type Option as Care } from './medkit';
 import type { Craft } from '../world/smurd';
 import { VAN, VAN_AXIS, type Van } from '../world/van';
+import type { buildHospital, buildHQ } from '../world/center';
+import type { Ways } from './ways';
 import { Heli, HELI_TEXT } from './heli';
 import { Boarding } from './boarding';
 import { Ambulance } from './ambulance';
@@ -55,7 +57,7 @@ import { Lift, type Step } from './lift';
 type Mode = 'walk' | 'ski' | 'drive' | 'fly' | 'ride';
 interface Action { x: number; z: number; r: number; label: string; run(): void; hold?: number; act?: Act; modes?: Mode[]; prio?: number; face?: boolean }
 type Script = Generator<void, void, void>;
-export interface Deps { infra: Infra; world: World; scene: THREE.Scene; input: Input; sound: Sound; hud: Hud; chase: ChaseCamera; phys: SkierPhysics; rig: Rig; model: Figure; tracks: Tracks; spray: Spray; base: ReturnType<typeof buildBase>; craft: Craft; van: Van; /** visitantes simulados */ people: number; day: Day }
+export interface Deps { infra: Infra; world: World; scene: THREE.Scene; input: Input; sound: Sound; hud: Hud; chase: ChaseCamera; phys: SkierPhysics; rig: Rig; model: Figure; tracks: Tracks; spray: Spray; base: ReturnType<typeof buildBase>; craft: Craft; van: Van; /** visitantes simulados */ people: number; day: Day; hq: ReturnType<typeof buildHQ>; hosp: ReturnType<typeof buildHospital>; ways: Ways }
 
 const DOORSTEP = { x: 44.4, z: AID.z }; // camilla ante las puertas del puesto médico
 const PICKUP = { x: 13.6, z: -1289 }; // detrás de la ambulancia

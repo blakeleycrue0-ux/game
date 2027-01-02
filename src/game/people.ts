@@ -41,7 +41,7 @@ export class Person {
   on = true; /** sentado en la silla, con esquís o con tabla */ skis = true;
   /** segundos que lleva en la misma postura y a la vista */ still = 0; private posture: Act = 'stand'; private posed = false; private hold = 0; /** agachado a la vista: nunca de golpe */ private crouch = 0; /** lo que le falta a cada mano para llegar a un agarre nuevo */ private slip: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private last: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   constructor(scene: THREE.Object3D, private w: World, outfit: Outfit) { this.fig = new Figure(outfit); this.rig = new Rig(this.fig, w); this.rig.poles = false; scene.add(this.fig.root); this.fig.root.visible = false; }
-  place(x: number, z: number, h: number, act: Act = 'stand') { this.pos.set(x, this.w.height(x, z), z); this.heading = h; this.act = act; this.speed = 0; this.tilt = null; this.hands = null; this.low = 0; this.on = true; this.wrap = null; this.yaw = 0; this.posed = false; return this; }
+  place(x: number, z: number, h: number, act: Act = 'stand', y?: number) { this.pos.set(x, this.w.height(x, z, y), z); this.heading = h; this.act = act; this.speed = 0; this.tilt = null; this.hands = null; this.low = 0; this.on = true; this.wrap = null; this.yaw = 0; this.posed = false; return this; }
   /** Gira sobre el sitio sin prisa, con pasos. */
   face(dt: number, h: number) { const a = wrapAngle(h - this.heading); this.yaw += (clamp(a * 3, -1.9, 1.9) - this.yaw) * Math.min(1, dt * 7); this.heading = wrapAngle(this.heading + this.yaw * dt); this.speed += (0 - this.speed) * Math.min(1, dt * 8); }
   private yaw = 0;
@@ -56,17 +56,17 @@ export class Person {
     this.speed += clamp(want - this.speed, -3.4 * dt, 1.9 * dt);
     // el avance sigue a la mirada; muy cerca va derecho al punto para no orbitarlo
     const k = clamp(1.4 - d, 0, 1), s = Math.min(d, this.speed * dt), fx = Math.sin(this.heading) * (1 - k) + (dx / d) * k, fz = -Math.cos(this.heading) * (1 - k) + (dz / d) * k;
-    this.pos.x += fx * s; this.pos.z += fz * s; this.pos.y = this.w.height(this.pos.x, this.pos.z);
+    this.pos.x += fx * s; this.pos.z += fz * s; this.pos.y = this.w.height(this.pos.x, this.pos.z, this.pos.y);
     return false;
   }
   /** Si está dentro de una zona, sale deprisa por el lado más corto y luego se queda mirando. Devuelve true mientras se ocupa de ello. */
   clearOff(dt: number) {
     if (!this.civil) return false; this.wary = Math.max(0, this.wary - dt); const Z = Person.zones, q = Z.length ? inside(Z, this.pos.x, this.pos.z, this.wary > 0 ? 0.7 : 0) : null; if (!q) return false; this.wary = 1.2;
     let ex = 0, ez = 0; for (const o of Z) { const e = out(o, this.pos.x, this.pos.z), k = Math.max(0, o.r + 1 - e.d); ex += e.x * k; ez += e.z * k; } const e = out(q, this.pos.x, this.pos.z), l = Math.hypot(ex, ez); if (l < 0.05) { ex = e.x; ez = e.z; } else { ex /= l; ez /= l; }
-    if (e.d > q.r + 0.55) { this.face(dt, Math.atan2(-e.x, e.z)); return true; } const c = this.civil; this.civil = false; this.act = 'stand'; this.go(dt, this.pos.x + ex * 3, this.pos.z + ez * 3, q.why === 'vehículo' ? 2.7 : 2.1, true); this.civil = c; this.w.push(this.pos, 0.3); this.pos.y = this.w.height(this.pos.x, this.pos.z); return true;
+    if (e.d > q.r + 0.55) { this.face(dt, Math.atan2(-e.x, e.z)); return true; } const c = this.civil; this.civil = false; this.act = 'stand'; this.go(dt, this.pos.x + ex * 3, this.pos.z + ez * 3, q.why === 'vehículo' ? 2.7 : 2.1, true); this.civil = c; this.w.push(this.pos, 0.3); this.pos.y = this.w.height(this.pos.x, this.pos.z, this.pos.y); return true;
   }
   /** Últimos centímetros hasta el sitio exacto, para que al agarrar algo no haya un salto; true al quedar clavado. */
-  settle(dt: number, x: number, z: number) { const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz), k = Math.min(1, 0.4 * dt / Math.max(1e-6, d)); this.pos.x += dx * k; this.pos.z += dz * k; this.pos.y = this.w.height(this.pos.x, this.pos.z); return d < 0.006; }
+  settle(dt: number, x: number, z: number) { const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz), k = Math.min(1, 0.4 * dt / Math.max(1e-6, d)); this.pos.x += dx * k; this.pos.z += dz * k; this.pos.y = this.w.height(this.pos.x, this.pos.z, this.pos.y); return d < 0.006; }
   update(dt: number, cam: THREE.Camera, eye?: { x: number; z: number }) {
     if (!this.on) { this.fig.root.visible = false; return; }
     this.fig.root.position.copy(this.pos); this.rig.poles = false;

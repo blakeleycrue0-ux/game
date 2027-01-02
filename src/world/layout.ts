@@ -90,7 +90,17 @@ export const CHAIR_BOT: Pad = { ...pad(219, -1030, 14, 14, 15, 211, -1026), gx: 
 /** centro de la polea de cada estación */
 export const CHAIR = { top: { x: 262, z: -296 }, bot: { x: 222, z: -1033 } };
 export const chairX = (z: number) => lerp(CHAIR.top.x, CHAIR.bot.x, (CHAIR.top.z - z) / (CHAIR.top.z - CHAIR.bot.z));
-export const PADS = [BASE, ANNEX, AID, LIFT_TOP, LIFT_BOT, STN, CHAIR_TOP, CHAIR_BOT];
+/** edificio central de la base: tres plantas, al este del ala norte */
+export const HQ = pad(-22, 73, 15, 11, 12, -18, 32);
+/** pueblo al pie de las pistas: plaza, hoteles y comercios; al otro lado de la carretera, el aparcamiento */
+export const TOWN = pad(119, -1252, 43, 46, 24, 96, -1268);
+export const PARKING = pad(112, -1346, 34, 17, 12, 100, -1346);
+/** hospital comarcal, carretera arriba */
+export const HOSP = pad(322, -1349, 25, 15, 12, 322, -1330);
+export const PADS = [BASE, ANNEX, HQ, AID, LIFT_TOP, LIFT_BOT, STN, CHAIR_TOP, CHAIR_BOT, TOWN, PARKING, HOSP];
+/** accesos rodados: de la carretera a la plaza, al aparcamiento y al hospital */
+export const DRIVES: [number, number, number, number, number][] = [[101, -1312, 101, -1292, 4.2], [101, -1318, 101, -1334, 4.2], [150, -1317, 150, -1292, 3.6], [309, -1324, 309, -1340, 4.4], [70, -1254, 82, -1254, 3.4]];
+export const driveAt = (x: number, z: number) => { let e = 1e9; if (z > -1240 || x < 60) return e; for (const [a, b, c, d, h] of DRIVES) { const dx = c - a, dz = d - b, t = clamp01(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)); e = Math.min(e, Math.hypot(a + dx * t - x, b + dz * t - z) - h); } return e; };
 export const padY = (p: Pad, x: number) => p.y + (x - p.x) * (p.gx ?? 0);
 const padDist = (p: Pad, x: number, z: number) => {
   const a = Math.abs(x - p.x) - p.hx, b = Math.abs(z - p.z) - p.hz;
@@ -152,7 +162,7 @@ export function surfaceAt(x: number, z: number, out: Surface): Surface {
   for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 30 && Math.abs(z - p.z) < p.hz + 30) e = Math.min(e, padDist(p, x, z) - 1.5);
   if (Math.abs(x - TERRACE.x) < 40 && Math.abs(z - TERRACE.z) < 40) e = Math.min(e, padDist(TERRACE, x, z) - 1 + noise2(x * 0.2, z * 0.2) * 0.8);
   const rd = roadAt(x, z).d - 3.5; if (rd < 40) e = Math.min(e, rd + noise2(x * 0.09, z * 0.09) * 0.5);
-  out.main = e; if (carved) for (const h of runsNear(x, z)) e = Math.min(e, h.d - h.h + noise2(x * 0.1 + 7, z * 0.1) * 0.8);
+  e = Math.min(e, driveAt(x, z)); out.main = e; if (carved) for (const h of runsNear(x, z)) e = Math.min(e, h.d - h.h + noise2(x * 0.1 + 7, z * 0.1) * 0.8);
   out.edge = e;
   out.groom = smoothstep(0.9, -0.9, e);
   return out;
@@ -242,6 +252,7 @@ const tmp: Surface = { groom: 0, edge: 0, main: 0 };
   const e = ROAD[0]; for (const p of ROAD) if (p.x > 90) { const t = (p.x - 90) / (e.x - 90); p.y = lerp(p.y, lerp(-3.3, e.y, t), 0.5 * smoothstep(0, 0.3, t)); }
 }
 for (const p of PADS) p.y = naturalHeight(p.ax, p.az, tmp);
+TOWN.y = -0.7; PARKING.y = -2.9; HQ.y = BASE.y; HOSP.y = roadAt(322, -1322).y;
 { const A = TERRACE, h = (a: number, b: number) => naturalHeight(A.x + a, A.z + b, tmp); let n = 0, y = 0, gx = 0, gz = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const q = h(i * 6, j * 6); n++; y += q; gx += q * i * 6; gz += q * j * 6; } gx /= 1800; gz /= 1800; const k = Math.min(1, 0.05 / Math.hypot(gx, gz)); A.y = y / n; A.gx = gx * k; A.gz = gz * k; }
 { const L = LEDGE, h = (a: number, b: number) => naturalHeight(L.x + a, L.z + b, tmp), gx = (h(9, 0) - h(-9, 0)) / 18, gz = (h(0, 9) - h(0, -9)) / 18, k = Math.min(1, 0.085 / Math.hypot(gx, gz)); L.gx = gx * k; L.gz = gz * k; L.y = (h(0, 0) * 2 + h(9, 0) + h(-9, 0) + h(0, 9) + h(0, -9)) / 6; }
 

@@ -35,7 +35,7 @@ export class Day {
   light(eye: THREE.Vector3, head: { x: number; y: number; z: number; yaw: number; on: boolean }) {
     const L = G.uLamps.value as THREE.Vector4[], n = this.night, on = smoothstep(0.12, 0.45, n), exp = 0.40 / G.uExpo.value;
     this.near.length = 0; for (const l of this.lamps) if ((l.x - eye.x) ** 2 + (l.z - eye.z) ** 2 < 110 * 110) this.near.push(l);
-    this.near.sort((a, b) => (a.x - eye.x) ** 2 + (a.z - eye.z) ** 2 - (b.x - eye.x) ** 2 - (b.z - eye.z) ** 2);
+    const far = (l: Lamp) => (l.x - eye.x) ** 2 + (l.z - eye.z) ** 2 + 6 * Math.max(0, Math.abs(l.y - eye.y) - 2) ** 2; this.near.sort((a, b) => far(a) - far(b));
     let c = 0; for (let i = 0; i < 8; i++) { const l = this.near[i], p = l ? l.p * Math.max(l.day, on) * exp : 0; if (p > 0) L[c++].set(l.x, l.y, l.z, p); }
     for (let i = c; i < 8; i++) L[i].w = 0;
     G.uLampN.value = c; G.uLampK.value = exp;

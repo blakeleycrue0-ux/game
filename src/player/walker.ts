@@ -9,7 +9,7 @@ export class Walk {
   pos = new Vec(); vel = new Vec();
   heading = 0; speed = 0; yaw = 0; act: Act = 'stand'; look = 0; low = 0; private wind = 1; /** arrastra algo: va más despacio */ drag = 0; /** lo que agarran las manos */ hands: [Vector3, Vector3] | null = null; hold = 0; /** de rodillas: giro e inclinación del torso */ turn = 0; bow = 0;
   constructor(private w: World, private near: (x: number, z: number) => Obstacle[] | undefined) {}
-  place(x: number, z: number, heading: number) { this.pos.set(x, this.w.height(x, z), z); this.vel.set(0, 0, 0); this.heading = heading; this.speed = this.yaw = 0; this.act = 'stand'; }
+  place(x: number, z: number, heading: number, y?: number) { this.pos.set(x, this.w.height(x, z, y), z); this.vel.set(0, 0, 0); this.heading = heading; this.speed = this.yaw = 0; this.act = 'stand'; }
 
   /** `mx,mz`: dirección deseada en mundo, módulo 0..1. */
   step(dt: number, mx: number, mz: number, run: boolean, sprint = false, low = false) {
@@ -23,7 +23,7 @@ export class Walk {
     if (this.drag) top = Math.min(top, 1.9) * (1 - this.drag);
     // cuesta arriba o en nieve honda cuesta
     const ux = m > 0.01 ? mx / m : 0, uz = m > 0.01 ? mz / m : 0;
-    const g = (this.w.height(this.pos.x + ux, this.pos.z + uz) - this.w.height(this.pos.x, this.pos.z));
+    const g = (this.w.height(this.pos.x + ux * 0.5, this.pos.z + uz * 0.5, this.pos.y) - this.w.height(this.pos.x, this.pos.z, this.pos.y)) * 2;
     top *= (1 - 0.42 * powder) * clamp(1 - Math.max(0, g) * 1.1 - Math.max(0, -g - 0.3) * 0.5, 0.3, 1);
     // se gira con los pies: el cuerpo encara primero y avanza hacia donde mira; corriendo la vuelta es más abierta
     let off = 0;
@@ -40,7 +40,7 @@ export class Walk {
       const dx = this.pos.x - o.x, dz = this.pos.z - o.z, R = o.r + 0.28, d = Math.hypot(dx, dz) || 1e-3;
       if (d < R) { this.pos.x = o.x + (dx / d) * R; this.pos.z = o.z + (dz / d) * R; }
     }
-    this.pos.y = damp(this.pos.y, this.w.height(this.pos.x, this.pos.z), 22, dt);
+    this.pos.y = damp(this.pos.y, this.w.height(this.pos.x, this.pos.z, this.pos.y), 22, dt);
     this.speed = Math.hypot(this.vel.x, this.vel.z);
   }
 }

@@ -1,9 +1,13 @@
 import { Day } from './world/day';
 import { HALL_LAMPS } from './world/lift';
+import { Kit } from './world/kit';
+import { Ways } from './game/ways';
+import { buildHospital, buildHQ } from './world/center';
+import { buildTown } from './world/town';
 import * as THREE from 'three';
 import './ui/style.css';
 import { G, SUN_DIR } from './shaders';
-import { AREA, pisteAt, RUNS } from './world/layout';
+import { AREA, driveAt, HOSP, HQ, PARKING, pisteAt, RUNS, TOWN } from './world/layout';
 import { JUMPS, LANES, PIECES } from './world/park';
 import { ROUTES } from './world/routes';
 import { HeightField, Terrain } from './world/terrain';
@@ -97,7 +101,7 @@ async function boot() {
   await run(backdrop.build(), 58, 78);
   const logs = placeLogs(field, planted.trees, rocks), outer: Tree[] = [];
   plantOuter((x, z) => backdrop.at(x, z), outer);
-  planted.trees = planted.trees.filter((t) => !inPlaza(t.x, t.z));
+  planted.trees = planted.trees.filter((t) => !inPlaza(t.x, t.z) && driveAt(t.x, t.z) > 2.5 && ![TOWN, PARKING, HOSP, HQ].some((p) => Math.abs(t.x - p.x) < p.hx + 2 && Math.abs(t.z - p.z) < p.hz + 2) && !(t.x > 296 && t.x < 348 && t.z > -1340 && t.z < -1322));
   const atlas = makeBranchAtlas();
   await run((function* () { yield 1; })(), 78, 88);
   const protos = makeTrees();
@@ -110,14 +114,15 @@ async function boot() {
   const signs = makeSigns(field), base = buildBase(field, signs);
   // helicóptero: si el modelo no se puede leer, el juego sigue con el anterior
   let craft: Craft; try { if (!heliP) throw null; craft = await heliP; } catch (e) { if (e) { console.error('Helicóptero:', e); stats.error(e); } craft = oldCraft(base.mat); }
+  const kit = new Kit(), hq = buildHQ(kit), hosp = buildHospital(kit); buildTown(kit); const site = kit.finish(); scene.add(site.group); kit.roofs.forEach((r, i) => { G.uRoof.value[4 + i]?.set(r[0], r[1], r[2], r[3]); G.uRoofY.value[4 + i]?.set(r[4], r[5]); });
   const van = await vanP;
   const plaza = buildPlaza(field, base.mat); scene.add(base.group, van.root, plaza.mesh);
-  const world = new World(field, [...base.solids, ...plaza.solids], logs), day = new Day([...HALL_LAMPS, ...base.lamps]);
+  const world = new World(field, [...base.solids, ...plaza.solids], logs), day = new Day([...HALL_LAMPS, ...base.lamps, ...kit.lamps]); world.addSolids(kit.solids); world.addFloors(kit.floors); const ways = new Ways(kit.nodes, kit.places, world);
   world.cabins = base.lift.caps; world.chairs = base.chair.caps; const towers = [...base.lift.circles, ...base.chair.circles], infra = new Infra(field, base.mat); world.ropes = infra.caps; scene.add(infra.group);
   const model = new Figure(), rig = new Rig(model, world), chase = new ChaseCamera(world), tracks = new Tracks(field);
   const spray = new Spray(tier.spray, world);
   scene.add(terrain.group, backdrop.group, makeSky(), forest.group, rockSet.group, poles.mesh, model.root, tracks.group, spray.mesh, makeFlakes(tier.spray * 2));
-  const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup, under.shadowGroup, ...[...base.casters, plaza.mesh].map((o) => { const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.position.copy(o.position); return m; })], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
+  const shadows = new Shadows(renderer, [forest.shadowGroup, rockSet.shadowGroup, under.shadowGroup, ...[...base.casters, plaza.mesh, site.shell].map((o) => { const m = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); m.position.copy(o.position); return m; })], tier.shadow, tier.shadowR, (x, z, R) => forest.updateShadowCasters(x, z, R));
   const applyTier = () => {
     forest.setQuality(tier.d0, tier.d1);
     terrain.lodScale = tier.lod;
@@ -153,7 +158,7 @@ async function boot() {
     reply: (i) => { if (!playing() || !hud.asking) return false; hud.pick(i); return true; },
   });
   phys.nets = nets; phys.rails = rails;
-  const game = new Game({ infra, world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, van, people: tier.people, day });
+  const game = new Game({ infra, world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, van, people: tier.people, day, hq, hosp, ways });
   document.body.classList.toggle('has-touch', touch);
   $('bRadio').onclick = () => { if (playing()) game.radio(); };
   $('bMap').onclick = () => { if (playing()) game.map(); };

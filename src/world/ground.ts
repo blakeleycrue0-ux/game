@@ -1,4 +1,5 @@
 /** Suelo que pisan todos (nieve + suelos construidos) y colisión con cajas. */
+import { clamp01 } from '../core/math';
 import type { Ground } from '../player/physics';
 import type { Aabb } from './build';
 import type { Log } from './under';
@@ -10,6 +11,11 @@ import { DECK_Y, inStation } from './station';
 import { GAR, PAD_H, rampY, ROOM } from './base';
 import { inWing, LINK, WING } from './wing';
 
+export interface Floor { x0: number; z0: number; x1: number; z1: number; y: number; y1?: number; ax?: 'x' | 'z'; low?: boolean }
+const CELL = 12, key = (x: number, z: number) => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL);
+const each = (b: { x0: number; z0: number; x1: number; z1: number }, f: (k: number) => void) => { for (let i = Math.floor(b.x0 / CELL); i <= Math.floor(b.x1 / CELL); i++) for (let j = Math.floor(b.z0 / CELL); j <= Math.floor(b.z1 / CELL); j++) f(i * 65536 + j); };
+const NONE: Aabb[][] = [], NEAR: Aabb[][] = [];
+function around(m: Map<number, Aabb[]>, x: number, z: number, r: number) { if (!m.size) return NONE; NEAR.length = 0; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) { const c = m.get(i * 65536 + j); if (c) NEAR.push(c); } return NEAR; }
 export class World implements Ground {
   /** obstáculos que se mueven (helicóptero posado) */
   readonly capsules: { x0: number; z0: number; x1: number; z1: number; r: number; y0: number; y1: number }[] = [];
@@ -20,6 +26,13 @@ export class World implements Ground {
   rails: Rails | null = null; metal: World['capsules'] = [];
   onPad(x: number, z: number) { return Math.hypot(x - PAD_H.x, z - PAD_H.z) < PAD_H.r; }
   private logs = new Map<number, Log[]>();
+  /** suelos construidos: planos o rampas (`y1`: altura en el extremo de `ax`). `low`: el que se pisa si no se dice a qué altura se está */
+  private floors = new Map<number, Floor[]>(); private blocks = new Map<number, Aabb[]>();
+  addFloors(a: Floor[]) { for (const f of a) each(f, (k) => (this.floors.get(k) ?? this.floors.set(k, []).get(k)!).push(f)); }
+  /** cajas que no se mueven, repartidas en cuadrículas: así los edificios nuevos no cuestan nada lejos */
+  addSolids(a: Aabb[]) { for (const b of a) each(b, (k) => (this.blocks.get(k) ?? this.blocks.set(k, []).get(k)!).push(b)); }
+  /** suelo construido que pisa quien está a la altura `y` */
+  floorAt(x: number, z: number, y?: number) { let o = -1e9; for (const f of this.floors.get(key(x, z)) ?? []) { if (x < f.x0 - 0.06 || x > f.x1 + 0.06 || z < f.z0 - 0.06 || z > f.z1 + 0.06) continue; const h = f.y1 === undefined ? f.y : f.y + (f.y1 - f.y) * clamp01(f.ax === 'x' ? (x - f.x0) / (f.x1 - f.x0) : (z - f.z0) / (f.z1 - f.z0)); if (y === undefined ? f.low : h <= y + 0.6) o = Math.max(o, h); } return o; }
   constructor(readonly field: HeightField, readonly solids: Aabb[], logs: Log[] = []) {
     for (const l of logs) for (let i = Math.floor((l.x - 4) / 8); i <= Math.floor((l.x + 4) / 8); i++) for (let j = Math.floor((l.z - 4) / 8); j <= Math.floor((l.z + 4) / 8); j++) { const k = i * 65536 + j; (this.logs.get(k) ?? this.logs.set(k, []).get(k)!).push(l); }
   }
@@ -32,7 +45,8 @@ export class World implements Ground {
     }
     return o;
   }
-  height(x: number, z: number) {
+  height(x: number, z: number, y?: number) { const f = this.floors.size ? this.floorAt(x, z, y) : -1e9; return f > -1e8 ? f : this.ground(x, z); }
+  private ground(x: number, z: number) {
     const h = this.field.height(x, z) + this.over(x, z);
     if (x > -80 && x < -43 && z > 10 && z < 78) {
       if (x > ROOM.x0 && x < ROOM.x1 + 0.3 && z > ROOM.z0 && z < ROOM.z1 + 0.35) return BASE.y + 0.08;
@@ -53,7 +67,7 @@ export class World implements Ground {
   /** Saca un círculo de las cajas. Devuelve la velocidad normal perdida (0 = sin contacto). */
   push(p: { x: number; y: number; z: number }, r: number, v?: { x: number; z: number }, h = 1.7, metal = true) {
     let hit = 0;
-    for (const b of this.solids) {
+    for (const list of [this.solids, ...around(this.blocks, p.x, p.z, r)]) for (const b of list) {
       if (p.x < b.x0 - r || p.x > b.x1 + r || p.z < b.z0 - r || p.z > b.z1 + r || p.y + h < b.y0 || p.y + 0.35 > b.y1) continue;
       const cx = Math.max(b.x0, Math.min(p.x, b.x1)), cz = Math.max(b.z0, Math.min(p.z, b.z1));
       let nx = p.x - cx, nz = p.z - cz, d = Math.hypot(nx, nz);
@@ -73,11 +87,12 @@ export class World implements Ground {
     }
     return hit;
   }
+  private *along(a: { x: number; z: number }, b: { x: number; z: number }) { yield* this.solids; if (!this.blocks.size) return; const i0 = Math.floor((Math.min(a.x, b.x) - 0.5) / CELL), i1 = Math.floor((Math.max(a.x, b.x) + 0.5) / CELL), j0 = Math.floor((Math.min(a.z, b.z) - 0.5) / CELL), j1 = Math.floor((Math.max(a.z, b.z) + 0.5) / CELL); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = this.blocks.get(i * 65536 + j); if (c) yield* c; } }
   /** Primer choque de un segmento con las cajas, 0..1 (1 = libre). */
   ray(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, pad = 0.18, movable = true) {
     let best = 1;
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-    for (const s of this.solids) {
+    for (const s of this.along(a, b)) {
       let t0 = 0, t1 = best;
       const ax = (o: number, d: number, lo: number, hi: number) => {
         if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) t1 = -1; return; }

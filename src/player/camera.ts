@@ -56,7 +56,7 @@ export class ChaseCamera {
     const free = Math.max(0.25, this.field.ray(h, pos, 0.16) - 0.03);
     this.dist = free < this.dist ? free : damp(this.dist > 1 ? 1 : this.dist, free, 4, dt);
     pos.lerpVectors(h, pos, this.dist);
-    const ground = this.field.height(pos.x, pos.z) + 0.3;
+    const ground = this.field.height(pos.x, pos.z, pos.y) + 0.3;
     if (pos.y < ground) pos.y = ground;
     c.position.copy(pos); c.up.set(0, 1, 0);
     c.lookAt(h.x + fx * 4, h.y - Math.sin(this.tilt) * 3.2 - 0.10 + this.lift * 3.4, h.z + fz * 4);

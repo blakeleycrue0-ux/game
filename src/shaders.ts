@@ -39,7 +39,7 @@ export const G = {
   uAo: { value: null as THREE.Texture | null }, uAoR: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) }, uAoN: { value: 0 },
   /** interior de la base (caja en mundo) y encendido de sus lámparas */
   /** edificios por dentro (x0, z0, x1, z1) y su tramo de altura: ahí ni nieva ni entra la ventisca */
-  uRoof: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(1e6, 1e6, 1e6, 1e6)) }, uRoofY: { value: [0, 1, 2, 3].map(() => new THREE.Vector2()) },
+  uRoof: { value: Array.from({ length: 12 }, () => new THREE.Vector4(1e6, 1e6, 1e6, 1e6)) }, uRoofY: { value: Array.from({ length: 12 }, () => new THREE.Vector2()) },
   uInMin: { value: new THREE.Vector3(1e6, 1e6, 1e6) },
   uInMax: { value: new THREE.Vector3(-1e6, -1e6, -1e6) },
 };
@@ -64,8 +64,8 @@ uniform sampler2D uBaked;
 uniform vec4 uArea;
 uniform sampler2D uFlood; uniform vec4 uFloodK;
 
-uniform vec4 uRoof[4]; uniform vec2 uRoofY[4];
-bool roofed(vec3 p){ for (int i = 0; i < 4; i++) { vec4 r = uRoof[i]; if (p.x > r.x && p.z > r.y && p.x < r.z && p.z < r.w && p.y > uRoofY[i].x && p.y < uRoofY[i].y) return true; } return false; }
+uniform vec4 uRoof[12]; uniform vec2 uRoofY[12];
+bool roofed(vec3 p){ for (int i = 0; i < 12; i++) { vec4 r = uRoof[i]; if (p.x > r.x && p.z > r.y && p.x < r.z && p.z < r.w && p.y > uRoofY[i].x && p.y < uRoofY[i].y) return true; } return false; }
 vec3 applyFog(vec3 c, vec3 wp){
   vec3 d = wp - cameraPosition;
   float dist = length(d);
