@@ -15,7 +15,7 @@ import { onFoot, type Body } from './crowd';
 import { casual, Person, WORKER } from './people';
 import type { Step, Ways } from './ways';
 
-type Zone = 'pueblo' | 'base' | 'hospital';
+type Zone = 'pueblo' | 'base' | 'hospital' | 'refugio';
 interface Shift { from: number; to: number; /** sitios entre los que alterna */ do: string[] }
 interface Job { name: string; zone: Zone; n: number; wear: (i: number) => Outfit; plan: Shift[]; say: string[]; v?: number }
 const all = (o: Partial<Outfit>) => (i: number) => casual(i, { bare: true, ...o }), A = 24;
@@ -42,6 +42,10 @@ export const JOBS: Job[] = [
   { name: 'Rescatista', zone: 'base', n: 5, wear: (i) => casual(i * 4 + 1, { ...RED, head: 1 + (i % 3), smooth: i % 3 === 2, style: i % 2 ? 3 : 0, helmet: 0x23262b }), plan: [{ from: 6.6, to: 8.6, do: ['comedor', 'vestuario', 'reunion', 'reunion'] }, { from: 8.6, to: 13, do: ['almacen', 'reunion', 'vestuario', 'central', 'almacen'] }, { from: 13, to: 15, do: ['comedor', 'comedor', 'tele'] }, { from: 15, to: 20, do: ['almacen', 'reunion', 'vestuario', 'tele'] }, { from: 20, to: 22.6, do: ['comedor', 'tele', 'tele'] }, { from: 22.6, to: 30.6, do: ['dormir'] }], say: ['Revisa el arnés antes de salir. Siempre.', 'Hoy me toca guardia hasta las ocho.', 'Si necesitas manos, avisa por radio.'] },
   { name: 'Mecánico', zone: 'base', n: 2, wear: all({ ...WORKER, head: 1, helmet: 0x1b1d20 }), plan: [{ from: 7, to: 18.5, do: ['mecanico', 'mecanico', 'almacen'] }, { from: 18.5, to: 20.5, do: ['comedor'] }], say: ['La ambulancia tiene la correa nueva.', 'Estas orugas sufren más que tú.'] },
   { name: 'Enfermera', zone: 'base', n: 1, wear: all(NURSE), plan: [{ from: 7.5, to: 21, do: ['sanitario', 'camillero', 'sanitario', 'comedor'] }], say: ['Aquí estabilizamos; lo serio baja al hospital.'] },
+  // ---- restaurante de montaña: abre con los remontes
+  { name: 'Camarera de La Collada', zone: 'refugio', n: 2, wear: all({ ...WAITER, head: 3, smooth: true }), plan: [{ from: 8.8, to: 17.3, do: ['camarero', 'camarero', 'cocina'] }], say: ['El cocido sale a la una. Hay que reservar.', 'Desde la terraza se ve La Solana entera.'] },
+  { name: 'Cocinero de La Collada', zone: 'refugio', n: 1, wear: all(COOK), plan: [{ from: 8.5, to: 17, do: ['cocina'] }], say: ['Todo lo que ves ha subido en moto de nieve.'] },
+  { name: 'Cliente', zone: 'refugio', n: 10, wear: (i) => casual(i * 7 + 2, { head: i % 3 ? 1 : 2, style: 0 }), plan: [{ from: 9.6, to: 12, do: ['comer', 'terraza', 'corrillo'] }, { from: 12, to: 15.6, do: ['comer', 'comer', 'terraza', 'terraza', 'corrillo'] }, { from: 15.6, to: 16.9, do: ['terraza', 'corrillo'] }], say: ['Una sopa y otra vez a la pista.', '¿Bajamos por La Loma o por La Solana?', 'Con esta vista, me quedo aquí.', 'El último telesilla es a las cuatro y media.'] },
   // ---- hospital
   { name: 'Recepción del hospital', zone: 'hospital', n: 1, wear: all(DESK), plan: [{ from: 0, to: A, do: ['recepcion'] }], say: ['Si vienes con un paciente, entra por urgencias.'] },
   { name: 'Enfermera', zone: 'hospital', n: 3, wear: all(NURSE), plan: [{ from: 0, to: A, do: ['sanitario', 'sanitario', 'camillero', 'recepcion'] }], say: ['Box uno libre.', 'Hoy llevamos tres muñecas y una rodilla.'] },
@@ -58,13 +62,13 @@ export class Citizen extends Person {
   constructor(scene: THREE.Object3D, w: World, readonly job: Job, readonly id: number, mat: THREE.Material, geo: THREE.BufferGeometry) { super(scene, w, job.wear(id)); this.civil = true; this.fig.skis = false; this.skis = false; this.resize(0.93 + ((id * 37) % 13) / 100); this.prop = new THREE.Mesh(geo, mat); this.prop.visible = false; this.fig.bones.handR.add(this.prop); }
   shift(h: number) { for (const s of this.job.plan) { if (h >= s.from && h < s.to) return s; if (h + 24 >= s.from && h + 24 < s.to) return s; } return null; }
 }
-const F = new THREE.Vector3(), CENTER: Record<Zone, { x: number; z: number; r: number; top?: number }> = { pueblo: { x: 117, z: -1262, r: 190 }, base: { x: -22, z: 74, r: 120 }, hospital: { x: 322, z: -1349, r: 130 } };
+const F = new THREE.Vector3(), CENTER: Record<Zone, { x: number; z: number; r: number; top?: number }> = { pueblo: { x: 117, z: -1262, r: 190 }, base: { x: -22, z: 74, r: 120 }, hospital: { x: 322, z: -1349, r: 130 }, refugio: { x: 304, z: -318, r: 120 } };
 
 export class Town {
-  readonly list: Citizen[] = []; on = true; zone: Zone | null = null; private taken = new Map<number, Citizen>(); private of: Record<Zone, number[]> = { pueblo: [], base: [], hospital: [] }; private doors: Record<Zone, number[]> = { pueblo: [], base: [], hospital: [] }; private clock = 0;
+  readonly list: Citizen[] = []; on = true; zone: Zone | null = null; private taken = new Map<number, Citizen>(); private of: Record<Zone, number[]> = { pueblo: [], base: [], hospital: [], refugio: [] }; private doors: Record<Zone, number[]> = { pueblo: [], base: [], hospital: [], refugio: [] }; private clock = 0;
   /** quién habla ahora y qué dice, para los rótulos y el murmullo */ talk: { who: Citizen; text: string } | null = null;
   constructor(scene: THREE.Object3D, private w: World, readonly ways: Ways, mat: THREE.Material, share = 1) {
-    const zone = (x: number, z: number): Zone => (z > -600 ? 'base' : x > 230 ? 'hospital' : 'pueblo'); ways.places.forEach((p, i) => this.of[zone(p.x, p.z)].push(i)); ways.nodes.forEach((n, i) => { if (n.tag === 'aparcamiento' || (n.tag === 'puerta' && zone(n.x, n.z) !== 'pueblo') || (n.tag === 'plaza' && n.x < 80)) this.doors[zone(n.x, n.z)].push(i); });
+    const zone = (x: number, z: number): Zone => (z > -600 && x > 200 ? 'refugio' : z > -600 ? 'base' : x > 230 ? 'hospital' : 'pueblo'); ways.places.forEach((p, i) => this.of[zone(p.x, p.z)].push(i)); ways.nodes.forEach((n, i) => { if (n.tag === 'aparcamiento' || (n.tag === 'puerta' && zone(n.x, n.z) !== 'pueblo') || (n.tag === 'plaza' && n.x < 80)) this.doors[zone(n.x, n.z)].push(i); });
     const mug = new Builder(); mug.tube([0, -0.05, -0.075], [0, 0.05, -0.075], 0.036, M.gloss, 0xd6d4cc, 12, 0.041); const phone = new Builder(); phone.rbox(-0.036, -0.075, -0.082, 0.036, 0.075, -0.072, 0.004, M.gloss, 0x15181b); phone.box(-0.031, -0.066, -0.0715, 0.031, 0.066, -0.071, M.light, 0x9fb6c9); const g = [mug.geometry(), phone.geometry()]; this.things = g;
     let id = 0; for (const j of JOBS) { const n = j.zone === 'pueblo' && j.n > 3 ? Math.max(2, Math.round(j.n * share)) : j.n; for (let i = 0; i < n; i++) { const c = new Citizen(scene, w, j, id++, mat, g[0]); c.on = false; this.list.push(c); } }
   }

@@ -1,6 +1,6 @@
 /** Atlas de rótulos, plano de la estación y marcas: un único lienzo de 1024². */
 import * as THREE from 'three';
-import { AID, AREA, BASE, CHAIR, LIFT_BOT, LIFT_TOP, RUNS } from './layout';
+import { AID, AREA, BASE, CHAIR, driveAt, LIFT_BOT, roadAt, LIFT_TOP, REFUGE, RUNS, SECTORS } from './layout';
 import { COLOR, LEVEL_NAME } from './runs';
 import type { HeightField } from './terrain';
 
@@ -18,35 +18,43 @@ export const SIGN = {
   chair: uv(1376, 728, 220, 44), barDown: uv(1376, 776, 220, 44), barUp: uv(1376, 824, 220, 44), wait: uv(1376, 872, 220, 42),
 };
 /** rótulo y disco de cada pista, por número */
-export const runSign = (n: number): R => uv(1028, 620 + (n - 1) * 44, 342, 42), runDisc = (n: number): R => uv(1028, 620 + (n - 1) * 44, 42, 42);
+export const runSign = (n: number): R => uv(1028, 620 + (n - 1) * 36, 342, 35), runDisc = (n: number): R => uv(1028, 620 + (n - 1) * 36, 42, 35);
+/** rótulo de cada sector de patrulla */ export const sectorSign = (i: number): R => uv(1872, 650 + i * 25, 108, 24);
 /** Rectángulo del mundo que cubre el plano. El plano va girado: cima a la izquierda. */
 export const MAPW = { z0: 110, z1: -1376, x0: -380, x1: 380 };
 export let mapCanvas: HTMLCanvasElement;
 
+/** Trozo del mundo que dibuja un plano, visto desde arriba y sin espejo. `turn`: cima a la izquierda y el este abajo; si no, cima arriba y el este a la izquierda, como se ve desde el valle. */
+export interface MapView { x0: number; x1: number; z0: number; z1: number; turn: boolean }
+export const WHOLE: MapView = { ...MAPW, turn: true };
+/** zona baja ampliada: pueblo, hospital, telecabina y carretera */
+export const VALLEY: MapView = { x0: -140, x1: 372, z0: -1114, z1: -1376, turn: false };
+export const project = (v: MapView, w: number, h: number) => (x: number, z: number): [number, number] => v.turn ? [((z - v.z0) / (v.z1 - v.z0)) * w, ((x - v.x0) / (v.x1 - v.x0)) * h] : [((x - v.x1) / (v.x0 - v.x1)) * w, ((z - v.z0) / (v.z1 - v.z0)) * h];
 /** Plano de la estación, dibujado a partir del relieve real del juego. */
-export function drawMap(f: HeightField, w = 1016, h = 520, labels = true) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
+export function drawMap(f: HeightField, w = 1016, h = 520, labels = true, v: MapView = WHOLE, houses: readonly (readonly number[])[] = []) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const at = project(v, w, h);
   const g = c.getContext('2d')!, im = g.createImageData(w, h);
-  const wx = (py: number) => MAPW.x1 + ((MAPW.x0 - MAPW.x1) * py) / h, wz = (px: number) => MAPW.z0 + ((MAPW.z1 - MAPW.z0) * px) / w;
-  const sx = (z: number) => ((z - MAPW.z0) / (MAPW.z1 - MAPW.z0)) * w, sy = (x: number) => ((x - MAPW.x1) / (MAPW.x0 - MAPW.x1)) * h;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const X = wx(y), Z = Math.min(wz(x), AREA.z0 + AREA.d - 3), a = f.height(X, Z), gx = f.height(X + 3, Z) - a, gz = f.height(X, Z - 3) - a, l = 0.80 + gx * 0.055 - gz * 0.03;
-    const i = (y * w + x) * 4, k = (a / 20) % 1, line = Math.min(Math.abs(k), Math.abs(1 - k), Math.abs(1 + k)) < Math.hypot(gx, gz) / 3 / 20 * 0.9 ? 0.86 : 1, wood = f.edgeAt(X, Z) > 3 ? 1 : 0;
-    const v = Math.min(1, l) * line * 255;
-    im.data[i] = v * (wood ? 0.80 : 0.97); im.data[i + 1] = v * (wood ? 0.87 : 0.98); im.data[i + 2] = v * (wood ? 0.83 : 1); im.data[i + 3] = 255;
+    const X = v.turn ? v.x0 + ((v.x1 - v.x0) * y) / h : v.x1 + ((v.x0 - v.x1) * x) / w, Z = Math.max(AREA.z0 + 3, Math.min(v.z0 + ((v.z1 - v.z0) * (v.turn ? x / w : y / h)), AREA.z0 + AREA.d - 3)), a = f.height(X, Z), gx = f.height(X + 3, Z) - a, gz = f.height(X, Z - 3) - a, l = 0.80 + gx * 0.055 - gz * 0.03;
+    const i = (y * w + x) * 4, q = v.turn ? 20 : 10, k = (a / q) % 1, line = Math.min(Math.abs(k), Math.abs(1 - k), Math.abs(1 + k)) < Math.hypot(gx, gz) / 3 / q * (v.turn ? 0.9 : 0.35) ? 0.86 : 1, wood = f.edgeAt(X, Z) > 3 ? 1 : 0;
+    const t = Math.min(1, l) * line * 255, road = roadAt(X, Z).d < 3.6 || driveAt(X, Z) < 0 ? 1 : 0;
+    im.data[i] = t * (road ? 0.72 : wood ? 0.80 : 0.97); im.data[i + 1] = t * (road ? 0.73 : wood ? 0.87 : 0.98); im.data[i + 2] = t * (road ? 0.75 : wood ? 0.83 : 1); im.data[i + 3] = 255;
   }
   g.putImageData(im, 0, 0);
-  const path = (pts: [number, number][], col: string, lw: number, dash: number[] = []) => { g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(sx(z), sy(x)) : g.moveTo(sx(z), sy(x)))); g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash); g.lineCap = g.lineJoin = 'round'; g.stroke(); };
-  const thick = (r: (typeof RUNS)[number]) => (r.n === 1 ? 9 : 6), pts = (r: (typeof RUNS)[number]) => r.path.filter((_, i) => i % 3 === 0 || i === r.path.length - 1).map((p) => [p.x, p.z] as [number, number]);
-  for (const r of [...RUNS].reverse()) { path(pts(r), '#fff', thick(r) + 3); path(pts(r), COLOR[r.level], thick(r)); } path([[LIFT_TOP.x, LIFT_TOP.z], [LIFT_BOT.x, LIFT_BOT.z]], '#22262c', 3, [10, 7]); path([[CHAIR.top.x, CHAIR.top.z], [CHAIR.bot.x, CHAIR.bot.z]], '#22262c', 3, [3, 6]);
+  for (const r of houses) { const [a, b] = at(r[0], r[1]), [d, e] = at(r[2], r[3]); g.fillStyle = '#59616b'; g.fillRect(Math.min(a, d), Math.min(b, e), Math.abs(d - a), Math.abs(e - b)); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.strokeRect(Math.min(a, d), Math.min(b, e), Math.abs(d - a), Math.abs(e - b)); }
+  const path = (p: [number, number][], col: string, lw: number, dash: number[] = []) => { g.beginPath(); p.forEach(([x, z], i) => { const [X, Y] = at(x, z); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.strokeStyle = col; g.lineWidth = lw; g.setLineDash(dash); g.lineCap = g.lineJoin = 'round'; g.stroke(); };
+  const thick = (r: (typeof RUNS)[number]) => (r.n === 1 ? 9 : 6);
+  for (const r of [...RUNS].reverse()) { path(runLine(r), '#fff', thick(r) + 3); path(runLine(r), COLOR[r.level], thick(r)); } path([[LIFT_TOP.x, LIFT_TOP.z], [LIFT_BOT.x, LIFT_BOT.z]], '#22262c', 3, [10, 7]); path([[CHAIR.top.x, CHAIR.top.z], [CHAIR.bot.x, CHAIR.bot.z]], '#22262c', 3, [3, 6]);
   g.setLineDash([]);
-  for (const r of RUNS) { const p = r.path[Math.floor(r.path.length * (r.n === 1 ? 0.62 : r.n === 5 ? 0.42 : 0.5))], X = sx(p.z), Y = sy(p.x), q = w / 1016; g.fillStyle = COLOR[r.level]; g.beginPath(); g.arc(X, Y, 11 * q, 0, 7); g.fill(); g.lineWidth = 2 * q; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.font = `700 ${14 * q}px "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(r.n), X, Y + 1); g.textAlign = 'left'; }
+  if (v.turn) for (const r of RUNS) { const p = r.path[Math.floor(r.path.length * ({ 1: 0.56, 5: 0.42, 10: 0.42, 11: 0.5 }[r.n] ?? 0.5))], [X, Y] = at(p.x, p.z), q = w / 1016; g.fillStyle = COLOR[r.level]; g.beginPath(); g.arc(X, Y, 11 * q, 0, 7); g.fill(); g.lineWidth = 2 * q; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.font = `700 ${14 * q}px "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(r.n), X, Y + 1); g.textAlign = 'left'; }
   if (!labels) return c;
   g.font = '600 21px "Helvetica Neue", Arial, sans-serif'; g.textBaseline = 'middle';
-  const tag = (x: number, z: number, t: string, dx = 16, dy = 0) => { const X = sx(z), Y = sy(x); g.fillStyle = '#16191e'; g.beginPath(); g.arc(X, Y, 7, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = '#fff'; g.strokeText(t, X + dx, Y + dy); g.fillText(t, X + dx, Y + dy); };
-  tag(BASE.x, BASE.z, 'Base de rescate', -20, 30); tag(AID.x, AID.z, 'Puesto médico', -100, -28); tag(LIFT_BOT.x, LIFT_BOT.z, 'Telecabina', -80, 28); tag(CHAIR.bot.x, CHAIR.bot.z, 'Telesilla Mirador', 14, 0);
+  const tag = (x: number, z: number, t: string, dx = 16, dy = 0) => { const [X, Y] = at(x, z); g.fillStyle = '#16191e'; g.beginPath(); g.arc(X, Y, 7, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = '#fff'; g.strokeText(t, X + dx, Y + dy); g.fillText(t, X + dx, Y + dy); };
+  tag(BASE.x, BASE.z, 'Base de rescate', -20, 30); tag(AID.x, AID.z, 'Puesto médico', -100, -28); tag(LIFT_BOT.x, LIFT_BOT.z, 'Telecabina', -80, 28); tag(CHAIR.bot.x, CHAIR.bot.z, 'Telesilla Mirador', 14, 0); tag(REFUGE.x, REFUGE.z, 'La Collada', -112, 0);
   return c;
 }
+/** eje de una pista, aligerado para dibujarlo */
+export const runLine = (r: (typeof RUNS)[number]) => r.path.filter((_, i) => i % 3 === 0 || i === r.path.length - 1).map((p) => [p.x, p.z] as [number, number]);
 
 export function makeSigns(f: HeightField) {
   const c = document.createElement('canvas'); c.width = NX; c.height = N;
@@ -103,7 +111,8 @@ function extras(g: CanvasRenderingContext2D, F: string, cross: (x: number, y: nu
   box(1924, 556, 120, 45, '#1f7a4a'); txt('SALIDA', 1984, 580, 27, '#fff', 600, 'center');
   box(1604, 682, 256, 80, '#16181b'); g.fillStyle = '#33373c'; for (let j = 0; j < 5; j++) for (let i = 0; i < 16; i++) if (!(j === 4 && i > 4 && i < 10)) g.fillRect(1608 + i * 15.8, 686 + j * 15, 13, 12); g.fillRect(1608 + 5 * 15.8, 746, 76, 12);
   // pistas: disco con el número, nombre y dificultad
-  for (const r of RUNS) { const y = 620 + (r.n - 1) * 44; box(1028, y, 342, 42, '#f4f3ee'); g.fillStyle = COLOR[r.level]; g.fillRect(1028, y, 42, 42); g.fillRect(1366, y, 4, 42); txt(String(r.n), 1049, y + 23, 30, '#fff', 700, 'center'); txt(r.name, 1080, y + 15, 22, '#16191e'); txt(LEVEL_NAME[r.level], 1080, y + 33, 14, '#4a4f55', 400); }
+  SECTORS.forEach((q, i) => { box(1872, 650 + i * 25, 108, 24, '#f4f3ee'); box(1872, 650 + i * 25, 6, 24, '#b0170f'); txt(`SECTOR ${q.name.toUpperCase()}`, 1928, 663 + i * 25, 14, '#16191e', 700, 'center', 96); });
+  for (const r of RUNS) { const y = 0; g.save(); g.translate(0, 620 + (r.n - 1) * 36); g.scale(1, 35 / 42); /* se dibuja aplastado: en el cartel recupera su proporción */ box(1028, y, 342, 42, '#f4f3ee'); g.fillStyle = COLOR[r.level]; g.fillRect(1028, y, 42, 42); g.fillRect(1366, y, 4, 42); txt(String(r.n), 1049, y + 23, 30, '#fff', 700, 'center'); txt(r.name, 1080, y + 15, 22, '#16191e'); txt(LEVEL_NAME[r.level], 1080, y + 33, 14, '#4a4f55', 400); g.restore(); }
   box(1604, 918, 436, 102, '#16181b'); txt('SNOWPARK', 1620, 942, 34, '#fff', 700); txt('Casco obligatorio. Mira antes de saltar y espera tu turno.', 1620, 968, 15, '#d8dadc', 400, 'left', 410); for (const [i, [t, c]] of ([['Pequeña', '#2f8f4a'], ['Media', '#1d5fae'], ['Grande', '#b3261e']] as const).entries()) { box(1620 + i * 138, 984, 128, 28, c); txt(t, 1684 + i * 138, 999, 17, '#fff', 600, 'center'); }
   box(1378, 918, 220, 102, '#f3c21b'); box(1384, 924, 208, 90, '#b0170f'); txt('PISTA', 1488, 950, 32, '#fff', 700, 'center'); txt('CERRADA', 1488, 988, 32, '#fff', 700, 'center');
   // telesilla

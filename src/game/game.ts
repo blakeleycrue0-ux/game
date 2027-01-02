@@ -12,16 +12,16 @@ import type { Act, Rig, Walker } from '../player/rig';
 import type { Spray, Tracks } from '../player/snowfx';
 import { Walk } from '../player/walker';
 import { G } from '../shaders';
-import type { Hud } from '../ui/hud';
+import type { Hud, MapDot } from '../ui/hud';
 import { mmss } from '../ui/hud';
 import { inGarage, inRoom, SPOTS, type buildBase } from '../world/base';
 import type { World } from '../world/ground';
-import { AID, AREA, BASE, FINISH_Z, pisteAt, START, RUNS } from '../world/layout';
+import { AID, AREA, BASE, FINISH_Z, pisteAt, sectorAt, SECTORS, START, RUNS } from '../world/layout';
 import { Builder, M } from '../world/build';
 import { skisGeometry } from '../world/gear';
 import { snowmobileGeometry } from '../world/vehicles';
 import { Cones, disc, lane, ring, type Zone } from './safety';
-import { Career, GEAR, PLACES, SLOTS, gear, type Gain, type Kind, type Place, type Slot } from './career';
+import { Career, GEAR, PLACES, RANKS, SLOTS, gear, type Gain, type Kind, type Place, type Slot } from './career';
 import { Cross, MARK } from './cross';
 import { Medkit, type Option as Care } from './medkit';
 import type { Craft } from '../world/smurd';
@@ -598,6 +598,7 @@ export class Game {
   /** Patrullar y revisar pistas: cuenta lo recorrido de verdad, no los traslados. */
   private patrol() {
     const p = this.pos, w = this.walked, d = Math.hypot(p.x - w.x, p.z - w.z); w.x = p.x; w.z = p.z; if (this.free || !this.bag || (this.mode !== 'ski' && !this.onMoto) || d > 6) return;
+    { const t = (this.career.tour.sectores ??= []), i = SECTORS.indexOf(sectorAt(p.x, p.z)); if (!t.includes(i)) { t.push(i); if (t.length === SECTORS.length) this.earn('sectores', 60, 'Los cinco sectores, recorridos', 'inspections'); } }
     const c = this.career; if ((c.dist += d) >= 1500) { c.dist -= 1500; this.earn(`ronda${++c.laps}`, 10, 'De patrulla'); } if ((w.d += d) < 8 || this.mode !== 'ski') return; w.d = 0;
     for (const h of runsNear(p.x, p.z)) if (h.d < h.h) this.seenRun(CUT[h.run].id, h.s / CUT[h.run].len, CUT[h.run].name); const k = pisteAt(p.z); if (Math.abs(p.x - k[0]) < k[1] && p.z < 10 && p.z > FINISH_Z) this.seenRun('vaguada', (10 - p.z) / (10 - FINISH_Z), 'La Vaguada');
   }
@@ -901,19 +902,27 @@ export class Game {
     if (u.id === 'dormir') this.sleep({ x: this.walk.pos.x, z: this.walk.pos.z, h: this.walk.heading, y: u.y });
     if (u.id === 'parte') { const h = this.d.day.hour, on = this.town.staff('base', h); this.d.input.release(); this.d.hud.sheet('Turnos de hoy', `Son las ${this.d.day.clock}. De servicio en el edificio: ${on.length}.`, [], { stats: [...on.map((q) => [q.name, `${Math.floor(q.from)}:${q.from % 1 ? '30' : '00'} a ${Math.floor(q.to) % 24}:${q.to % 1 ? '30' : '00'}`] as [string, string]), ...this.teams.map((t) => [`Equipo ${t.name}`, t.phase] as [string, string])] }); }
   }
-  private tabs(on: 'mapa' | 'perfil' | 'avisos' | 'estacion') { return ([['mapa', 'Mapa', () => this.map()], ['avisos', 'Avisos', () => this.offers(true)], ['estacion', 'Estación', () => this.plant()], ['perfil', 'Perfil', () => this.profile(true)]] as const).map(([id, label, run]) => ({ label, on: id === on, run })); }
+  private tabs(on: 'mapa' | 'perfil' | 'avisos' | 'estacion' | 'progreso') { return ([['mapa', 'Mapa', () => this.map()], ['avisos', 'Avisos', () => this.offers(true)], ['estacion', 'Estación', () => this.plant()], ['progreso', 'Progreso', () => this.progress()], ['perfil', 'Perfil', () => this.profile(true)]] as const).map(([id, label, run]) => ({ label, on: id === on, run })); }
   /** Tablet: estado de la estación, equipos y vehículos. */
   plant() {
-    const { day, infra: I, base } = this.d, shut = RUNS.filter((r) => I.shut.has(r.id)).map((r) => r.name), st = this.storm; this.d.input.release();
+    const { day, infra: I, base } = this.d, shut = RUNS.filter((r) => I.shut.has(r.id)).map((r) => r.name); this.d.input.release();
     const far = (x: number, z: number) => { const d = this.dist(x, z); return d < 1000 ? `a ${Math.round(d / 10) * 10} m` : `a ${(d / 1000).toFixed(1).replace('.', ',')} km`; }, H = this.heli;
-    this.d.hud.sheet('Estación', '', [], { tabs: this.tabs('estacion'), stats: [['Hora', day.clock], ['Jornada', String(this.shifts + 1)], ['Tiempo', st > 0.6 ? 'Tormenta' : st > 0.25 ? 'Nieve y viento' : 'Despejado'], ['Telecabina', base.lift.running ? this.skiers.open ? 'Abierta' : 'Solo personal' : 'Parada'], ['Pistas cerradas', shut.length ? shut.join(', ') : 'Ninguna'], ...(I.fail !== null ? [['Avería', `Luz en ${CIRCUITS[I.fail].name}`] as [string, string]] : []),
+    this.d.hud.sheet('Estación', '', [], { tabs: this.tabs('estacion'), stats: [['Hora', day.clock], ['Jornada', String(this.shifts + 1)], ['Tiempo', this.sky], ['Telecabina', base.lift.running ? this.skiers.open ? 'Abierta' : 'Solo personal' : 'Parada'], ['Pistas cerradas', shut.length ? shut.join(', ') : 'Ninguna'], ...(I.fail !== null ? [['Avería', `Luz en ${CIRCUITS[I.fail].name}`] as [string, string]] : []),
       ...this.teams.map((t) => [`Equipo ${t.name}`, t.free ? `Libre, ${t.phase}` : t.phase] as [string, string]), ...this.fleet.list.map((u) => [u.spec.short, u.mine || u.here ? u.state : `${u.state}, ${far(u.car.pos.x, u.car.pos.z)}`] as [string, string]), ['Tu moto', this.onMoto ? 'La llevas tú' : far(this.moto.pos.x, this.moto.pos.z)], ['Camilla', this.sled.by ? 'Enganchada' : far(this.sled.pos.x, this.sled.pos.z)], ['Helicóptero', H.atBase ? 'En el helipuerto' : this.heliFor ? `Con ${this.heliFor}` : 'En vuelo']] });
   }
-  map() {
-    const { hud } = this.d; if (hud.open || this.free) return;
-    const o = this.sled.by ? [] : [{ x: this.sled.pos.x, z: this.sled.pos.z, label: 'Camilla' }];
-    const I = this.d.infra; for (const q of I.gates) if (I.shut.has(q.run.id)) o.push({ x: q.x, z: q.z, label: `${q.run.n} cerrada` }); if (I.fail !== null) { const b = I.boxes.find((q) => q.g === I.fail)!; o.push({ x: b.x, z: b.z, label: 'Avería de luz' }); }
-    hud.showMap({ x: this.pos.x, z: this.pos.z, heading: this.heading }, this.target, [...o.filter((q) => q.label !== 'Camilla' || Math.hypot(q.x - BASE.x, q.z - BASE.z) > 60), ...this.ops.active.filter((i) => i !== this.inc).map((i) => ({ x: i.x, z: i.z, hot: true, label: `${i.id}. ${i.by ?? 'Pendiente'}` })), ...this.teams.filter((t) => t.aboard && Math.hypot(t.pos.x - BASE.x, t.pos.z - BASE.z) > 60).map((t) => ({ x: t.pos.x, z: t.pos.z, label: t.name[0] }))], this.tabs('mapa'));
+  /** Plano: la montaña entera o la zona baja ampliada, con lo que pasa ahora mismo. */
+  map(valley = this.pos.z < -1130 && this.pos.x > 40) {
+    const { hud, infra: I, day, roofs } = this.d; if (hud.open || this.free) return; const o: MapDot[] = [], away = (x: number, z: number) => Math.hypot(x - BASE.x, z - BASE.z) > 60, H = this.heli;
+    for (const i of this.ops.active) if (i !== this.inc) o.push({ x: i.x, z: i.z, hot: true, label: `${i.id}. ${i.by ?? 'Pendiente'}` }); if (I.fail !== null) { const b = I.boxes.find((q) => q.g === I.fail)!; o.push({ x: b.x, z: b.z, label: 'Avería de luz' }); }
+    for (const t of this.teams) if (t.aboard && away(t.pos.x, t.pos.z)) o.push({ x: t.pos.x, z: t.pos.z, label: t.name }); for (const u of this.fleet.list) if (!u.mine) o.push({ x: u.car.pos.x, z: u.car.pos.z, label: valley || u.id === 'pisapistas' ? u.spec.short : '', car: true });
+    if (this.van.here && !this.van.mine) o.push({ x: this.van.pos.x, z: this.van.pos.z, label: 'Ambulancia', car: true }); if (!H.atBase && this.mode !== 'fly') o.push({ x: H.pos.x, z: H.pos.z, label: 'Helicóptero', car: true }); if (!this.onMoto && away(this.moto.pos.x, this.moto.pos.z)) o.push({ x: this.moto.pos.x, z: this.moto.pos.z, label: 'Tu moto', car: true }); if (!this.sled.by && away(this.sled.pos.x, this.sled.pos.z)) o.push({ x: this.sled.pos.x, z: this.sled.pos.z, label: 'Camilla', car: true });
+    hud.showMap({ x: this.pos.x, z: this.pos.z, heading: this.heading }, this.target, o, { tabs: this.tabs('mapa'), valley, shut: I.shut, houses: roofs, text: `${day.clock}. ${this.sky}. Jornada ${this.shifts + 1}. Estás en el sector ${sectorAt(this.pos.x, this.pos.z).name}.${I.shut.size ? ` ${I.shut.size === 1 ? 'Una pista cerrada' : `${I.shut.size} pistas cerradas`}.` : ''}`, opts: [{ label: valley ? 'Ver la montaña entera' : 'Ampliar la zona baja', run: () => this.map(!valley) }] });
+  }
+  /** el tiempo, en dos palabras */ private get sky() { const s = this.storm; return s > 0.6 ? 'Tormenta' : s > 0.25 ? 'Nieve y viento' : 'Despejado'; }
+  /** Tablet: nivel, rango, experiencia y lo que se ha hecho en la jornada. */
+  progress() {
+    const c = this.career, n = c.next, b = c.bar, d = c.day, seen = c.tour.sectores ?? [], up = GEAR.filter((g) => g.cost && g.level > c.level).sort((a, b) => a.level - b.level).slice(0, 3); this.d.input.release();
+    this.d.hud.sheet('Progreso', `${c.title}. ${n ? `Te faltan ${nf(n.left)} XP para ${n.name.toLowerCase()}, en el nivel ${n.level}.` : 'Has llegado a lo más alto.'}`, [], { tabs: this.tabs('progreso'), bar: b ? { label: `Nivel ${c.level}`, now: b.now, need: b.need } : { label: `Nivel ${c.level}`, now: 1, need: 1 }, stats: [['Nivel', `${c.level} de 100`], ['Rango', `${c.rank + 1} de ${RANKS.length}`], ['Experiencia total', `${nf(c.xp)} XP`], ['XP de hoy', `${nf(d.xp)} XP`], ['Rescates de hoy', nf(d.rescues)], ['Servicios y ayudas de hoy', nf(d.helps)], ['Revisiones de hoy', nf(d.inspections)], ['Sectores recorridos hoy', `${seen.length} de ${SECTORS.length}${seen.length && seen.length < SECTORS.length ? `. Faltan ${SECTORS.filter((_, i) => !seen.includes(i)).map((q) => q.name).join(', ')}` : ''}`], ...up.map((g) => [`Nivel ${g.level}`, `${SLOTS[g.slot]}: ${g.name}`] as [string, string])] });
   }
 
   /** Acciones disponibles ahora mismo. */

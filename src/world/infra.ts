@@ -15,7 +15,7 @@ import type { HeightField } from './terrain';
 export const CIRCUITS = [{ id: 'vaguada', name: 'La Vaguada' }, { id: 'solana', name: 'Enebros, Solana y snowpark' }, { id: 'base', name: 'Base y estaciones' }, { id: 'emergencia', name: 'Emergencia' }] as const;
 export type LightMode = 'auto' | 'todas' | 'base' | 'apagadas';
 export const MODES: Record<LightMode, string> = { auto: 'automáticas', todas: 'todas encendidas', base: 'solo la base', apagadas: 'apagadas' };
-/** pistas sin focos: de noche se cierran */ const DARK = ['barranco', 'canal', 'tubo'], STORMY = ['barranco', 'canal', 'tubo', 'park'], CLOSABLE = ['enebros', 'solana', 'barranco', 'canal', 'tubo', 'park'];
+/** pistas sin focos: de noche se cierran */ const DARK = ['barranco', 'canal', 'tubo', 'loma', 'umbria'], STORMY = ['barranco', 'canal', 'tubo', 'park'], CLOSABLE = ['enebros', 'solana', 'loma', 'barranco', 'canal', 'tubo', 'umbria', 'park'];
 const STEEL = 0x7d848a, DARKC = 0x23272c;
 interface Flood { x: number; y: number; z: number; /** hacia dónde apunta */ ax: number; az: number; g: number; p: number; h: number }
 export interface Gate { run: Run; x: number; z: number; dx: number; dz: number; h: number; mesh: THREE.Mesh; /** postes */ posts: { x: number; z: number }[]; caps: { x0: number; z0: number; x1: number; z1: number; r: number; y0: number; y1: number }[]; sign: { x: number; z: number } }
@@ -141,7 +141,7 @@ export class Infra {
   private draw(hour: number, storm: number) {
     const q = `${Math.floor(hour * 12)}|${[...this.shut].join()}|${storm > 0.3}`; if (q === this.board.key) return; this.board.key = q; const g = this.board.c.getContext('2d')!, F = '"Helvetica Neue", Arial, sans-serif'; g.fillStyle = '#07090b'; g.fillRect(0, 0, 512, 320); g.textBaseline = 'middle';
     const T = (t: string, x: number, y: number, s: number, c: string, al: CanvasTextAlign = 'left') => { g.font = `600 ${s}px ${F}`; g.textAlign = al; g.fillStyle = c; g.fillText(t, x, y); }, m = Math.floor(hour * 12) * 5 % 1440; T(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, 20, 34, 42, '#fff'); T(storm > 0.3 ? 'Ventisca' : `${Math.round(-9 + 6 * Math.sin(((hour - 8) / 12) * 3.14))} °C`, 492, 34, 32, storm > 0.3 ? '#ff7a3a' : '#ffd27a', 'right'); g.fillStyle = '#3a4046'; g.fillRect(20, 62, 472, 2);
-    RUNS.forEach((r, i) => { const y = 84 + i * 26, no = this.shut.has(r.id); T(`${r.n}  ${r.name}`, 20, y, 20, no ? '#7c838a' : '#eef1f3'); T(no ? 'Cerrada' : 'Abierta', 492, y, 20, no ? '#ff5a4a' : '#5ad07f', 'right'); }); this.board.t.needsUpdate = true;
+    RUNS.forEach((r, i) => { const y = 80 + i * 22, no = this.shut.has(r.id); T(`${r.n}  ${r.name}`, 20, y, 20, no ? '#7c838a' : '#eef1f3'); T(no ? 'Cerrada' : 'Abierta', 492, y, 20, no ? '#ff5a4a' : '#5ad07f', 'right'); }); this.board.t.needsUpdate = true;
   }
 
   open(id: string) { return !this.shut.has(id); }

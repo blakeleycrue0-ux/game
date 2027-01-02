@@ -1,0 +1,12 @@
+// Ampliación de la montaña: pistas nuevas, restaurante de altura, sectores y plano.
+export default ({ ev, shot }) => {
+  const at = (h) => `E.shift(${h}); g.crowd=true; g.newsN=9; g.set('walk'); g.jobs=0; g.shifts=0; g.day=3; E.sim(3); game.infra.fail=null;`;
+  const run = (id, s, e = 0, back = 7) => `const P=game.runs.find(r=>r.id==='${id}').path,i=P.findIndex(p=>p.s>=${s}),q=P[i],b=P[Math.min(P.length-1,i+12)],d=Math.hypot(b.x-q.x,b.z-q.z),ux=(b.x-q.x)/d,uz=(b.z-q.z)/d; g.walk.place(q.x+ux*6,q.z+uz*6,Math.atan2(ux,-uz)); E.sim(1.2); E.cam([q.x-ux*${back}-uz*${e},2.6,q.z-uz*${back}+ux*${e}],[b.x,1,b.z],62)`;
+  return {
+    loma: async () => { await ev(`${at(11)} ${run('loma', 12, 3)}`); await shot('1_entrada'); await ev(run('loma', 150)); await shot('2_muro'); await ev(run('loma', 360)); await shot('3_bosque'); },
+    umbria: async () => { await ev(`${at(11)} ${run('umbria', 12, 3)}`); await shot('1_entrada'); await ev(run('umbria', 180)); await shot('2_medio'); await ev(run('umbria', 330)); await shot('3_llegada'); },
+    collada: async () => { await ev(`${at(13)} g.walk.place(304,-334,0); E.sim(6); E.cam([318,4.5,-345],[304,2.5,-316],60)`); await shot('1_fachada'); await ev(`g.walk.place(296,-326,0); E.sim(1); E.cam([291,1.9,-327],[306,1.0,-321],64)`); await shot('2_terraza'); await ev(`g.walk.place(305,-312,0); E.sim(3); E.cam([305,2.1,-308.6],[299,1.1,-316.8],72)`); await shot('3_comedor'); await ev(`g.walk.place(268,-306,0); E.sim(1); E.cam([262,3,-304],[304,2,-316],58)`); await shot('4_desde_telesilla'); },
+    sectores: async () => { await ev(`${at(11)} g.walk.place(0,-230,0); E.sim(1); const m=game.marks.find(q=>q.kind==='sector'); E.sector=m; if(m) { g.walk.place(m.x+2,m.z+4,0); E.sim(.5); E.cam([m.x-m.dx*3.2,1.9,m.z-m.dz*3.2],[m.x,1.7,m.z],50) }`); await shot('1'); },
+    plano: async () => { await ev(`${at(11)} g.walk.place(0,-230,0); E.sim(1); g.map(false)`); await shot('1'); await ev(`game.infra.hand.set('canal',true); game.infra.hand.set('umbria',true); game.hud.close(true); g.walk.place(-60,-900,2.4); E.sim(3); const c=g.caseN; game.hud.close(true); g.map(false)`); await shot('2_cerradas'); await ev(`game.hud.close(true); g.walk.place(112,-1262,0); E.sim(1); g.map(true)`); await shot('3_valle'); await ev(`game.hud.close(true); g.career.xp=9200; g.career.tour.sectores=[0,1,2]; g.progress()`); await shot('4_progreso'); await ev(`game.hud.close(true); g.plant()`); await shot('5_estacion'); },
+  };
+};

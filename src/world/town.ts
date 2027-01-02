@@ -6,7 +6,7 @@ import { M, type Builder } from './build';
 import * as D from './decor';
 import { CREAM, DARK, DARKW, House, Kit, NAVY, PINE, RED, STONE, WHITE, WOOD, type Hole } from './kit';
 import { parked } from './car';
-import { PARKING, TOWN } from './layout';
+import { PARKING, REFUGE, TOWN } from './layout';
 
 const PI = Math.PI, H = PI / 2;
 export interface Shape { w: number; d: number; /** altura de la planta baja */ g: number; /** plantas altas */ n: number; hf: number; front: Hole[]; back?: Hole[]; left?: Hole[]; right?: Hole[]; upper: [number, number]; base?: [number, number]; inner?: [number, number]; floor?: [number, number]; rise?: number; alongZ?: boolean; balcony?: boolean; bay?: number }
@@ -126,4 +126,21 @@ function parking(k: Kit) {
   h.o = b; for (const [x, z] of [[-32.6, 0], [-10, 9.6], [12, 9.6], [32.6, 0], [0, -15.9]]) { h.put(x, 0, z, 0, D.lamppost, [0.09, 3, 0.09]); h.lamp(x, 3.6, z + 0.4, 9); }
   h.put(20, 0, 14.4, PI, (o) => { for (const x of [-1.9, 1.9]) for (const z of [-0.7, 0.7]) o.tube([x, 0, z], [x, 2.35, z], 0.04, M.metal, DARK, 8); o.rbox(-2.1, 2.35, -0.9, 2.1, 2.45, 1.0, 0.02, M.metal, DARK); o.drift(-2.1, -0.9, 2.1, 1.0, () => 2.44, 0.25, 10, 6); o.box(-1.9, 0.3, -0.72, 1.9, 2.2, -0.69, M.glass, 0x8fa3ad); D.bench(2.6)(o); }, undefined); h.sol(18, 0, 15.0, 22, 2.3, 15.2); h.sign(22.5, 2.1, 14, 0.7, 0.5, k.text('BUS', '#1f3550', '#f0ece2', 120, 84), PI); b.tube([22.5, 0, 14.03], [22.5, 1.9, 14.03], 0.03, M.metal, DARK, 8); for (const x of [19.4, 20.3]) h.place('bus', x, 0, 14.35, 0, -1, 'sit', [x, 13.2]); for (const x of [17.6, 18.3]) h.place('bus', x, 0, 13.4, 0, -1, 'stand');
   h.sign(-15, 2.4, 15.9, 1.0, 1.0, k.text('P', '#1f3a7a', '#ffffff', 100, 100), 0); b.tube([-15, 0, 15.92], [-15, 2, 15.92], 0.035, M.metal, DARK, 8); h.o = k.i; for (const [x, z] of [[-11, 15], [-11, 8], [-11, 0.2], [16, 8], [16, 12.6], [20, 12.8], [4, 8], [-24, 8], [-24, 0.2], [14, 0.2], [26, 0.2], [-11, 18], [-3.5, 15], [4, 15], [10, 15], [10, 10], [16, 4], [26, 8], [26, 13], [22, 12.2], [-18, 8], [-18, 15], [-4, 0.2], [4, 0.2], [-24, -8], [26, -8]]) h.node(x, 0, z, 'aparcamiento'); for (const z of [-1303, -1309, -1315, -1321, -1327]) k.nodes.push({ x: 101, z, y: TOWN.y + (PARKING.y - TOWN.y) * Math.min(1, Math.max(0, (-1300 - z) / 27)), tag: 'carretera' });
+}
+
+/** Restaurante La Collada, a media montaña: comedor con cocina abierta, terraza al sol y apoyos para los esquís. Se llega andando desde el telesilla o esquiando. */
+export function buildRefuge(k: Kit) {
+  const Y = REFUGE.y + 0.14, b = k.b, h = new House(k, REFUGE.x + 1, REFUGE.z + 5, Y, 2), W = 18, DD = 11; // de cara al valle: la fachada mira cuesta abajo
+  shape(h, { w: W, d: DD, g: 3.4, n: 1, hf: 2.6, balcony: true, upper: [M.boards, 0x4f3523], inner: [M.boards, 0x8a6a48], floor: [M.planks, 0x6b4a2e], rise: 3.2, front: [win(-8.3, -2.2, 0.6, 2.6), door(0, 2), win(2.2, 8.3, 0.6, 2.6)], right: [win(-3, 3)], left: [win(-1.4, 3.4)] }); entrance(h, 0, DD / 2, 2);
+  h.sign(0, 3.25, DD / 2 + 0.08, 5.4, 0.66, k.text('RESTAURANTE LA COLLADA', '#2a1d14', '#efe6d4', 640, 76), 0, b, true);
+  h.wall('x', -2.2, -8.7, 8.7, 0, 3.4, [door(-6.6, 1.1, 2.2), { a: -2, b: 3, y0: 1.05, y1: 2.2 }], 0, [M.boards, 0x8a6a48], [M.plaster, CREAM]); k.i.rbox(-2.1, 1.0, -2.5, 3.1, 1.06, -1.85, 0.02, M.planks, PINE);
+  h.put(0.5, 0, -5.1, 0, D.kitchen(6.5), [3.25, 0.9, 0.32]); h.put(-4, 0, -5.1, 0, D.fridge, [0.36, 1.9, 0.34]); h.put(6.9, 0, -5.1, 0, D.shelf(2.4, 2, 'cajas', 9), [1.2, 2, 0.17]);
+  h.place('cocina', 0.2, 0, -4.25, 0, -1, 'work', [-5, -4.1]); h.place('cocina', 2.4, 0, -4.25, 0, -1, 'work', [-5, -4.1]); h.node(-5.4, 0, -4.1); h.node(-6.6, 0, -3); h.node(-6.6, 0, -1.3); h.place('camarero', -0.6, 0, -1.4, 0, -1, 'work'); h.place('camarero', 1.4, 0, -1.4, 0, -1, 'work');
+  for (const [x, z] of [[-6.6, 3.7], [-3.2, 3.7], [3.4, 3.7], [6.9, 3.7], [-3.2, 0.6], [3.4, 0.6], [6.9, 0.6]]) dine(h, x, z, 0, 2, x * 2 + z * 7 | 0);
+  for (const [x, z] of [[0, 2.6], [0, -1.0], [-5, 2.15], [-1.4, 2.15], [5.1, 2.15], [5.1, -1.0], [-6.8, 1.2], [1.7, 2.15], [5.1, 4.9], [-5, 4.9], [8.4, 2.15]]) h.node(x, 0, z); for (const x of [-5, 0, 5]) { h.put(x, 3.36, 2.1, 0, D.pendant(0.8, 0x2b2d30)); h.lamp(x, 2.3, 2.1, 5, 0.5); } h.lamp(0, 2.7, -4, 5, 0.5);
+  h.sign(7.4, 1.9, -2.12, 1.2, 1.5, k.board('carta3', 'HOY EN LA COLLADA', [['Cocido de montaña', ''], ['Sopa de cebolla', ''], ['Huevos con patatas', ''], ['Trucha ahumada', ''], ['Tarta de arándanos', ''], ['Chocolate caliente', '']]), 0, k.i); h.put(-8.3, 0, -1.7, H / 2, D.plant, [0.2, 0.5, 0.2]);
+  // terraza sobre tarima, con barandilla y bancos para dejar los esquís
+  for (const [x, z] of [[-6.4, 9], [-3, 9], [3.4, 9], [6.8, 9]]) { h.o = b; dine(h, x, z, 0, 2, x * 5 | 0, 'terraza'); h.o = k.i; } b.at(h.x, h.y, h.z, h.ry); for (const x of [-4.7, 5.1]) { b.tube([x, -0.1, 9], [x, 2.9, 9], 0.035, M.metal, DARK, 10); b.tube([x, 2.15, 9], [x, 2.9, 9], 1.9, M.fabric, 0x23402f, 8, 0.05); b.tube([x, 2.28, 9], [x, 2.95, 9], 1.6, M.snow, WHITE, 8, 0.05); h.sol(x - 0.05, 0, 8.95, x + 0.05, 2.2, 9.05); } for (const x of [-4.7, 0, 5.1]) { h.node(x, -0.1, 10.8); h.node(x, -0.1, 7.4); }
+  for (const e of [-1, 1]) { const x0 = e * 11.2; b.at(h.x, h.y, h.z, h.ry); for (const z of [6.4, 9.6]) b.tube([x0, -0.4, z], [x0, 1.15, z], 0.05, M.planks, WOOD, 10); b.rbox(x0 - 0.04, 1.02, 6.1, x0 + 0.04, 1.12, 9.9, 0.02, M.planks, WOOD); h.sol(x0 - 0.1, 0, 6.2, x0 + 0.1, 1.2, 9.8); for (let i = 0; i < 9; i++) { const z = 6.5 + i * 0.36, c = [0xa3170f, 0x1d5fae, 0xe2e0da, 0x22262b, 0xd8a516][i * 7 % 5]; for (const o of [0, 0.07]) b.tube([x0 - e * 0.42, -0.06, z + o], [x0 - e * 0.02, 1.68, z + o * 0.6], 0.028, M.paint, c, 6, 0.02); } }
+  for (const [x, z] of [[-1.3, 7], [1.5, 7.2], [-9.4, 7.8], [9.4, 8]] as const) h.place('corrillo', x, -0.1, z, x < 0 ? 1 : -1, 0, 'stand'); h.node(-9.4, -0.1, 7); h.node(9.4, -0.1, 7); h.node(0, -0.1, 12.6, 'puerta'); b.at(0, 0, 0, 0);
 }

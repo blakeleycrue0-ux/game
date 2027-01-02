@@ -1,8 +1,8 @@
 /** Capa de interfaz: todo el DOM pasa por aquí. */
 import { Air, PRIO, type Line, type Way } from '../core/air';
 import { clips } from '../core/voices';
-import { AREA, BASE, AID, CHAIR, HOSP, HQ, LIFT_BOT, TOWN } from '../world/layout';
-import { drawMap, MAPW } from '../world/signs';
+import { AREA, BASE, AID, CHAIR, HOSP, LIFT_BOT, PARKING, REFUGE, RUNS, SECTOR_LINES, SECTORS, TOWN } from '../world/layout';
+import { drawMap, project, runLine, VALLEY, WHOLE } from '../world/signs';
 import type { HeightField } from '../world/terrain';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,12 +11,13 @@ export const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t 
 /** quién habla por radio y cómo llega: `field` está en la montaña, con peor señal. Los demás hablan cara a cara. */
 export const ON_AIR = new Map<string, Way>([['Central', 'near'], ['Ambulancia', 'near'], ['Puesto médico', 'near'], ['Remontes', 'near'], ['Piloto', 'field'], ['Bravo', 'field'], ['Charlie', 'field'], ['Apoyo', 'field'], ['Megafonía', 'pa']]);
 /** Barra de nivel. */ export interface Bar { label: string; now: number; need: number }
+/** punto del plano: `hot` emergencia, `car` vehículo */ export interface MapDot { x: number; z: number; label: string; hot?: boolean; car?: boolean }
 export interface Tab { label: string; on: boolean; run(): void }
 export interface Option { label: string; sub?: string; run(): void; off?: boolean }
 
 export class Hud {
   private noteT = 0;
-  private map?: HTMLCanvasElement;
+  private map?: HTMLCanvasElement; private valley?: HTMLCanvasElement;
   open = false; /** voces activadas: el mensaje dura lo que se tarda en decirlo */ voices = true;
   readonly air = new Air((l) => { const c = clips(l.who, l.text), read = 1.7 + l.text.length * 0.052; return this.voices && c.full ? c.sec + (l.way === 'pa' ? 1.5 : 0.62) : read; }, (l, sec) => this.show(l, sec), () => this.onCut());
   constructor(private f: HeightField, readonly touch: boolean, private onLine: (l: Line, sec: number) => void, private onCut: () => void) { $('sheetX').onclick = () => this.close(); }
@@ -100,25 +101,28 @@ export class Hud {
   close(picked = false) { if (!this.open) return; this.open = false; $('sheet').classList.remove('on'); const f = this.onClose; this.onClose = null; if (!picked) f?.(); }
   get closable() { return !$('sheetX').hidden; }
 
-  /** Plano de la estación: cima arriba, con posición, aviso y zona de búsqueda. */
-  showMap(me: { x: number; z: number; heading: number }, target: { x: number; z: number; r?: number; label: string } | null, others: { x: number; z: number; label: string; hot?: boolean }[], tabs?: Tab[]) {
-    this.sheet('Mapa', '', [], { tabs });
-    const c = $<HTMLCanvasElement>('sheetMap'); c.hidden = false;
-    const W = 520, H = 1016, tall = innerHeight > innerWidth * 1.05, m = (this.map ??= drawMap(this.f, H, W, false));
-    c.width = tall ? W : H; c.height = tall ? H : W; c.dataset.tall = tall ? '1' : '';
+  /** Plano de la estación o de la zona baja: relieve real, con posición, aviso, zona de búsqueda, pistas cerradas y vehículos. */
+  showMap(me: { x: number; z: number; heading: number }, target: { x: number; z: number; r?: number; label: string } | null, others: MapDot[], o: { tabs?: Tab[]; text?: string; valley?: boolean; shut?: ReadonlySet<string>; houses?: readonly (readonly number[])[]; opts?: Option[] } = {}) {
+    this.sheet('Mapa', o.text ?? '', o.opts ?? [], { tabs: o.tabs });
+    const c = $<HTMLCanvasElement>('sheetMap'); c.hidden = false; const low = !!o.valley, v = low ? VALLEY : WHOLE;
+    const W = 520, H = 1016, tall = !low && innerHeight > innerWidth * 1.05, m = low ? (this.valley ??= drawMap(this.f, H, W, false, VALLEY, o.houses)) : (this.map ??= drawMap(this.f, H, W, false, WHOLE, o.houses));
+    c.width = tall ? W : H; c.height = tall ? H : W; c.dataset.tall = tall ? '1' : ''; const at = project(v, H, W);
     const g = c.getContext('2d')!;
-    const px = (x: number, z: number): [number, number] => { const a = ((z - MAPW.z0) / (MAPW.z1 - MAPW.z0)) * H, b = ((x - MAPW.x1) / (MAPW.x0 - MAPW.x1)) * W; return tall ? [W - b, a] : [a, b]; };
+    const px = (x: number, z: number): [number, number] => { const [a, b] = at(x, z); return tall ? [W - b, a] : [a, b]; };
     if (tall) { g.setTransform(0, 1, -1, 0, W, 0); g.drawImage(m, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); } else g.drawImage(m, 0, 0);
-    const F = '"Avenir Next", "Helvetica Neue", Arial, sans-serif';
-    const text = (t: string, X: number, Y: number, size = 26, w = 500) => { g.font = `${w} ${size}px ${F}`; g.textBaseline = 'middle'; const tw = g.measureText(t).width; X = Math.min(Math.max(8, X), c.width - tw - 8); g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,255,255,.92)'; g.strokeText(t, X, Y); g.fillStyle = '#14181e'; g.fillText(t, X, Y); };
-    const dot = (x: number, z: number, t: string, r = 7, col = '#14181e') => { const [X, Y] = px(x, z); g.beginPath(); g.arc(X, Y, r + 3, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(X, Y, r, 0, 7); g.fillStyle = col; g.fill(); if (t) text(t, X + 16, Y); };
-    dot(BASE.x, BASE.z, 'Base de rescate'); dot(AID.x, AID.z, 'Puesto médico'); dot(HQ.x, HQ.z, '', 5); dot(HOSP.x, HOSP.z, 'Hospital'); dot(TOWN.x, TOWN.z, 'Pueblo', 5); dot(LIFT_BOT.x, LIFT_BOT.z, ''); { const [X, Y] = px(LIFT_BOT.x, LIFT_BOT.z); text('Telecabina', tall ? X - 60 : X - 150, Y + (tall ? 30 : 0)); } dot(CHAIR.bot.x, CHAIR.bot.z, 'Telesilla', 5);
-    for (const o of others) dot(o.x, o.z, o.label, o.hot ? 8 : 6, o.hot ? '#b0170f' : '#4d5661');
-    if (target) {
-      const [X, Y] = px(target.x, target.z);
-      if (target.r) { const r = (target.r / (MAPW.z0 - MAPW.z1)) * H; g.beginPath(); g.arc(X, Y, r, 0, 7); g.fillStyle = 'rgba(176,23,15,.16)'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#b0170f'; g.stroke(); text(target.label, X + r + 6, Y, 26, 600); } else dot(target.x, target.z, target.label, 10, '#b0170f');
-    }
-    const [X, Y] = px(me.x, Math.min(MAPW.z0, Math.max(AREA.z0, me.z)));
-    g.save(); g.translate(X, Y); g.rotate((tall ? Math.PI : Math.PI / 2) - me.heading); g.beginPath(); g.moveTo(0, -17); g.lineTo(12, 13); g.lineTo(0, 6); g.lineTo(-12, 13); g.closePath(); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#1457b8'; g.fill(); g.restore();
+    const F = '"Avenir Next", "Helvetica Neue", Arial, sans-serif', used: [number, number, number, number][] = [];
+    // sectores de patrulla y pistas cerradas, por encima del relieve
+    if (!low) { g.strokeStyle = 'rgba(20,24,30,.34)'; g.lineWidth = 1.5; g.setLineDash([2, 6]); for (const [a, b, d, e] of SECTOR_LINES) { g.beginPath(); g.moveTo(...px(a, b)); g.lineTo(...px(d, e)); g.stroke(); } g.setLineDash([]); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 17px ${F}`; g.fillStyle = 'rgba(20,24,30,.5)'; for (const q of SECTORS) { const [X, Y] = px(q.x, q.z); g.fillText(q.name.toUpperCase(), X, Y); } g.textAlign = 'left'; }
+    for (const r of RUNS) if (o.shut?.has(r.id)) { for (const [col, lw] of [['#fff', 11], ['#9aa1a8', 7]] as const) { g.beginPath(); runLine(r).forEach(([x, z], i) => { const [X, Y] = px(x, z); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.lineJoin = g.lineCap = 'round'; g.strokeStyle = col; g.lineWidth = lw; g.stroke(); } g.strokeStyle = '#b0170f'; g.lineWidth = 3; for (const u of [0.2, 0.5, 0.8]) { const p = r.path[Math.floor(r.path.length * u)], [X, Y] = px(p.x, p.z); g.beginPath(); g.moveTo(X - 7, Y - 7); g.lineTo(X + 7, Y + 7); g.moveTo(X + 7, Y - 7); g.lineTo(X - 7, Y + 7); g.stroke(); } }
+    const hit = (b: [number, number, number, number]) => used.some((u) => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1]);
+    /** texto donde quepa sin pisar a otro: a la derecha, a la izquierda, debajo o encima */
+    const text = (t: string, X: number, Y: number, size = 24, w = 500, gap = 15) => { g.font = `${w} ${size}px ${F}`; g.textBaseline = 'middle'; g.textAlign = 'left'; const tw = g.measureText(t).width, h = size * 0.62; let P: [number, number] | null = null; for (const [a, b] of [[X + gap, Y], [X - gap - tw, Y], [X - tw / 2, Y + gap + h], [X - tw / 2, Y - gap - h], [X + gap, Y + h * 1.7], [X + gap, Y - h * 1.7], [X - gap - tw, Y + h * 1.7]] as const) { const q = Math.min(Math.max(8, a), c.width - tw - 8); if (Math.abs(q - a) > 30 || b < 14 || b > c.height - 14 || hit([q - 2, b - h, q + tw + 2, b + h])) continue; P = [q, b]; break; } if (!P) return false; used.push([P[0] - 2, P[1] - h, P[0] + tw + 2, P[1] + h]); g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,255,255,.92)'; g.strokeText(t, ...P); g.fillStyle = '#14181e'; g.fillText(t, ...P); return true; };
+    const inside = (x: number, z: number) => !low || (x > v.x0 && x < v.x1 && z < v.z0 && z > v.z1);
+    const mark = (x: number, z: number, r: number, col: string, square = false) => { const [X, Y] = px(x, z); g.fillStyle = '#fff'; g.beginPath(); square ? g.roundRect(X - r - 2, Y - r - 2, r * 2 + 4, r * 2 + 4, 3) : g.arc(X, Y, r + 3, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); square ? g.roundRect(X - r, Y - r, r * 2, r * 2, 2) : g.arc(X, Y, r, 0, 7); g.fill(); used.push([X - r - 3, Y - r - 3, X + r + 3, Y + r + 3]); return [X, Y] as const; };
+    const own: MapDot[] = (low ? [{ ...AID, label: 'Puesto médico' }, { ...HOSP, label: 'Hospital' }, { ...LIFT_BOT, label: 'Telecabina' }, { x: 116, z: -1225, label: 'Hotel Cumbre Alta' }, { x: 151, z: -1252, label: 'Hotel La Vaguada' }, { x: 84.5, z: -1269, label: 'Restaurante El Portillo' }, { x: 84.5, z: -1240, label: 'Café Nevero' }, { x: 117, z: -1290, label: 'Cordal Sport' }, { x: 138, z: -1290, label: 'Turismo y forfaits' }, { ...PARKING, label: 'Aparcamiento' }] : [{ ...BASE, label: 'Base de rescate' }, { ...AID, label: 'Puesto médico' }, { ...HOSP, label: 'Hospital' }, { ...LIFT_BOT, label: 'Telecabina' }, { ...CHAIR.bot, label: 'Telesilla' }, { ...REFUGE, label: 'La Collada' }, { ...TOWN, label: 'Pueblo y hoteles' }]).map((q) => ({ x: q.x, z: q.z, label: q.label })), F2 = low ? 20 : 23;
+    const list = [...others.filter((q) => q.hot), ...own.map((q) => ({ ...q, own: true })), ...others.filter((q) => !q.hot)].filter((q) => inside(q.x, q.z)) as (MapDot & { own?: boolean })[], where = list.map((q) => mark(q.x, q.z, q.hot ? 8 : q.own ? 6 : 5, q.hot ? '#b0170f' : q.own ? '#14181e' : q.car ? '#c46a12' : '#1457b8', q.car)); let P: readonly [number, number] | null = null;
+    if (target && inside(target.x, target.z)) { const [X, Y] = px(target.x, target.z); if (target.r) { const r = Math.abs(px(target.x, target.z - target.r)[low ? 1 : tall ? 1 : 0] - (low || tall ? Y : X)); g.beginPath(); g.arc(X, Y, r, 0, 7); g.fillStyle = 'rgba(176,23,15,.16)'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#b0170f'; g.stroke(); P = [X, Y]; text(target.label, X, Y, 24, 600, r + 6); } else { P = mark(target.x, target.z, 9, '#b0170f'); text(target.label, ...P, 24, 600); } }
+    const q = px(Math.min(v.x1, Math.max(v.x0, me.x)), Math.min(v.z0, Math.max(AREA.z0, me.z))); used.push([q[0] - 14, q[1] - 14, q[0] + 14, q[1] + 14]); list.forEach((d, i) => d.label && text(d.label, ...where[i], d.hot ? F2 + 1 : d.own ? F2 : F2 - 4, d.hot ? 600 : 500));
+    if (inside(me.x, me.z)) { g.save(); g.translate(...q); g.rotate((low || tall ? Math.PI : Math.PI / 2) + me.heading); g.beginPath(); g.moveTo(0, -17); g.lineTo(12, 13); g.lineTo(0, 6); g.lineTo(-12, 13); g.closePath(); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#1457b8'; g.fill(); g.restore(); }
   }
 }

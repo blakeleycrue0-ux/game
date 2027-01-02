@@ -1,13 +1,13 @@
 /** Señales de pista: rótulo en cada entrada, flechas en los cruces, discos con el número en los bordes y panel del snowpark. */
 import * as THREE from 'three';
 import { Builder, M, type P3 } from './build';
-import { RUNS } from './layout';
+import { RUNS, sectorAt, SECTORS } from './layout';
 import { type Run } from './runs';
-import { runDisc, runSign, SIGN } from './signs';
+import { runDisc, runSign, sectorSign, SIGN } from './signs';
 import type { HeightField } from './terrain';
 
 export function buildMarks(f: HeightField, mat: THREE.Material) {
-  const b = new Builder(), posts: { x: number; z: number }[] = [], list: { run: number; kind: 'entrada' | 'borde' | 'desvio'; x: number; z: number; dx: number; dz: number }[] = [], STEEL = 0x555b62, DARK = 0x20242a;
+  const b = new Builder(), posts: { x: number; z: number }[] = [], list: { run: number; kind: 'entrada' | 'borde' | 'desvio' | 'sector'; x: number; z: number; dx: number; dz: number }[] = [], STEEL = 0x555b62, DARK = 0x20242a;
   const dir = (r: Run, i: number) => { const a = r.path[Math.max(0, i - 2)], c = r.path[Math.min(r.path.length - 1, i + 2)], L = Math.hypot(c.x - a.x, c.z - a.z); return [(c.x - a.x) / L, (c.z - a.z) / L] as const; };
   const beside = (r: Run, i: number, side: number, out: number) => { const p = r.path[i], [dx, dz] = dir(r, i); return { x: p.x - dz * side * (p.h + out), z: p.z + dx * side * (p.h + out), dx, dz }; };
   const board = (w: number, h: number, y: number, uv: [number, number, number, number]) => { b.box(-w / 2 - 0.03, y - 0.03, -0.035, w / 2 + 0.03, y + h + 0.03, 0, M.paint, DARK); b.quad([-w / 2, y, 0.004], [w / 2, y, 0.004], [w / 2, y + h, 0.004], [-w / 2, y + h, 0.004], M.sign, 0xffffff, uv); };
@@ -25,5 +25,7 @@ export function buildMarks(f: HeightField, mat: THREE.Material) {
     if (r.from !== 'cima') { const P = RUNS.find((q) => q.id === r.from)!, s = r.path[0]; let j = 0, D = 1e9; P.path.forEach((p, i) => { const d = Math.hypot(p.x - s.x, p.z - s.z); if (d < D) { D = d; j = i; } }); const end = r.path[Math.min(N - 1, 14)], [dx, dz] = dir(P, j), side = (end.x - P.path[j].x) * -dz + (end.z - P.path[j].z) * dx > 0 ? 1 : -1;
       for (let i = Math.max(1, j - 7); i > Math.max(0, j - 22); i--) { const q = beside(P, i, side, 1.6); if (!clear(q.x, q.z)) continue; list.push({ run: r.n, kind: 'desvio', ...q }); stand(q.x, q.z, Math.atan2(-q.dx, -q.dz), 0, 2.3); board(1.55, 0.19, 2.0, runSign(r.n)); const t: P3[] = side > 0 ? [[0.10, 1.66, 0.01], [0.42, 1.80, 0.01], [0.10, 1.94, 0.01]] : [[-0.10, 1.66, 0.01], [-0.10, 1.94, 0.01], [-0.42, 1.80, 0.01]]; b.box(-0.5, 1.62, -0.03, 0.5, 1.98, 0, M.paint, 0xf1efe9); const n = t.map((p) => b.vert(p, [0, 0, 1], DARK, M.paint)); b.tri(n[0], n[1], n[2]); b.box(side > 0 ? -0.4 : -0.11, 1.76, 0, side > 0 ? 0.11 : 0.4, 1.84, 0.01, M.paint, DARK); break; } }
   }
+  // cambio de sector: poste con el nombre de donde se entra
+  for (const r of RUNS) for (let i = 1, was = sectorAt(r.path[0].x, r.path[0].z); i < r.path.length; i++) { const p = r.path[i], now = sectorAt(p.x, p.z); if (now === was) continue; was = now; for (const [j, e] of [[i, 1], [i, -1], [i + 2, 1], [i + 2, -1], [i + 4, 1], [i + 4, -1]]) { if (j >= r.path.length) continue; const q = beside(r, j, e, 1.5); if (!clear(q.x, q.z) || list.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 3)) continue; list.push({ run: r.n, kind: 'sector', ...q }); stand(q.x, q.z, Math.atan2(-q.dx, -q.dz), 0, 2.2); board(1.3, 0.3, 1.8, sectorSign(SECTORS.indexOf(now))); break; } }
   b.at(); return { mesh: new THREE.Mesh(b.geometry(), mat), posts, list };
 }

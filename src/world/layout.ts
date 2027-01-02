@@ -97,7 +97,9 @@ export const TOWN = pad(119, -1252, 43, 46, 24, 96, -1268);
 export const PARKING = pad(112, -1346, 34, 17, 12, 100, -1346);
 /** hospital comarcal, carretera arriba */
 export const HOSP = pad(322, -1349, 25, 15, 12, 322, -1330);
-export const PADS = [BASE, ANNEX, HQ, AID, LIFT_TOP, LIFT_BOT, STN, CHAIR_TOP, CHAIR_BOT, TOWN, PARKING, HOSP];
+/** restaurante de montaña, a un paseo de la llegada del telesilla y de la entrada a La Solana */
+export const REFUGE = pad(304, -318, 17, 15, 14, 296, -322);
+export const PADS = [REFUGE, BASE, ANNEX, HQ, AID, LIFT_TOP, LIFT_BOT, STN, CHAIR_TOP, CHAIR_BOT, TOWN, PARKING, HOSP];
 /** accesos rodados: de la carretera a la plaza, al aparcamiento y al hospital */
 export const DRIVES: [number, number, number, number, number][] = [[101, -1312, 101, -1292, 4.2], [101, -1318, 101, -1334, 4.2], [150, -1317, 150, -1292, 3.6], [309, -1324, 309, -1340, 4.4], [318, -1324, 318, -1336, 3.6], [333.5, -1324, 333.5, -1336, 3.6], [104, -1299.4, 147, -1299.4, 2.4], [70, -1254, 82, -1254, 3.4]];
 export const driveAt = (x: number, z: number) => { let e = 1e9; if (z > -1240 || x < 60) return e; for (const [a, b, c, d, h] of DRIVES) { const dx = c - a, dz = d - b, t = clamp01(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)); e = Math.min(e, Math.hypot(a + dx * t - x, b + dz * t - z) - h); } return e; };
@@ -126,7 +128,7 @@ export const ROAD_OUT = smooth([[21, -1289], [32, -1290.5], [44, -1298], ...[...
 const ROAD = [...ROAD_IN, ...ROAD_OUT.slice(0, 26)].map(([x, z]) => ({ x, z, y: 0 }));
 /** punto de la carretera más cercano: distancia y altura de la calzada */
 const near = { d: 1e9, y: 0 };
-function roadAt(x: number, z: number) {
+export function roadAt(x: number, z: number) {
   near.d = 1e9; if (z > -1268 || x < -24) return near;
   let a = 1e18, b = 1e18, ya = 0, yb = 0;
   for (const p of ROAD) { const q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < a) { b = a; yb = ya; a = q; ya = p.y; } else if (q < b) { b = q; yb = p.y; } }
@@ -261,3 +263,10 @@ gradeRuns((x, z) => naturalHeight(x, z, tmp)); carved = true;
 const along = (at: (z: number) => [number, number], z0: number, z1: number): Node[] => { const o: Node[] = []; for (let z = z0; z >= z1; z -= 3) { const [x, h] = at(z); o.push({ x, z, h, y: 0, s: o.length ? o[o.length - 1].s + Math.hypot(x - o[o.length - 1].x, 3) : 0 }); } return o; };
 const own = (id: string, n: number, name: string, level: Run['level'], path: Node[], from: string, to: string): Run => ({ id, n, name, level, path, len: path[path.length - 1].s, from, to });
 export const RUNS: Run[] = [own('vaguada', 1, 'La Vaguada', 'azul', along(pisteAt, 20, FINISH_Z), 'cima', 'valle'), own('variante', 2, 'La Variante', 'roja', along(trailAt, -372, -920), 'vaguada', 'vaguada'), ...CUT].sort((a, b) => a.n - b.n);
+
+/** Sectores de patrulla: entre todos cubren la montaña entera, sin huecos ni solapes. */
+export interface Sector { id: string; name: string; /** punto para el rótulo del plano */ x: number; z: number }
+export const SECTORS: Sector[] = [{ id: 'cima', name: 'Cima', x: 210, z: -110 }, { id: 'centro', name: 'Centro', x: 96, z: -560 }, { id: 'este', name: 'Este', x: 236, z: -960 }, { id: 'oeste', name: 'Oeste', x: -335, z: -560 }, { id: 'valle', name: 'Valle', x: -270, z: -1230 }];
+const EAST0 = 128, WEST0 = -88, TOP0 = -215, LOW0 = -1085;
+export const SECTOR_LINES: [number, number, number, number][] = [[AREA.x0, TOP0, AREA.x0 + AREA.w, TOP0], [AREA.x0, LOW0, AREA.x0 + AREA.w, LOW0], [EAST0, TOP0, EAST0, LOW0], [WEST0, TOP0, WEST0, LOW0]];
+export const sectorAt = (x: number, z: number): Sector => SECTORS[z > TOP0 ? 0 : z < LOW0 ? 4 : x > EAST0 ? 2 : x < WEST0 ? 3 : 1];

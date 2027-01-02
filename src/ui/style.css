@@ -96,7 +96,7 @@ body[data-mode=ski] #bGas, body[data-mode=drive] #bTuck, body[data-mode=drive] #
 h2 { font-size: 26px; line-height: 1.15; font-weight: 600; letter-spacing: -.015em; }
 #sheetP { margin-top: 8px; font-size: 17px; color: #3d454f; }
 #sheetMap[hidden] { display: none; }
-#sheetMap:not([hidden]) { display: block; width: auto; height: auto; margin-top: 14px; max-width: 100%; max-height: max(140px, 100vh - 210px); max-height: max(140px, 100dvh - 210px - var(--t) - var(--b)); border-radius: 3px; }
+#sheetMap:not([hidden]) { display: block; width: auto; height: auto; margin-top: 14px; max-width: 100%; max-height: max(140px, 100vh - 268px); max-height: max(140px, 100dvh - 268px - var(--t) - var(--b)); border-radius: 3px; }
 #sheetO { margin-top: 16px; }
 #sheetN:not([hidden]) { display: flex; gap: 22px; margin: -4px 0 16px; border-bottom: 1px solid #cfd2d4; overflow-x: auto; scrollbar-width: none; } #sheetN button { padding: 10px 0 11px; min-height: 44px; font-size: 16px; font-weight: 500; color: #59626d; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; } #sheetN button[aria-current=page] { color: #171b21; border-color: #171b21; }
 #sheetB:not([hidden]) { display: block; margin-top: 16px; } #sheetB span { display: flex; justify-content: space-between; gap: 12px; font-size: 16px; font-variant-numeric: tabular-nums; } #sheetB b { font-weight: 600; } #sheetB i { font-style: normal; color: #59626d; } #sheetB em { display: block; height: 4px; margin-top: 8px; background: #d3d6d8; } #sheetB u { display: block; height: 100%; background: #171b21; transform-origin: 0 50%; }

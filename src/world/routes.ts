@@ -19,6 +19,7 @@ function make(id: string, runs: string[], level: number, lane = -1): Route {
 }
 export const ROUTES: Route[] = [
   make('vaguada', [], 1), make('enebros', ['enebros', 'mirador'], 0), make('solana', ['enebros', 'solana', 'mirador'], 1), make('variante', ['variante'], 2),
+  make('loma', ['enebros', 'solana', 'mirador', 'loma'], 2), make('umbria', ['umbria'], 1),
   make('barranco', ['barranco'], 2), make('canal', ['barranco', 'canal'], 2), make('tubo', ['barranco', 'canal', 'tubo'], 2), make('parkS', ['park'], 1, 0), make('parkM', ['park'], 1, 1), make('parkL', ['park'], 2, 2),
 ];
 /** centro y semianchura (medida en X) de la bajada a una altura */
@@ -29,6 +30,6 @@ export const runOn = (r: Route, z: number) => r.on[at(z) | 0];
 /** Qué bajada toca: depende de quién es y de la vuelta que lleva, para que un grupo entero elija la misma. */
 export function pickRoute(level: number, kind: string, id: number, lap: number, shut: ReadonlySet<string>): Route {
   const ok = ROUTES.filter((r) => !r.runs.some((q) => shut.has(q))), by = (ids: string[]) => ids.map((i) => ok.find((r) => r.id === i)).filter((r): r is Route => !!r);
-  const L = level === 0 || kind === 'clase' || kind === 'familia' ? by(['enebros', 'vaguada', 'enebros', 'solana']) : level === 1 ? by(['vaguada', 'solana', 'parkS', 'enebros', 'solana', 'parkM']) : by(['barranco', 'parkL', 'canal', 'variante', 'tubo', 'parkM', 'vaguada']);
+  const L = level === 0 || kind === 'clase' || kind === 'familia' ? by(['enebros', 'vaguada', 'enebros', 'solana']) : level === 1 ? by(['vaguada', 'solana', 'parkS', 'enebros', 'umbria', 'solana', 'parkM']) : by(['barranco', 'parkL', 'canal', 'variante', 'loma', 'tubo', 'parkM', 'umbria']);
   return L.length ? L[(id * 13 + lap * 5) % L.length] : ROUTES[0];
 }

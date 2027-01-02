@@ -306,13 +306,13 @@ export function makeFlakes(n: number) {
   const m = new THREE.Mesh(g, shader({
     transparent: true, depthWrite: false,
     vertex: /* glsl */ `
-      attribute vec4 iS; uniform float uTime, uStorm; uniform vec3 uWind, uEyeV; varying vec2 vQ; varying float vA; varying vec3 vW; uniform vec4 uRoof[12]; uniform vec2 uRoofY[12];
+      attribute vec4 iS; uniform float uTime, uStorm; uniform vec3 uWind, uEyeV; varying vec2 vQ; varying float vA; varying vec3 vW; uniform vec4 uRoof[14]; uniform vec2 uRoofY[14];
       void main(){
         if (iS.w > 0.34 + uStorm && uStorm < 0.66) { gl_Position = vec4(2.0); vA = 0.0; vQ = vec2(0.0); vW = vec3(0.0); return; }
         vec3 box = vec3(26.0, 12.0, 26.0);
         vec3 p = iS.xyz * box + vec3(uTime * 0.5 + uWind.x + sin(uTime * 0.7 + iS.w * 40.0) * 0.4, -uTime * (0.35 + iS.w * 0.4) - uWind.y, uTime * 0.25 + uWind.z);
         p = mod(p - cameraPosition, box) - box * 0.5 + cameraPosition;
-        for (int i = 0; i < 12; i++) { vec4 r = uRoof[i]; if (p.x > r.x && p.z > r.y && p.x < r.z && p.z < r.w && p.y > uRoofY[i].x && p.y < uRoofY[i].y) { gl_Position = vec4(2.0); vA = 0.0; vQ = vec2(0.0); vW = p; return; } }
+        for (int i = 0; i < 14; i++) { vec4 r = uRoof[i]; if (p.x > r.x && p.z > r.y && p.x < r.z && p.z < r.w && p.y > uRoofY[i].x && p.y < uRoofY[i].y) { gl_Position = vec4(2.0); vA = 0.0; vQ = vec2(0.0); vW = p; return; } }
         vec4 mv = viewMatrix * vec4(p, 1.0);
         float d = -mv.z;
         vA = smoothstep(0.8, 2.5, d) * smoothstep(13.0, 6.0, length(p - cameraPosition)) * (0.35 + 0.65 * fract(iS.w * 7.0 + uTime * 0.6)); vA = mix(vA, smoothstep(0.8, 2.5, d) * smoothstep(13.0, 6.0, length(p - cameraPosition)), uStorm);

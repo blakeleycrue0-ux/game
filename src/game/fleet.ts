@@ -32,7 +32,7 @@ export const FLEET: Spec[] = [
   { id: 'mantenimiento', name: 'Camioneta de mantenimiento', short: 'Mantenimiento', home: [-44, -1301, 2.0], top: 10, times: [8.7, 14.4], wear: 'obra', use: 'Revisa alumbrado, balizas y accesos', legs: [
     { p: [[-44, -1301], [-35, -1297], [-22, -1293], [-8, -1290.5], [6, -1288.9], [21, -1289], [32, -1290.5], [44, -1298.6], [56, -1305.4], [84, -1312.6], [94, -1313], [99.6, -1308.6], [102.6, -1302], [107.5, -1299], [133, -1298.9]], stop: 22, what: 'Farolas de la plaza' }, { p: [[133, -1298.9], ...OUT, [170, -1316.8], ...EAST.slice(3), ...UP], stop: 18, what: 'Cuadro del hospital' }, { p: [...DOWN, [108, -1313.6], ...LOOP.slice(0, 4), [0, -1314], [-16, -1315], [-34, -1313.6], [-46, -1313.4], [-52.6, -1308], [-49.5, -1302.4], [-44, -1301]] }] },
   { id: 'pisapistas', name: 'Pisapistas', short: 'Pisapistas', home: [-33.5, 52.4, 0.35], top: 5.4, times: [6.1, 17.4], until: 2.2, wear: 'obra', use: 'Prepara la pista azul al cerrar', legs: [
-    { p: [[-33.5, 52.4], [-31, 46], [-25, 38], [-17, 24], ...down, [turn - 4, -708], [turn + 3, -709], ...up, [5, 14], [-4, 27], [-14, 34], [-24, 36]], stop: 8, what: 'Relevo' }, { p: [[-24, 36], [-29, 41], [-32, 47], [-33.5, 52.4]] , rev: true }] },
+    { p: [[-33.5, 52.4], [-31, 46], [-25, 38], [-17, 24], ...down, [turn - 4, -708], [turn + 3, -709], ...up, [5, 14], [-5, 23], [-15, 27], [-21.5, 32], [-22, 38], [-17, 41.8], [-12, 43]], stop: 8, what: 'Relevo' }, { p: [[-12, 43], [-17, 41.8], [-23, 41.6], [-29, 44.4], [-32.2, 48.5], [-33.5, 52.4]] , rev: true }] },
 ];
 /** lo que se puede conducir: una caja con ruedas y su física */
 export interface Gap { x: number; z: number; r?: number; /** otra unidad: si las dos esperan, pasa la primera de la lista */ u?: Unit; first?: boolean }
