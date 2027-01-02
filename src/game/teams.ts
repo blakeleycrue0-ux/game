@@ -213,7 +213,7 @@ export class Team {
   private pq = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private v = new THREE.Vector3();
   private pose(dt: number) {
     const m = this.moto, s = Math.sin(m.heading), c = -Math.cos(m.heading), w = this.h.world, h = (f: number, r: number) => w.height(m.pos.x + s * f - c * r, m.pos.z + c * f + s * r), a = h(1.1, 0), b = h(-0.9, 0);
-    this.mp = damp(this.mp, Math.atan((a - b) / 2), 12, dt); this.mr = damp(this.mr, Math.atan(h(0, 0.5) - h(0, -0.5)) - m.lean * 0.22, 10, dt); this.root.position.set(m.pos.x, (a + b) / 2 - 0.02, m.pos.z); this.root.rotation.set(this.mp, -m.heading, this.mr, 'YXZ'); this.root.updateMatrixWorld();
+    this.mp = damp(this.mp, Math.atan((a - b) / 2), 12, dt); this.mr = damp(this.mr, Math.atan(h(0, 0.5) - h(0, -0.5)) - m.lean * 0.22, 10, dt); this.root.position.set(m.pos.x, (a + b) / 2 + 0.035, m.pos.z); this.root.rotation.set(this.mp, -m.heading, this.mr, 'YXZ'); this.root.updateMatrixWorld();
     for (const i of [0, 1]) this.seats[i].set(m.lean * 0.1, 0.02 + i * 0.04, 0.22 + i * 0.56).applyMatrix4(this.root.matrixWorld);
   }
   private ride() {

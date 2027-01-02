@@ -49,16 +49,16 @@ export class PadScreen {
   /** Cruceta o stick para moverse, ✕ para aceptar. Devuelve true si ha gastado la pulsación. */
   nav(root: HTMLElement, dt: number) {
     const p = this.pad, items = [...root.querySelectorAll<HTMLElement>('button, input')].filter((e) => !(e as HTMLButtonElement).disabled && e.offsetParent !== null);
-    if (!items.length) return;
+    if (!items.length) return; const top = (e: HTMLElement) => e.getBoundingClientRect().top; if (root.id === 'menu') items.sort((a, b) => top(a) - top(b)); /* como se ve */ const main = Math.max(0, items.findIndex((e) => e.matches('#go, .pri')));
     const at = items.indexOf(document.activeElement as HTMLElement), st = this.open ? 0 : p.y; // en su pantalla los sticks son para probar
     const v = p.held('down') || st < -0.55 ? 1 : p.held('up') || st > 0.55 ? -1 : 0, h = p.held('right') ? 1 : p.held('left') ? -1 : 0;
     this.repeat = v || h ? this.repeat - dt : 0;
     if ((v || h) && this.repeat <= 0) {
       const first = this.repeat === 0 || !this.moving, cur = items[at] as HTMLInputElement | undefined; this.repeat = first ? 0.38 : 0.12; this.moving = true;
       if (h && cur?.type === 'range') { h > 0 ? cur.stepUp() : cur.stepDown(); cur.dispatchEvent(new Event('input')); }
-      else if (v) { const n = items[at < 0 ? 0 : Math.min(items.length - 1, Math.max(0, at + v))]; n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' }); }
+      else if (v) { const n = items[at < 0 ? main : Math.min(items.length - 1, Math.max(0, at + v))]; n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' }); }
     } else if (!v && !h) this.moving = false;
-    if (p.hit('cross')) { const e = items[Math.max(0, at)]; p.eat(); e.focus({ preventScroll: true }); e.click(); }
+    if (p.hit('cross')) { const e = items[at < 0 ? main : at]; p.eat(); e.focus({ preventScroll: true }); e.click(); }
   }
   private moving = false;
 }

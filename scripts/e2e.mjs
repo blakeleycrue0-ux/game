@@ -81,7 +81,7 @@ const pad = async (raw = false) => {
   ok(/sin detectar/.test(await txt()), T + 'antes de la primera pulsación lo explica'); await p.evaluate(() => { fake.on = true; }); await tick(); ok(/DualSense conectado/.test(await txt()), T + 'lo detecta');
   if (!raw) {
     await p.click('#confBtn'); await p.click('#padBtn'); await ax(0, 0.7); await set(4, 1); await tick(5); await p.waitForTimeout(400); await p.screenshot({ path: 'shots/mando.png' });
-    ok(await p.evaluate(() => document.querySelector('#padB .on')?.textContent === 'L1'), T + 'la pantalla de prueba marca lo pulsado'); await ax(0, 0); await set(4, 0); await tick(); await press(I.o); ok(!(await p.evaluate(() => game.pads.open)), T + '○ cierra la pantalla');
+    ok(await p.evaluate(() => document.querySelector('#padB .on')?.textContent === 'L1'), T + 'la pantalla de prueba marca lo pulsado'); await ax(0, 0); await set(4, 0); await tick(); await press(I.o); ok(!(await p.evaluate(() => game.pads.open)), T + '○ cierra la pantalla'); await press(I.o); ok(!(await p.$('#conf.on')), T + '○ otra vez cierra los ajustes');
     await p.evaluate(() => document.activeElement.blur());
   }
   await press(I.x); a = await st(p); ok(a.s === 'run' && a.mode === 'walk', T + '✕ en el menú empieza el turno en la base'); await p.evaluate(() => { game.free(); game.g.free = null; game.g.callT = 1e9; }); a = await st(p); ok(a.m === 'ski', T + 'la ✕ del menú no salta');

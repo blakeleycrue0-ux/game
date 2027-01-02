@@ -13,11 +13,13 @@
     "misiones": "node scripts/misiones.mjs"
   },
   "dependencies": {
+    "gotrue-js": "^1.0.2",
     "three": "^0.188.0"
   },
   "devDependencies": {
     "@netlify/blobs": "^11.1.15",
     "@netlify/functions": "^7.1.1",
+    "@netlify/identity": "^2.0.1",
     "@types/three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

@@ -1106,7 +1106,7 @@ export class Game {
     const m = this.moto, s = Math.sin(m.heading), c = -Math.cos(m.heading), w = this.d.world, h = (f: number, r: number) => w.height(m.pos.x + s * f - c * r, m.pos.z + c * f + s * r);
     const pt = Math.atan((h(1.1, 0) - h(-0.9, 0)) / 2.0), rl = Math.atan((h(0, 0.5) - h(0, -0.5)) / 1.0);
     this.mp = damp(this.mp, pt, 12, dt); this.mr = damp(this.mr, rl - m.lean * 0.22, 10, dt);
-    const r = this.motoRoot; r.position.set(m.pos.x, (h(1.1, 0) + h(-0.9, 0)) / 2 - 0.02 + (m.gas > 0.02 ? Math.sin(this.day * 71) * 0.003 : 0), m.pos.z); r.rotation.set(this.mp, -m.heading, this.mr, 'YXZ'); r.updateMatrixWorld();
+    const r = this.motoRoot; r.position.set(m.pos.x, (h(1.1, 0) + h(-0.9, 0)) / 2 + 0.035 /* los esquís apoyan sobre la nieve, no dentro */ + (m.gas > 0.02 ? Math.sin(this.day * 71) * 0.003 : 0), m.pos.z); r.rotation.set(this.mp, -m.heading, this.mr, 'YXZ'); r.updateMatrixWorld();
   }
   private mp = 0; private mr = 0; private wk = { pos: new THREE.Vector3(), heading: 0, speed: 0, act: 'sit' as Act, look: 0, hands: null as [THREE.Vector3, THREE.Vector3] | null, tilt: null as THREE.Quaternion | null };
   private hands: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private mq = new THREE.Quaternion();
@@ -1126,7 +1126,7 @@ export class Game {
       w.pos.set(this.moto.lean * 0.10, 0.02, 0.22).applyMatrix4(r.matrixWorld); w.heading = this.moto.heading; w.look = st * 0.4;
       w.tilt = this.mq.copy(r.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.moto.heading));
       for (const i of [0, 1]) this.hands[i].set(i ? 0.33 : -0.33, 1.02, 0.05 + st * (i ? 0.05 : -0.05)).applyMatrix4(r.matrixWorld); w.hands = this.hands; rig.walk(dt, w);
-      const m = this.moto; if (m.speed > 0.4) { const s = Math.sin(m.heading), c = -Math.cos(m.heading); tracks.trail('moto', m.pos.x - s * 0.5, m.pos.z - c * 0.5, s, c, 0.27, 0.8); for (const e of [-1, 1]) tracks.trail('skid' + e, m.pos.x + s * 0.9 - c * 0.53 * e, m.pos.z + c * 0.9 + s * 0.53 * e, s, c, 0.10, 0.5, 0.5);
+      const m = this.moto; if (m.speed > 0.4) { const s = Math.sin(m.heading), c = -Math.cos(m.heading); tracks.trail('moto', m.pos.x - s * 0.5, m.pos.z - c * 0.5, s, c, 0.27, 0.8); for (const e of [-1, 1]) tracks.trail('skid' + e, m.pos.x + s * 0.3 - c * 0.53 * e, m.pos.z + c * 0.3 + s * 0.53 * e, s, c, 0.10, 0.5, 0.5);
         if (Math.random() < dt * m.speed * 4 * (0.4 + m.gas)) { const x = m.pos.x - s * 1.3, z = m.pos.z - c * 1.3; spray.puff(x + (Math.random() - 0.5) * 0.4, this.d.world.height(x, z) + 0.1, z, -s * 2 + m.vel.x * 0.4, 1 + Math.random() * 1.8 * (1.4 - m.groom), -c * 2 + m.vel.z * 0.4, 0.14 + Math.random() * 0.2, 0.7, 0.4); } }
     } else if (this.trip?.pod !== undefined && this.trip.phase === 'entra') { rig.poles = true; rig.update(dt, phys); } else if (this.mode === 'walk' || this.mode === 'ride') rig.walk(dt, this.walk);
     this.heli.settle(dt); if (this.mode === 'fly') this.aboard(dt);

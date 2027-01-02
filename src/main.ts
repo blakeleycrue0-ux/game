@@ -26,7 +26,7 @@ import { PadScreen } from './ui/pads';
 import { Hud } from './ui/hud';
 import { OptionScreen } from './ui/options';
 import { restore, snapshot } from './game/save';
-import { ago, SaveScreen } from './ui/saves';
+import { SaveScreen } from './ui/saves';
 import { loadVan } from './world/van';
 import { clips, missing, voiceId } from './core/voices';
 import { MISSIONS } from './game/missions';
@@ -45,7 +45,8 @@ import { Input } from './core/input';
 import { Sound } from './core/audio';
 import { fetchAlps } from './world/alps';
 import { fetchFigure } from './player/figure';
-import { getName, setName } from './core/player';
+import { account } from './core/account';
+import { Front } from './ui/front';
 import { stats } from './core/stats';
 import { SettingScreen } from './ui/settings';
 import { detectTier, TIERS } from './core/quality';
@@ -56,12 +57,9 @@ const params = new URLSearchParams(location.search);
 type State = 'load' | 'menu' | 'run' | 'pause' | 'done';
 
 const T0 = performance.now();
-// la portada responde desde el primer momento: se puede poner el nombre y pulsar Jugar mientras carga
-let wanted = false; const settings = new SettingScreen();
-$('go').onclick = () => { if (wanted) return; wanted = true; stats.ev('play_clicked'); $('load').textContent = 'Empiezas en cuanto termine de cargar'; $('menu').classList.add('wanted'); };
-$<HTMLButtonElement>('go').disabled = false; $<HTMLInputElement>('name').value = getName();
-$('name').addEventListener('input', () => setName($<HTMLInputElement>('name').value));
-for (const t of ['keydown', 'keyup']) $('name').addEventListener(t, (e) => { e.stopPropagation(); if ((e as KeyboardEvent).key === 'Enter') (e.target as HTMLElement).blur(); });
+// la portada responde desde el primer momento: se puede entrar en la cuenta mientras carga
+const settings = new SettingScreen(), front = new Front();
+$('go').onclick = () => front.want(); $<HTMLButtonElement>('go').disabled = false;
 addEventListener('error', (e) => { if (e.message) stats.error(`${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`); });
 addEventListener('unhandledrejection', (e) => stats.error(e.reason));
 stats.start();
@@ -75,7 +73,7 @@ async function boot() {
   let ratio = Math.min(devicePixelRatio, tier.ratio);
 
   // ---------- carga por pasos, cediendo el hilo para que la barra avance
-  const bar = $('bar');
+  const bar = { style: { set width(w: string) { $('bar').style.width = w; front.intro.progress = parseFloat(w); }, set opacity(o: string) { $('bar').style.opacity = o; } } };
   const paint = () => new Promise<void>((r) => { const m = new MessageChannel(); m.port1.onmessage = () => r(); requestAnimationFrame(() => m.port2.postMessage(0)); setTimeout(r, 60); });
   const run = async (g: Generator<number>, a: number, b: number) => {
     let last = performance.now();
@@ -163,31 +161,32 @@ async function boot() {
   $('help').innerHTML = (touch
     ? [['Pulgar izquierdo', 'andar o girar'], ['Arrastrar a la derecha', 'mover la cámara'], ['Botón con texto', 'lo que puedes hacer ahí']]
     : [['WASD o flechas', 'moverse'], ['Mayús', 'esprintar'], ['X', 'agacharse'], ['Ratón', 'arrastra para mirar'], ['E', 'usar'], ['F', 'esquís'], ['Espacio', 'saltar'], ['C', 'levantarte'], ['V', 'centrar cámara'], ['R', 'radio'], ['1 a 5', 'responder por radio'], ['M', 'plano'], ['P', 'pausa']]
-  ).map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join('');
+  ).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   const mute = (v = !sound.muted) => { sound.setMuted(v); try { localStorage.setItem('mr.mute', v ? '1' : '0'); } catch { /* sin almacenamiento */ } $('mute').textContent = sound.muted ? 'Sonido apagado' : 'Sonido activado'; };
   const menu = (title: string, text: string, go: string) => {
-    $('mt').textContent = title; $('sub').hidden = $('who0').hidden = $('load').hidden = true; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('fly').hidden = $('fresh').hidden = true; $('saveNow').hidden = false;
+    $('mt').textContent = title; $('sub').hidden = true; $('ms').textContent = text; $('ms').hidden = !text; $('goT').textContent = go; $('goS').textContent = ''; $('go').hidden = false; $('fly').hidden = $('fresh').hidden = $('join').hidden = $('enter').hidden = true; $('saveNow').hidden = false; front.face();
     $('menu').classList.remove('off');
   };
   const enter = () => { state = 'run'; $('menu').classList.add('off'); $('menu').classList.remove('dim'); $('hud').hidden = false; (document.activeElement as HTMLElement | null)?.blur(); hud.close(true); };
   // si se empezó con el mando, algunos navegadores callan el sonido hasta el primer clic o tecla
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (state === 'run') sound.start(); });
-  game.name = getName(); $('name').addEventListener('input', () => { game.name = getName(); });
   game.onStat = (k, id) => { if (k === 'inicio') stats.mission(id, false); else if (k === 'fin') stats.mission(id, true); else stats.ev(k === 'rango' ? 'level_up' : 'vehicle_unlocked'); };
-  const begin = () => { game.startShift(); enter(); stats.ev('session_started'); stats.ev('guest_started', 1); };
+  const guest = () => { if (!account.able) stats.ev('guest_started', 1); };
+  const begin = () => { game.startShift(); enter(); stats.ev('session_started'); guest(); };
   const fresh = () => { game.career.reset(); game.done = {}; game.save(); begin(); void saves.save(); };
   const free = () => { game.startFree(); enter(); }; // solo para las pruebas
-  const flight = () => { game.startFlight(); enter(); stats.ev('session_started'); stats.ev('guest_started', 1); };
-  const pads = new PadScreen(input.pad, touch), opts = new OptionScreen(sound, hud, game), saves: SaveScreen = new SaveScreen(game, { playing: () => state === 'run' || state === 'pause', fresh: () => { sound.start(); sound.suspend(false); fresh(); }, loaded: () => { sound.start(); sound.suspend(false); enter(); stats.ev('session_started'); stats.ev('game_continued'); stats.ev('guest_started', 1); }, note: (s) => hud.note(s, 2.4) }); saves.onSaved = () => stats.ev('save_completed');
+  const flight = () => { game.startFlight(); enter(); stats.ev('session_started'); guest(); };
+  const pads = new PadScreen(input.pad, touch), opts = new OptionScreen(sound, hud, game), saves: SaveScreen = new SaveScreen(game, { playing: () => state === 'run' || state === 'pause', fresh: () => { sound.start(); sound.suspend(false); fresh(); }, loaded: () => { sound.start(); sound.suspend(false); enter(); stats.ev('session_started'); stats.ev('game_continued'); guest(); }, note: (s) => hud.note(s, 2.4) }); saves.onSaved = (e) => { stats.ev('save_completed'); front.saved(e); };
+  { const f = game.onSave!; game.onSave = (why) => { if (why === 'rescate') front.hurry(); f(why); }; }
   const pause = () => {
-    if (state === 'run') { state = 'pause'; void saves.save(); input.release(); $('menu').classList.add('dim'); menu('Pausa', 'Las situaciones médicas son una simulación simplificada para jugar, no una guía de primeros auxilios.', 'Seguir'); if (input.device === 'pad') $('go').focus({ preventScroll: true }); sound.suspend(true); }
-    else if (state === 'pause') { if (opts.open) opts.show(false); if (saves.open) saves.show(false); if (settings.open) settings.show(false); state = 'run'; $('menu').classList.add('off'); sound.suspend(false); }
+    if (state === 'run') { state = 'pause'; front.hurry(); void saves.save(); void front.solve(); input.release(); $('menu').classList.add('dim'); menu('Pausa', 'Las situaciones médicas son una simulación simplificada para jugar, no una guía de primeros auxilios.', 'Seguir'); if (input.device === 'pad') $('go').focus({ preventScroll: true }); sound.suspend(true); }
+    else if (state === 'pause') { if (opts.open) opts.show(false); if (saves.open) saves.show(false); if (settings.open) settings.show(false); while (front.top) front.close(); state = 'run'; $('menu').classList.add('off'); sound.suspend(false); }
   };
-  const play = () => { sound.start(); if (state === 'menu' && !wanted) stats.ev('play_clicked'); state === 'pause' ? pause() : saves.latest() ? saves.resume() || begin() : begin(); };
+  const play = () => { if (state !== 'pause' && !front.allowed) { front.retry(); return; } sound.start(); if (state === 'menu') stats.ev('play_clicked'); if (state === 'pause') pause(); else if (!saves.latest() || !saves.resume()) begin(); };
   $('saveNow').onclick = async () => { $('saveNow').textContent = (await saves.save()) ? 'Partida guardada' : 'No se ha podido guardar'; setTimeout(() => { $('saveNow').textContent = 'Guardar partida'; }, 2500); };
+  $('fly').onclick = () => { if (front.allowed) saves.confirmNew(() => { sound.start(); sound.suspend(false); flight(); }); };
   $('fresh').onclick = () => saves.confirmNew();
   $('padBtn').onclick = () => pads.show(true);
-  $('fly').onclick = () => saves.confirmNew(() => { sound.start(); sound.suspend(false); flight(); });
   $('mute').onclick = () => mute(); try { if (localStorage.getItem('mr.mute') === '1') mute(true); } catch { /* sin almacenamiento */ }
   const PACES: [string, number][] = [['lento, una hora cada 5 min', 12], ['normal, una hora cada 2,5 min', 24], ['rápido, una hora por minuto', 60], ['detenido', 0]];
   let paceI = 1; try { paceI = clamp(Number(localStorage.getItem('mr.pace') ?? 1) | 0, 0, 3); } catch { /* sin almacenamiento */ }
@@ -211,6 +210,8 @@ async function boot() {
     if (pads.open) { if (p.hit('circle')) { p.eat(); pads.show(false); } else pads.nav($('pads'), dt); return; }
     if (opts.open) { if (p.hit('circle')) { p.eat(); opts.show(false); } else pads.nav($('opts'), dt); return; }
     if (saves.open) { if (p.hit('circle')) { p.eat(); saves.cancel(); } else pads.nav($('saves'), dt); return; }
+    if (front.intro.on) { if (p.hit('cross') || p.hit('options')) { p.eat(); front.intro.end(); } return; }
+    if (front.top) { if (p.hit('circle')) { p.eat(); front.close(); } else pads.nav($(front.top), dt); return; }
     if (settings.open) { if (p.hit('circle')) { p.eat(); settings.show(false); } else pads.nav($('conf'), dt); return; }
     if (state === 'menu' || state === 'pause') { if (state === 'pause' && (p.hit('options') || p.hit('circle'))) { p.eat(); pause(); } else pads.nav($('menu'), dt); return; }
     if (hud.open) { if (hud.closable && (p.hit('circle') || p.hit('options') || p.hit('create'))) { p.eat(); hud.close(); } else pads.nav($('sheet'), dt); return; }
@@ -254,11 +255,10 @@ async function boot() {
     game.present(dt, state !== 'menu');
     if (state === 'menu') {
       base.lift.update(dt); base.chair.update(dt);
-      // portada: el patrullero en la explanada, con la base y el macizo detrás
-      const a = Math.sin(G.uTime.value * 0.05) * 0.05, tall = cam.aspect < 1, q = game.walk.pos;
-      cam.position.set(q.x + (tall ? 4.9 : 4.4), q.y + 1.45, q.z + 1.9 + a * 6);
-      cam.lookAt(q.x - 4, q.y + (tall ? 0.9 : 1.9), q.z + (tall ? -1.5 : 1.7));
-      const fv = tall ? 58 : 46; if (cam.fov !== fv) { cam.fov = fv; cam.updateProjectionMatrix(); }
+      // portada: el helicóptero de guardia en su plataforma y la montaña detrás, con el sol bajo
+      const a = Math.sin(G.uTime.value * 0.06), tall = cam.aspect < 1, q = game.heli.pos, fv = tall ? 62 : clamp(38 * 1.78 / cam.aspect, 32, 50);
+      cam.position.set(q.x + 11 + a * 0.5, q.y + 1.9, q.z + 9 - a * 0.9); cam.lookAt(q.x - (tall ? 3 : 9), q.y + (tall ? 0.6 : 4), q.z - 1);
+      if (cam.fov !== fv) { cam.fov = fv; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
     }
     const p = game.pos;
@@ -309,15 +309,15 @@ async function boot() {
   await renderer.compileAsync(scene, cam);
   state = 'menu';
   bar.style.width = '100%';
-  $('go').onclick = play; $('menu').dataset.listo = ''; $('load').textContent = '';
-  const last0 = saves.latest(); $('goT').textContent = last0 ? 'Continuar partida' : 'Jugar ahora'; $('fly').hidden = false; $('fresh').hidden = !last0; if (last0) { $('ms').textContent = `${last0.label}, ${ago(last0.when)}.`; }
-  setTimeout(() => (bar.style.opacity = '0'), 300); stats.loaded(performance.now() - T0); if (wanted) play();
+  day.hour = 7.9; game.walk.place(game.heli.pos.x + 2.6, game.heli.pos.z + 4.4, 1.2); // solo para la portada: al empezar o continuar se vuelve a colocar todo
+  $('go').onclick = play; $('menu').dataset.listo = ''; setTimeout(() => (bar.style.opacity = '0'), 300); stats.loaded(performance.now() - T0);
+  present(1 / 60); front.intro.reveal(); front.ready({ saves, play, playing: () => state === 'run', paused: () => state === 'pause', note: (t) => hud.note(t, 4), named: (n) => { game.name = n; } });
 
   let last = performance.now(), manual = false;
   const frame = (now: number) => {
     requestAnimationFrame(frame);
     if (manual) return;
-    const ms = now - last;
+    const ms = Math.max(0, now - last); // tras una carga larga, el primer aviso del navegador llega con hora anterior
     last = now;
     const dt = Math.min(ms / 1000, 0.05);
     padFrame(dt);
@@ -331,9 +331,9 @@ async function boot() {
   requestAnimationFrame(frame);
 
   // ganchos de prueba (scripts/)
-  if (params.has('dev')) Object.assign(window, {
+  if (params.has('dev') && (!account.able || location.hostname === 'localhost')) Object.assign(window, {
     game: {
-      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, settings, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, saves, pisteAt, park: { JUMPS, LANES, PIECES, parkAt }, runs: RUNS, routes: ROUTES, marks: marks.list, infra, snapshot, restore, voiceId, missing, clips, missions: MISSIONS,
+      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, settings, front, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, saves, pisteAt, park: { JUMPS, LANES, PIECES, parkAt }, runs: RUNS, routes: ROUTES, marks: marks.list, infra, snapshot, restore, voiceId, missing, clips, missions: MISSIONS,
       get state() { return state; },
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },
@@ -348,7 +348,7 @@ async function boot() {
 }
 
 boot().catch((e) => {
-  console.error(e); stats.error(e); const gl = !!document.createElement('canvas').getContext('webgl2'); $('load').hidden = true;
+  console.error(e); stats.error(e); const gl = !!document.createElement('canvas').getContext('webgl2'); $('load').hidden = true; front.intro.end(); $('go').hidden = false; $('join').hidden = $('enter').hidden = true; $('ms').hidden = false;
   $('goT').textContent = gl ? 'Volver a intentarlo' : 'Este navegador no puede mostrar la montaña'; $<HTMLButtonElement>('go').disabled = !gl; $('go').onclick = () => location.reload();
   $('ms').textContent = gl ? 'La carga se ha interrumpido. Comprueba la conexión. Tu partida guardada sigue en este navegador.' : 'Hace falta WebGL 2. Prueba con Safari o Chrome actualizados.';
 });

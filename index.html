@@ -48,34 +48,69 @@
 <div id="fade"></div>
 
 
+<div id="intro" role="img" aria-label="Alpine Mountain Rescue: esquí, rescate y helicóptero en la montaña">
+  <video id="film" muted playsinline loop preload="auto"></video>
+  <div class="logo"><svg class="mark" viewBox="36 92 440 348" aria-hidden="true"><path d="M40 124Q40 118 46 117L236 102H276L466 117Q472 118 472 124Q472 130 466 131L276 138H236L46 131Q40 130 40 124ZM238 134H274L288 176H224Z"/><path fill-rule="evenodd" d="M256 160C346 160 394 212 394 274C394 336 340 372 256 372C172 372 118 336 118 274C118 212 166 160 256 160ZM256 186C186 186 146 220 143 268L206 210L234 238L276 196L369 276C369 222 326 186 256 186Z"/><path d="M190 360H224L200 412H166ZM322 360H288L312 412H346Z"/><rect x="122" y="406" width="106" height="26" rx="13"/><rect x="284" y="406" width="106" height="26" rx="13"/></svg><b>ALPINE</b><span>MOUNTAIN RESCUE</span></div>
+  <div class="foot"><p id="inT">Cargando</p><i><i id="inB"></i></i><button id="skip" hidden>Saltar</button></div>
+</div>
 <main id="menu">
+  <header>
+    <div id="brand"><svg class="mark" viewBox="36 92 440 348" aria-hidden="true"><path d="M40 124Q40 118 46 117L236 102H276L466 117Q472 118 472 124Q472 130 466 131L276 138H236L46 131Q40 130 40 124ZM238 134H274L288 176H224Z"/><path fill-rule="evenodd" d="M256 160C346 160 394 212 394 274C394 336 340 372 256 372C172 372 118 336 118 274C118 212 166 160 256 160ZM256 186C186 186 146 220 143 268L206 210L234 238L276 196L369 276C369 222 326 186 256 186Z"/><path d="M190 360H224L200 412H166ZM322 360H288L312 412H346Z"/><rect x="122" y="406" width="106" height="26" rx="13"/><rect x="284" y="406" width="106" height="26" rx="13"/></svg><div><h1 id="mt">ALPINE</h1><p id="sub">MOUNTAIN RESCUE</p></div></div>
+    <button id="me" hidden><b id="meN"></b><span id="meR"></span></button>
+  </header>
   <section>
-    <h1 id="mt">ALPINE</h1>
-    <p id="sub">MOUNTAIN RESCUE</p>
-    <p id="ms">Esquí y rescate en los Alpes.</p>
-    <button id="go" disabled><span id="goT">Jugar ahora</span><i id="bar"></i></button>
-    <p id="load" role="status">Preparando la nieve</p>
-    <label id="who0"><span>Tu nombre</span><input id="name" maxlength="20" placeholder="Opcional" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
-    <button id="saveNow" class="plain" hidden>Guardar partida</button>
-    <button id="fresh" class="plain" hidden>Partida nueva</button>
-    <button id="savesBtn" class="plain">Guardar progreso o crear cuenta</button>
-    <button id="confBtn" class="plain">Ajustes</button>
-    <button id="fly" class="plain" hidden>Vuelo de rescate</button>
+    <p id="ms" hidden></p>
+    <button id="go" disabled><span id="goT">Jugar ahora</span><small id="goS"></small><i id="bar"></i></button>
+    <button id="join" class="opt" hidden>Crear cuenta</button>
+    <button id="enter" class="opt" hidden>Iniciar sesión</button>
+    <button id="saveNow" class="opt" hidden>Guardar partida</button>
+    <button id="fresh" class="opt" hidden>Partida nueva</button>
+    <button id="fly" class="opt" hidden>Vuelo de rescate</button>
+    <button id="confBtn" class="opt">Ajustes</button>
+    <p id="load" role="status"></p>
   </section>
-  <footer>
-    <aside id="help"></aside>
-    <p id="privL">Estadísticas anónimas de uso. <button id="privBtn">Qué se mide y cómo apagarlo</button></p>
-    <p id="credit">Helicóptero: <a href="https://sketchfab.com/3d-models/elicopter-smurd-romania-d505c4eba9ef46c1b8725d1977bd0263" target="_blank" rel="noopener">Elicopter SMURD Romania</a>, de <a href="https://sketchfab.com/solid3ddd" target="_blank" rel="noopener">solid3DDD</a>. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Adaptado para el juego. Levantarse tras una caída: captura de movimiento de <a href="http://mocap.cs.cmu.edu" target="_blank" rel="noopener">mocap.cs.cmu.edu</a>, creada con financiación NSF EIA-0196217. Ambulancia: carrocería <a href="https://github.com/cyberbotics/webots" target="_blank" rel="noopener">Mercedes-Benz Sprinter de Webots</a>, © Cyberbotics, <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a>, modificada. Voces: sintéticas, con Piper; las de Central y piloto usan el <a href="https://datashare.ed.ac.uk/handle/10283/574" target="_blank" rel="noopener">Sharvard Corpus</a>, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, modificado.</p>
-  </footer>
+  <footer><button id="keysBtn">Controles</button><button id="credBtn">Créditos</button><button id="privBtn">Privacidad</button></footer>
 </main>
+<div id="auth" class="sheet" role="dialog" aria-labelledby="authT"><section>
+  <h2 id="authT">Crear cuenta</h2><p id="authP"></p>
+  <form id="authF" novalidate>
+    <label id="fN">Nombre de patrullero<input id="name" name="nickname" maxlength="20" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="next"></label>
+    <label id="fM">Correo<input id="mail" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" enterkeyhint="next"></label>
+    <label id="fP"><span id="fPt">Contraseña</span><input id="pass" name="password" type="password" autocomplete="new-password" enterkeyhint="go"></label>
+    <p id="authE" role="alert"></p>
+    <button id="authGo" class="done">Crear cuenta y jugar</button>
+  </form>
+  <button id="authAlt" class="plain"></button><button id="authLost" class="plain">He olvidado la contraseña</button>
+  <p id="authL">Guardamos tu correo, tu nombre y tu partida para que puedas seguirla en otro dispositivo. <button id="authPriv">Privacidad</button></p>
+  <button id="authX" class="x" aria-label="Cerrar">Cerrar</button>
+</section></div>
+<div id="cuenta" class="sheet" role="dialog" aria-labelledby="cuT"><section>
+  <h2 id="cuT"></h2><p id="cuM"></p>
+  <dl id="cuS"></dl>
+  <p id="cuC" role="status"></p>
+  <button id="cuSync" class="row">Guardar en la cuenta ahora</button>
+  <button id="cuOut" class="row">Cerrar sesión</button>
+  <button id="cuDel" class="row">Borrar la cuenta</button>
+  <button id="cuentaX" class="done">Listo</button>
+</section></div>
+<div id="choose" class="sheet" role="dialog" aria-labelledby="chT"><section>
+  <h2 id="chT"></h2><p id="chP"></p><div id="chO"></div><p id="chE" role="alert"></p>
+</section></div>
+<div id="keys" class="sheet" role="dialog" aria-labelledby="keT"><section><h2 id="keT">Controles</h2><dl id="help"></dl><button id="keysX" class="done">Listo</button></section></div>
+<div id="cred" class="sheet" role="dialog" aria-labelledby="crT"><section><h2 id="crT">Créditos</h2><p id="credit">Helicóptero: <a href="https://sketchfab.com/3d-models/elicopter-smurd-romania-d505c4eba9ef46c1b8725d1977bd0263" target="_blank" rel="noopener">Elicopter SMURD Romania</a>, de <a href="https://sketchfab.com/solid3ddd" target="_blank" rel="noopener">solid3DDD</a>. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Adaptado para el juego. Levantarse tras una caída: captura de movimiento de <a href="http://mocap.cs.cmu.edu" target="_blank" rel="noopener">mocap.cs.cmu.edu</a>, creada con financiación NSF EIA-0196217. Ambulancia: carrocería <a href="https://github.com/cyberbotics/webots" target="_blank" rel="noopener">Mercedes-Benz Sprinter de Webots</a>, © Cyberbotics, <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache 2.0</a>, modificada. Voces: sintéticas, con Piper; las de Central y piloto usan el <a href="https://datashare.ed.ac.uk/handle/10283/574" target="_blank" rel="noopener">Sharvard Corpus</a>, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, modificado.</p><button id="credX" class="done">Listo</button></section></div>
+<div id="priv" class="sheet" role="dialog" aria-labelledby="prT"><section><h2 id="prT">Privacidad</h2>
+  <h3>Tu cuenta</h3><p>Tu correo y tu contraseña cifrada los guarda Netlify, donde está alojado el juego. Junto a ellos van tu nombre de patrullero y tu partida: misiones, experiencia, rango, créditos y material. Ningún otro jugador ve tu correo. Puedes borrarlo todo desde tu cuenta, con «Borrar la cuenta».</p>
+  <h3>Estadísticas</h3><p>Se cuentan visitas, partidas, tiempo de juego, misiones y errores, con un número al azar guardado en este navegador. No llevan tu nombre, tu correo ni tu partida, no hay publicidad ni servicios de terceros y se borran a los 13 meses. Puedes apagarlas en Ajustes, y al hacerlo se borra ese número.</p>
+  <button id="privX" class="done">Listo</button></section></div>
 <div id="conf" role="dialog" aria-labelledby="confT"><section>
   <h2 id="confT">Ajustes</h2>
   <button id="padBtn" class="row" aria-live="polite">Mando</button>
   <button id="optsBtn" class="row">Radio y avisos</button>
+  <button id="savesBtn" class="row">Copias de la partida</button>
   <button id="pace" class="row">Ritmo del día</button>
   <button id="mute" class="row">Sonido activado</button>
   <button id="statsBtn" class="row">Estadísticas anónimas</button>
-  <p id="confP">Se cuentan visitas, partidas, tiempo de juego, misiones y errores, con un número al azar guardado en este navegador. No se envían tu nombre, tu correo ni tu partida, y no hay publicidad ni servicios de terceros. Al apagarlas se borra ese número.</p>
+  <p id="confP">Número al azar, sin nombre ni correo. Al apagarlas se borra. Más en Privacidad.</p>
   <button id="confX" class="done">Listo</button>
 </section></div>
 <div id="pads" role="dialog" aria-labelledby="padT"><section>
@@ -92,12 +127,11 @@
   <button id="optsX" class="done">Listo</button><button id="optsTry" class="plain">Probar la radio</button>
 </section></div>
 <div id="saves" role="dialog" aria-labelledby="savesT"><section>
-  <h2 id="savesT">Guardar progreso</h2><p id="savesP" role="status"></p>
+  <h2 id="savesT">Partida</h2><p id="savesP" role="status"></p>
   <button id="savesYes" class="done" hidden>Borrar y empezar de nuevo</button><button id="savesNo" class="plain" hidden>Conservar mi partida</button>
   <button id="savesNow" class="plain">Guardar ahora</button><button id="savesNew" class="plain">Nueva partida</button>
   <button id="savesOut" class="plain">Exportar a un archivo</button><button id="savesIn" class="plain">Importar de un archivo</button><input id="savesF" type="file" accept="application/json,.json" hidden>
   <p id="savesI">La partida se guarda sola cada 30 segundos en este navegador. No se sincroniza entre dispositivos, y se pierde si borras los datos del sitio o si el sistema los elimina para liberar espacio. El archivo exportado sirve de copia y para pasarla a otro dispositivo.</p>
-  <div id="acct"><h3>Cuenta permanente</h3><p>Todavía no está disponible. Servirá para seguir tu partida en otro dispositivo con tu correo, y podrás llevarte la que ya tienes. Hasta entonces juegas como invitado, sin límites.</p></div>
   <button id="savesX" class="done">Listo</button>
 </section></div>
 <script type="module" src="/src/main.ts"></script>

@@ -1,7 +1,7 @@
 /**
  * Almacén de partidas del dispositivo. Cada partida se guarda en tres huecos que rotan en IndexedDB: si el último se estropea
  * queda el anterior. Además se deja una copia inmediata en localStorage, que es lo único que llega a escribirse si el
- * navegador se cierra de golpe. No hay cuentas ni servidor: nada sale del dispositivo.
+ * navegador se cierra de golpe. Aquí nada sale del dispositivo; la copia de la cuenta va aparte, en core/account.ts.
  */
 export type Kind = 'turno' | 'libre';
 export interface Entry { format: 'alpine'; version: number; kind: Kind; when: number; label: string; sum: string; data: string }
