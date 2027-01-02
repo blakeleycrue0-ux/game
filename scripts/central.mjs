@@ -8,7 +8,7 @@ await page.evaluate(() => {
   const G = window.game, g = G.g, K = (window.K = { o: [] }); G.manual(true);
   K.ok = (n, v, x = '') => K.o.push([n, !!v, String(x)]); K.sim = (s) => { for (let t = 0; t < s - 1e-6; t += 0.1) { G.sim(0.1, {}); K.each?.(); } }; K.until = (f, max) => { let t = 0; while (!f() && t < max) { K.sim(0.1); t += 0.1; } return t; };
   K.shift = (crowd = false) => { G.begin(); g.bag = true; g.kit = 3; g.crowd = crowd; g.pace = 0; g.callT = 1e9; G.day.hour = 11; g.newsN = 9; for (const m of G.missions) g.done[m.id] = 1; };
-  /** aviso suelto del caso n */ K.make = (n) => { for (let k = 0; k < 40; k++) { g.rounds = n + 6 * k; const m = g.choose(); if (m) return m; } };
+  /** aviso suelto del caso n */ K.make = (n) => { for (let k = 0; k < 40; k++) { g.only = n; g.rounds = n + 6 * k; const m = g.choose(); if (m) { g.only = null; return m; } } g.only = null; };
   // sucesión de mensajes y comprobación de que solo suena uno
   K.log = []; const show = G.hud.air.on; let end = -1, t0 = 0; K.overlap = 0; const tick = G.hud.air.tick.bind(G.hud.air); G.hud.air.tick = (dt) => { t0 += dt; tick(dt); }; const off = G.hud.air.off; G.hud.air.off = () => { end = t0; off(); }; G.hud.air.on = (l, sec) => { if (t0 < end - 0.02) K.overlap++; end = t0 + sec; K.log.push([+t0.toFixed(2), l.who, l.text, l.prio, sec]); show(l, sec); };
 });
