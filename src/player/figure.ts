@@ -64,7 +64,7 @@ export function piece(f: Figure, bone: BoneName) {
 }
 
 /** Colores: chaqueta, 2.º tono, pantalón, casco, franja del casco, lente, mochila, esquí. */
-export interface Outfit { jacket: number; second: number; pants: number; helmet: number; stripe: number; lens: number; pack: number; ski: number; rescue: boolean; bag: boolean; gloves?: number; boots?: number }
+export interface Outfit { jacket: number; second: number; pants: number; helmet: number; stripe: number; lens: number; pack: number; ski: number; rescue: boolean; bag: boolean; gloves?: number; boots?: number; /** cabeza: 0 casco y gafas, 1 gorro de lana, 2 pelo corto, 3 pelo largo */ head?: number; hair?: number; skin?: number; /** 0 técnica, 1 plumífero, 2 cuadros, 3 polar lisa, 4 bata o casaca */ style?: number; /** sin barba */ smooth?: boolean; /** manos sin guantes */ bare?: boolean }
 export const RESCUE: Outfit = { jacket: 0xb0170f, second: 0x1f2226, pants: 0x2a2e34, helmet: 0xe2e0da, stripe: 0xa8160e, lens: 0xc06a1c, pack: 0x1b1d20, ski: 0xd9d7d1, rescue: true, bag: true };
 
 const arm = (a: string, b: string) => { const p = REST[a], q = REST[b], d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d); return { p, d: d.map((v) => v / l), l }; };
@@ -75,28 +75,38 @@ function material(o: Outfit) {
   return shader({
     uniforms: {
       cJ: c(o.jacket), cS: c(o.second), cP: c(o.pants), cH: c(o.helmet), cT: c(o.stripe), cL: c(o.lens), cB: c(o.pack), cK: c(o.ski), cG: c(o.gloves ?? 0x313338), cZ: c(o.boots ?? 0x34363a), uRank: { value: 0 },
-      uRescue: { value: o.rescue ? 1 : 0 }, uBag: { value: o.bag ? 1 : 0 }, uFace: { value: 0 },
+      uRescue: { value: o.rescue ? 1 : 0 }, uHat: { value: o.head ?? 0 }, uStyle: { value: o.style ?? 0 }, uBare: { value: o.bare ? 1 : 0 }, uShave: { value: o.smooth ? 1 : 0 }, cHair: c(o.hair ?? 0x2b1d14), cSkin: c(o.skin ?? 0xffffff), uBag: { value: o.bag ? 1 : 0 }, uFace: { value: 0 },
     },
     vertex: /* glsl */ `
       #include <skinning_pars_vertex>
-      attribute vec4 aD; uniform float uBag;
-      varying vec3 vW, vN, vR, vRN; varying float vAO; flat varying int vM;
+      attribute vec4 aD; uniform float uBag, uHat;
+      varying vec3 vW, vN, vR, vRN, vL3; varying float vAO; flat varying int vM;
       void main(){
         vR = position; vRN = normal; vM = int(aD.x + 0.5); vAO = aD.y / 255.0;
         #include <skinbase_vertex>
         vec3 objectNormal = normal;
         #include <skinnormal_vertex>
         vec3 transformed = position;
+        if (uHat > 0.5) { // sin casco: la misma cáscara se ciñe al cráneo; las botas de esquí pierden volumen
+          vec3 o = vec3(0.0, ${(EYE[1] + 0.03).toFixed(4)}, ${(EYE[2] + 0.085).toFixed(4)});
+          if (vM == 3) { // casquete liso: cada punto se proyecta sobre el cráneo
+            vec3 d = transformed - o, u = normalize(d + vec3(0.0, 0.0, 0.0)); float thick = uHat < 1.5 ? 0.010 : 0.004; vec3 rad = vec3(0.0790, 0.1120, 0.1010) + thick; float back = smoothstep(-0.2, 0.6, u.z);
+            vec3 q = u / length(u / rad); if (u.y < 0.0) q.y *= uHat > 2.5 ? 1.0 + 0.75 * back : 0.95; if (uHat > 2.5 && u.y < 0.0) q.xz *= 1.0 - 0.20 * smoothstep(-0.1, -0.9, u.y) ; if (uHat < 1.5) q.y *= u.y > 0.0 ? 1.10 : 0.8;
+            transformed = o + q; objectNormal = normalize(u / rad); objectNormal = vec3(skinMatrix * vec4(objectNormal, 0.0)); vAO = 1.0; }
+          if (vM == 7) { float cx = sign(position.x) * ${REST.footR[0].toFixed(3)}; transformed.x = cx + (transformed.x - cx) * 0.82; }
+        }
+        vL3 = transformed;
         #include <skinning_vertex>
         vec4 w = modelMatrix * vec4(transformed, 1.0);
         vW = w.xyz; vN = mat3(modelMatrix) * objectNormal;
         gl_Position = projectionMatrix * viewMatrix * w;
+        if (uBag < 0.5 && vM < 2) vAO = max(vAO, 0.88 * (1.0 - smoothstep(0.05, 0.09, distance(position.xy, vec2(-0.089, ${(NECK - 0.085).toFixed(4)})))) * step(position.z, 0.03)); if (uHat > 0.5 && vM == 2) vAO = mix(vAO, 1.0, 0.8);
         if (uBag < 0.9 && vM < 2) vAO = mix(vAO, 1.0, smoothstep(-0.06, 0.02, position.z) * smoothstep(0.88, 0.96, position.y));
-        if ((uBag < 0.5 && vM == 10) || (uBag < 0.9 && (vM == 8 || vM == 9))) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        if ((uBag < 0.5 && vM == 10) || (uBag < 0.9 && (vM == 8 || vM == 9)) || (uHat > 0.5 && (vM == 4 || vM == 5))) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragment: SHADOWS + /* glsl */ `
-      uniform vec3 cJ, cS, cP, cH, cT, cL, cB, cK, cG, cZ; uniform float uRescue, uFace, uRank;
-      varying vec3 vW, vN, vR, vRN; varying float vAO; flat varying int vM;
+      uniform vec3 cJ, cS, cP, cH, cT, cL, cB, cK, cG, cZ, cHair, cSkin; uniform float uRescue, uFace, uRank, uHat, uStyle, uShave, uBare;
+      varying vec3 vW, vN, vR, vRN, vL3; varying float vAO; flat varying int vM;
       float aa(float d){ return fwidth(d) * 0.75 + 1e-5; }
       float ln(float d, float w){ float a = aa(d); return 1.0 - smoothstep(w - a, w + a, abs(d)); }
       float st(float d){ float a = aa(d); return smoothstep(-a, a, d); }
@@ -170,14 +180,20 @@ function material(o: Outfit) {
               // galones: uno a cuatro blancos, después dorados
               if (uRank > 0.5) { float gold = step(4.5, uRank), n = gold > 0.5 ? uRank - 4.0 : uRank, gx = (r.x - 0.088) / 0.0125 + n * 0.5, gi = floor(gx); vec2 gp = vec2((fract(gx) - 0.5) * 0.0125, r.y - ${(NECK - 0.184).toFixed(4)}); if (gi >= 0.0 && gi < n) alb = mix(alb, mix(vec3(0.78), vec3(0.72, 0.47, 0.10), gold), st(bx(gp, vec2(0.0038, 0.0065)))); }
             }
-          } else { alb = mix(alb, vec3(0.75), line * 0.6); }
+          } else if (uStyle < 0.5) { alb = mix(alb, vec3(0.75), line * 0.6); }
+          else if (uStyle < 1.5) { // plumífero: canales horizontales en cuerpo y mangas
+            float u = mix(r.y, ua + step(0.0, fa) * fa, step(0.5, isArm)) / 0.052, q = fract(u) - 0.5; alb = cJ * (0.80 + 0.32 * (1.0 - 4.0 * q * q)); seam = max(ln(q * 0.052 - 0.026, 0.0016), ln(q * 0.052 + 0.026, 0.0016)); alb = mix(alb, vec3(0.012), zip); gl = 0.16;
+          } else if (uStyle < 2.5) { // camisa de franela a cuadros
+            vec2 q = vec2(mix(r.x, ua * 1.0, isArm), r.y + r.z * isArm) / 0.07; float a = step(0.5, fract(q.x)), e = step(0.5, fract(q.y)); alb = mix(cJ, cS, 0.5 * a + 0.5 * e); alb = mix(alb, vec3(0.5), max(ln(fract(q.x) - 0.25, 0.03), ln(fract(q.y) - 0.25, 0.03)) * 0.35); seam = ln(r.x - 0.018, 0.0012) * front; gl = 0.03;
+          } else if (uStyle < 3.5) { alb = cJ * (0.90 + 0.14 * texture2D(uNoise, r.xy * 9.0).r); alb = mix(alb, cS, st(r.y - ${(NECK - 0.01).toFixed(4)})); alb = mix(alb, vec3(0.02), zip * step(${(NECK - 0.19).toFixed(4)}, r.y)); seam = max(ln(r.y - ${(HEM + 0.03).toFixed(4)}, 0.0014) * (1.0 - isArm), ln(fa - ${(FA.l - 0.03).toFixed(3)}, 0.0014) * isArm); gl = 0.02; }
+          else { alb = cJ; float nk = st(r.y - ${(NECK - 0.16).toFixed(4)} - ax * 1.5) * front * (1.0 - isArm); alb = mix(alb, cS, nk); seam = max(ln(r.y - ${(NECK - 0.16).toFixed(4)} - ax * 1.5, 0.002) * front * (1.0 - isArm), max(ln(bx(vec2(ax - 0.09, r.y - ${(HEM + 0.13).toFixed(3)}), vec2(0.055, 0.06)), 0.0014) * front, ln(fa - 0.02, 0.0016) * isArm)); gl = 0.03; }
         } else if (vM == 1) {
           // ---------------- pantalón: rodilla y bajo reforzados, cremallera lateral
           cloth = 1.0; bump = 1.0; alb = cP; gl = 0.06;
           vec2 k = vec2(ax - ${REST.shinR[0].toFixed(3)}, r.y - ${(REST.shinR[1] - 0.03).toFixed(3)});
           float knee = min(bx(k, vec2(0.062, 0.115)) + 0.02, (0.01 - r.z) * 2.0);
           float cuff = min(${(ANKLE + 0.17).toFixed(3)} - r.y, ${(REST.footR[0] + 0.012).toFixed(3)} - ax);
-          float ref = max(st(knee), st(cuff));
+          if (uHat > 0.5) { knee = cuff = -1.0; } float ref = max(st(knee), st(cuff));
           alb = mix(alb, cS * 0.65, ref);
           seam = max(max(ln(knee, 0.0014), ln(cuff, 0.0014)), ln(r.z - 0.045, 0.0016) * step(${REST.thighR[0].toFixed(3)}, ax));
           seam = max(seam, ln(r.y - ${(HEM - 0.235).toFixed(3)}, 0.0013) * step(r.z, 0.02) * step(ax, 0.2));
@@ -190,17 +206,24 @@ function material(o: Outfit) {
           // ---------------- cara; el cuello va cubierto
           float gait = r.y - ${(EYE[1] - 0.112).toFixed(4)} - 1.3 * max(0.0, r.z - ${(EYE[2] + 0.055).toFixed(3)});
           float g = st(-gait);
-          vec3 sk = vec3(0.50, 0.275, 0.185) * (0.92 + 0.16 * texture2D(uNoise, r.xy * 7.0).r);
+          vec3 sk = mix(vec3(0.50, 0.275, 0.185), vec3(0.47, 0.305, 0.225), step(0.5, uHat)) * cSkin * (0.92 + 0.16 * texture2D(uNoise, r.xy * 7.0).r);
           float nose = exp(-dot(r.xy - vec2(0.0, ${(EYE[1] - 0.042).toFixed(4)}), r.xy - vec2(0.0, ${(EYE[1] - 0.042).toFixed(4)})) * 1400.0);
           sk = mix(sk, vec3(0.52, 0.17, 0.12), 0.35 * nose + 0.22 * exp(-pow((r.y - ${(EYE[1] - 0.045).toFixed(4)}) * 32.0, 2.0)) * smoothstep(0.02, 0.05, ax));
           float lip = exp(-pow((r.y - ${(EYE[1] - 0.080).toFixed(4)}) * 150.0, 2.0)) * smoothstep(0.029, 0.014, ax);
           sk = mix(sk, vec3(0.36, 0.115, 0.095), lip * 0.75);
           float beard = smoothstep(${(EYE[1] - 0.062).toFixed(4)}, ${(EYE[1] - 0.092).toFixed(4)}, r.y) * (1.0 - lip);
-          sk = mix(sk, vec3(0.17, 0.105, 0.075), beard * 0.38 * (0.6 + 0.8 * texture2D(uNoise, r.xy * 22.0).a));
-          alb = mix(sk, vec3(0.030, 0.032, 0.036), g); cloth = g; sss = 1.0 - g; gl = mix(0.16, 0.03, g); bump = g * 0.8;
+          sk = mix(sk, cHair * 0.6 + 0.01, beard * 0.38 * (1.0 - uShave) * (0.6 + 0.8 * texture2D(uNoise, r.xy * 22.0).a));
+          if (uHat > 0.5) { // sin gafas: ojos, párpado y cejas
+            vec2 e = vec2(ax - 0.0315, r.y - ${EYE[1].toFixed(4)}); float fr2 = step(r.z, ${(EYE[2] + 0.03).toFixed(3)}), lid = bx(e, vec2(0.0125, 0.0048)) + 0.003;
+            sk *= 1.0 - 0.34 * exp(-dot(e * vec2(1.0, 1.5), e * vec2(1.0, 1.5)) * 2200.0) * fr2; vec3 ey = mix(vec3(0.62), vec3(0.055, 0.035, 0.022), smoothstep(0.0062, 0.0050, length(e))); sk = mix(sk, ey, st(lid) * fr2); sk = mix(sk, vec3(0.03), ln(lid, 0.0011) * step(-0.001, e.y) * fr2);
+            sk = mix(sk, cHair * 0.5, st(bx(e - vec2(0.001, 0.0185 - 2.2 * e.x * e.x * 8.0), vec2(0.0165, 0.0026))) * 0.85 * fr2); }
+          g *= step(uHat, 1.5) ; alb = mix(sk, uHat > 0.5 ? cS : vec3(0.030, 0.032, 0.036), g); cloth = g; sss = 1.0 - g; gl = mix(0.16, 0.03, g); bump = g * 0.8;
         } else if (vM == 3) {
           // ---------------- casco
           gl = 0.34; alb = cH;
+          if (uHat > 1.5) { vec3 h = vL3; float hl = ${(EYE[1] + 0.058).toFixed(4)} - 7.0 * h.x * h.x + 0.006 * texture2D(uNoise, h.xy * 9.0).r, tm = smoothstep(${(EYE[2] + 0.045).toFixed(3)}, ${(EYE[2] + 0.075).toFixed(3)}, h.z); if (h.y < mix(hl, ${(EYE[1]).toFixed(4)} + (uHat < 2.5 ? 0.022 * (1.0 - smoothstep(${(EYE[2] + 0.08).toFixed(3)}, ${(EYE[2] + 0.13).toFixed(3)}, h.z)) : -0.05), tm) && h.z < ${(EYE[2] + 0.10).toFixed(3)}) discard; if (uHat < 2.5 && h.y < ${(EYE[1] - 0.085).toFixed(4)}) discard; float sd = texture2D(uNoise, vec2(atan(r.x, r.z - ${(EYE[2] + 0.085).toFixed(3)}) * 5.0, r.y * 0.8)).r; sd = mix(sd, texture2D(uNoise, vec2(atan(r.x, r.z - ${(EYE[2] + 0.085).toFixed(3)}) * 16.0, r.y * 1.6)).r, 0.5); alb = cHair * (0.10 + 0.85 * smoothstep(0.28, 0.72, sd)); gl = 0.10; cloth = 0.3; }
+          else if (uHat > 0.5) { r = vL3; if (r.y < ${(EYE[1] + 0.030).toFixed(4)} - 0.045 * smoothstep(${(EYE[2] + 0.03).toFixed(3)}, ${(EYE[2] + 0.12).toFixed(3)}, r.z)) discard; float v = r.y - ${(EYE[1] + 0.03).toFixed(4)}, fold = st(0.030 - v), rb = sin(atan(r.x, r.z - ${(EYE[2] + 0.085).toFixed(3)}) * 74.0); alb = mix(cH, cT, fold); alb *= 0.82 + 0.20 * rb * (1.0 - smoothstep(2.0, 9.0, camD)) + 0.10 * sin(r.y * 900.0) * (1.0 - smoothstep(1.0, 4.0, camD)); seam = ln(v - 0.030, 0.002); cloth = 1.0; gl = 0.02; bump = 0.5; }
+          else {
           alb = mix(alb, cT, st(0.0215 - ax) * st(r.y - ${(EYE[1] + 0.06).toFixed(3)}));
           alb = mix(alb, vec3(0.70), ln(ax - 0.0235, 0.0014) * st(r.y - ${(EYE[1] + 0.06).toFixed(3)}));
           float ear = min(${(EYE[1] + 0.012).toFixed(4)} - r.y, r.z - ${(EYE[2] + 0.02).toFixed(3)});
@@ -208,16 +231,17 @@ function material(o: Outfit) {
           if (uRescue > 0.5) badge(vec2((r.z - ${(EYE[2] + 0.10).toFixed(3)}) * sign(-r.x) * -1.0, r.y - ${(EYE[1] + 0.058).toFixed(4)}) , 0.024, alb, gl, cT);
           float rib = ln(ax - 0.050, 0.0012) * st(r.y - ${(EYE[1] + 0.085).toFixed(3)}); alb *= 1.0 - 0.75 * rib;
           float jn = ln(r.y - ${(EYE[1] + 0.047).toFixed(4)} - 0.10 * max(0.0, r.z - ${(EYE[2] + 0.06).toFixed(3)}), 0.0011); alb *= 1.0 - 0.7 * jn;
-          alb *= 0.90 + 0.16 * texture2D(uNoise, r.xz * 2.6 + r.y).r; gl *= 0.75 + 0.5 * texture2D(uNoise, r.xy * 4.0).r;
+          alb *= 0.90 + 0.16 * texture2D(uNoise, r.xz * 2.6 + r.y).r; gl *= 0.75 + 0.5 * texture2D(uNoise, r.xy * 4.0).r; }
           alb *= mix(0.25, 1.0, smoothstep(0.25, 0.6, vAO));
         } else if (vM == 4) { alb = cL * 0.10; gl = 1.0; mirror = 1.0; }
         else if (vM == 5) { alb = vec3(0.016); gl = 0.22; }
         else if (vM == 6) {
-          cloth = 0.6; bump = 0.7; gl = 0.10; alb = uRescue > 0.5 ? cG : cS * 0.8;
+          cloth = 0.6; bump = 0.7; gl = 0.10; alb = uRescue > 0.5 || uHat > 0.5 ? cG : cS * 0.8; if (uBare > 0.5) { alb = vec3(0.47, 0.305, 0.225) * cSkin; cloth = 0.0; bump = 0.0; sss = 1.0; gl = 0.14; }
         } else if (vM == 7) {
           // ---------------- botas de esquí
           alb = mix(cZ, cZ * 0.6 + 0.03, st(r.y - ${(ANKLE - 0.02).toFixed(3)})); gl = 0.36;
           float bk = st(abs(ax - ${REST.footR[0].toFixed(3)}) - 0.0505) * step(0.06, r.y) * st(r.x * sign(r.x) - ${REST.footR[0].toFixed(3)});
+          if (uHat > 0.5) { alb = mix(cZ, vec3(0.03), st(0.030 - r.y)) * (0.85 + 0.3 * texture2D(uNoise, r.xy * 9.0 + r.z * 5.0).r); gl = 0.08; bk = 0.0; cloth = 0.4; seam = ln(r.y - 0.033, 0.002); }
           alb = mix(alb, vec3(0.42, 0.43, 0.44), bk * 0.85); gl = mix(gl, 0.75, bk);
         } else if (vM == 8) {
           // ---------------- mochila médica
@@ -253,7 +277,7 @@ function material(o: Outfit) {
           float fw = (fwidth(r.x + r.z) + fwidth(r.y)) * 900.0; alb *= 1.0 + 0.16 * rub * (1.0 - smoothstep(0.6, 2.0, fw)) * sin((r.x + r.z + r.y) * 900.0);
           if (vM == 1) alb = mix(alb, vec3(0.55, 0.57, 0.60), 0.55 * smoothstep(0.34, 0.06, r.y) * smoothstep(0.50, 0.66, texture2D(uNoise, r.xy * 5.5 + r.z * 3.0).r));
         }
-        if (vM == 7) alb = mix(alb, vec3(0.62, 0.65, 0.69), 0.75 * smoothstep(0.13, 0.02, r.y) * smoothstep(0.44, 0.60, texture2D(uNoise, r.xz * 6.0 + r.y * 3.0).r));
+        if (vM == 7) alb = mix(alb, vec3(0.62, 0.65, 0.69), (uHat > 0.5 ? 0.18 : 0.75) * smoothstep(0.13, 0.02, r.y) * smoothstep(0.44, 0.60, texture2D(uNoise, r.xz * 6.0 + r.y * 3.0).r));
         alb *= 1.0 - 0.55 * seam;
         float detail = 1.0 - smoothstep(4.0, 14.0, camD);
         if (bump > 0.0 && detail > 0.0) {

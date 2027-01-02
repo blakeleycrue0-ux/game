@@ -1,7 +1,7 @@
 /** Capa de interfaz: todo el DOM pasa por aquí. */
 import { Air, PRIO, type Line, type Way } from '../core/air';
 import { clips } from '../core/voices';
-import { AREA, BASE, AID, CHAIR, LIFT_BOT } from '../world/layout';
+import { AREA, BASE, AID, CHAIR, HOSP, HQ, LIFT_BOT, TOWN } from '../world/layout';
 import { drawMap, MAPW } from '../world/signs';
 import type { HeightField } from '../world/terrain';
 
@@ -112,7 +112,7 @@ export class Hud {
     const F = '"Avenir Next", "Helvetica Neue", Arial, sans-serif';
     const text = (t: string, X: number, Y: number, size = 26, w = 500) => { g.font = `${w} ${size}px ${F}`; g.textBaseline = 'middle'; const tw = g.measureText(t).width; X = Math.min(Math.max(8, X), c.width - tw - 8); g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,255,255,.92)'; g.strokeText(t, X, Y); g.fillStyle = '#14181e'; g.fillText(t, X, Y); };
     const dot = (x: number, z: number, t: string, r = 7, col = '#14181e') => { const [X, Y] = px(x, z); g.beginPath(); g.arc(X, Y, r + 3, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(X, Y, r, 0, 7); g.fillStyle = col; g.fill(); if (t) text(t, X + 16, Y); };
-    dot(BASE.x, BASE.z, 'Base de rescate'); dot(AID.x, AID.z, 'Puesto médico'); dot(LIFT_BOT.x, LIFT_BOT.z, ''); { const [X, Y] = px(LIFT_BOT.x, LIFT_BOT.z); text('Telecabina', tall ? X - 60 : X - 150, Y + (tall ? 30 : 0)); } dot(CHAIR.bot.x, CHAIR.bot.z, 'Telesilla', 5);
+    dot(BASE.x, BASE.z, 'Base de rescate'); dot(AID.x, AID.z, 'Puesto médico'); dot(HQ.x, HQ.z, '', 5); dot(HOSP.x, HOSP.z, 'Hospital'); dot(TOWN.x, TOWN.z, 'Pueblo', 5); dot(LIFT_BOT.x, LIFT_BOT.z, ''); { const [X, Y] = px(LIFT_BOT.x, LIFT_BOT.z); text('Telecabina', tall ? X - 60 : X - 150, Y + (tall ? 30 : 0)); } dot(CHAIR.bot.x, CHAIR.bot.z, 'Telesilla', 5);
     for (const o of others) dot(o.x, o.z, o.label, o.hot ? 8 : 6, o.hot ? '#b0170f' : '#4d5661');
     if (target) {
       const [X, Y] = px(target.x, target.z);

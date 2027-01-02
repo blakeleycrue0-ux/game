@@ -158,7 +158,7 @@ async function boot() {
     reply: (i) => { if (!playing() || !hud.asking) return false; hud.pick(i); return true; },
   });
   phys.nets = nets; phys.rails = rails;
-  const game = new Game({ infra, world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, van, people: tier.people, day, hq, hosp, ways });
+  const game = new Game({ infra, world, scene, input, sound, hud, chase, phys, rig, model, tracks, spray, base, craft, van, people: tier.people, day, hq, hosp, ways, site: site.mat, roofs: kit.roofs });
   document.body.classList.toggle('has-touch', touch);
   $('bRadio').onclick = () => { if (playing()) game.radio(); };
   $('bMap').onclick = () => { if (playing()) game.map(); };

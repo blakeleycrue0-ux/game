@@ -76,7 +76,7 @@ export class Pose {
 
 const _h = new THREE.Vector3();
 const _slope = new THREE.Vector3();
-export type Act = 'silla' | 'mesa' | 'reposa' | 'talk' | 'shovel' | 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point' | 'ride' | 'climb';
+export type Act = 'tarea' | 'teclea' | 'come' | 'banco' | 'brazos' | 'movil' | 'bolsillos' | 'silla' | 'mesa' | 'reposa' | 'talk' | 'shovel' | 'stand' | 'kneel' | 'work' | 'radio' | 'wave' | 'lie' | 'sit' | 'hurt' | 'point' | 'ride' | 'climb';
 export interface Walker { pos: { x: number; y: number; z: number }; heading: number; speed: number; act: Act; /** mirada relativa */ look?: number; yaw?: number; hands?: [THREE.Vector3, THREE.Vector3] | null; tilt?: THREE.Quaternion | null; /** firmeza del agarre 0..1 */ hold?: number; /** agachado 0..1 */ low?: number; /** de rodillas: giro e inclinación añadidos del torso */ turn?: number; bow?: number; /** en la silla: con los esquís puestos */ skis?: boolean; /** cuerpo dirigido por apoyos (`climb`) */ body?: Body | null }
 
 export class Rig {
@@ -266,6 +266,27 @@ export class Rig {
         p.foot[i].set(s * 0.27, 0.27, -0.22); p.fq[i].identity(); p.knee[i].set(s * 0.22, 0.5, -1);
         p.hand[i].set(s * 0.33, 1.02, -0.47); p.elbow[i].set(s, -0.6, 0.4); p.grip[i].set(-s, 0.1, 0.1).normalize();
       }
+    } else if (act === 'tarea') {
+      // de pie ante un mostrador o un banco de trabajo: mira lo que hace, coge, aparta y vuelve
+      const c = (t * 0.22) % 1, reach = smoothstep(0.55, 0.68, c) * (1 - smoothstep(0.82, 0.96, c)), sd = Math.floor(t * 0.22) % 2 ? 1 : -1; p.P.z += 0.02; e(reach * sd * 0.10, 0.05, 0, p.q[0]); e(reach * sd * 0.22, 0.10, 0, p.q[1]); e(reach * sd * 0.40, 0.16 + br, 0, p.q[2]); e(look + reach * sd * 0.50, 0.42 - 0.18 * reach, 0, p.q[3]);
+      for (const i of [0, 1]) { const s = i ? 1 : -1, a = t * 2.4 + i * 2.2, r = reach * (s === sd ? 1 : 0); p.hand[i].set(s * (0.15 + 0.035 * Math.sin(a)) + r * sd * 0.22, 1.09 + 0.025 * Math.abs(Math.sin(a * 1.1)) + r * 0.14, -0.38 + 0.035 * Math.cos(a * 0.9) - r * 0.08); p.elbow[i].set(s * 0.7, -0.8, 0.5); p.grip[i].set(-s * 0.7, 0.1, -0.7).normalize(); }
+    } else if (act === 'brazos') {
+      e(hang * 0.05, 0.03, hang * 0.05, p.q[2]); for (const i of [0, 1]) { const s = i ? 1 : -1; p.hand[i].set(-s * 0.13, 1.19 + i * 0.045 + br, -0.235 - i * 0.045); p.elbow[i].set(s * 0.9, -0.55, 0.05); p.grip[i].set(-s, 0.12, -0.1).normalize(); }
+    } else if (act === 'movil') {
+      // mira la pantalla y de vez en cuando levanta la vista
+      const up = smoothstep(0.25, 0.4, noise2(t * 0.16, 91)); p.q[3].multiply(_q0.setFromAxisAngle(XAX, -0.48 * (1 - up))); p.hand[1].set(0.07, 1.21 + br - 0.06 * up, -0.34); p.hand[0].set(-0.045 + 0.02 * Math.sin(t * 6) * (1 - up), 1.19 + br - 0.06 * up, -0.315); for (const i of [0, 1]) { const s = i ? 1 : -1; p.elbow[i].set(s * 0.75, -0.9, 0.25); p.grip[i].set(-s * 0.35, 0.85, -0.4).normalize(); }
+    } else if (act === 'bolsillos') {
+      for (const i of [0, 1]) { const s = i ? 1 : -1; p.hand[i].set(s * 0.215 + p.P.x * 0.8, 0.985 + br, -0.155); p.elbow[i].set(s * 0.95, -0.2, 0.45); p.grip[i].set(-s * 0.55, -0.45, -0.7).normalize(); }
+    } else if (act === 'teclea' || act === 'come' || act === 'banco') {
+      // silla con mesa: al teclado, comiendo o bebiendo; en un banco o sofá, recostado
+      const k = act === 'teclea', n = act === 'banco', back = n ? -0.16 : 0.10 + 0.05 * noise2(t * 0.13, 31); p.P.set(0, 0.70, n ? 0.20 : 0.18); e(0, back * 0.5, 0, p.q[0]); e(look * 0.10, back, 0, p.q[1]); e(look * 0.25, back + 0.05 + br, 0, p.q[2]); e(look + 0.35 * noise2(t * 0.15, 21) * (k ? 0.4 : 1), (k ? 0.10 : 0.04) - back * 0.6, 0.05 * noise2(t * 0.3, 41), p.q[3]);
+      const u = (t * 0.085 + this.seed * 0.13) % 1, sip = act === 'come' ? smoothstep(0.10, 0.19, u) * (1 - smoothstep(0.30, 0.39, u)) : 0, bite = act === 'come' ? Math.max(0, Math.sin(t * 1.25)) ** 2 * smoothstep(0.45, 0.5, u) * (1 - smoothstep(0.92, 0.97, u)) : 0;
+      for (const i of [0, 1]) {
+        const s = i ? 1 : -1; p.foot[i].set(s * (0.13 + i * 0.03), 0.27, (n ? -0.30 : -0.18) - i * 0.08); p.fq[i].identity(); p.knee[i].set(s * 0.15, 0.5, -1);
+        if (k) p.hand[i].set(s * 0.10 + 0.012 * Math.sin(t * 7 + i), 1.045 + 0.010 * Math.abs(Math.sin(t * 9 + i * 1.7)), -0.44); else if (n) p.hand[i].set(s * 0.13, 0.84 + br * 0.4, -0.13); else p.hand[i].set(s * (0.16 + i * 0.03), 1.05, -0.43);
+        if (i && sip) p.hand[1].lerp(_h.set(0.045, 1.43, -0.17), sip); if (i && bite) p.hand[1].lerp(_h.set(0.055, 1.38, -0.19), bite); p.elbow[i].set(s, -0.75, 0.25); p.grip[i].set(-s * 0.9, 0.15, -0.35).normalize();
+      }
+      if (sip) p.q[3].multiply(_q0.setFromAxisAngle(XAX, 0.20 * sip));
     } else if (act === 'mesa' || act === 'reposa') {
       // sentado a la mesa (antebrazos apoyados, gesticula al hablar) o en la cabina con las manos en los muslos
       const q = act === 'mesa', lean = q ? 0.10 + 0.07 * noise2(t * 0.11, 31) : 0.02, sway = 0.05 * noise2(t * 0.17, 37);
@@ -305,7 +326,7 @@ export class Rig {
     else if ((act === 'lie' || act === 'hurt') && Math.abs(w.pos.y - this.field.height(w.pos.x, w.pos.z, w.pos.y)) < 0.25) p.turn(_q1.setFromUnitVectors(UP, this.field.normal(w.pos.x, w.pos.z, _slope, 0.8))); // tumbado sigue la ladera
     if (w.hands) for (const i of [0, 1]) p.hand[i].lerp(_h.copy(w.hands[i]).sub(this.origin).divideScalar(K), w.hold ?? 1);
     // ---- apoyo fijo: el pie que pisa se queda clavado; el que vuela corrige hasta su sitio
-    const free = !w.tilt && (act === 'stand' || act === 'talk' || act === 'shovel' || act === 'radio' || act === 'wave' || act === 'point');
+    const free = !w.tilt && (act === 'stand' || act === 'talk' || act === 'shovel' || act === 'radio' || act === 'wave' || act === 'point' || act === 'tarea' || act === 'brazos' || act === 'movil' || act === 'bolsillos');
     for (const i of [0, 1]) {
       const g = this.grd[i], o = this.grd[1 - i], F = p.foot[i], X = this.origin.x + F.x * K, Z = this.origin.z + F.z * K;
       if (!free) { g.off.set(0, 0, 0); g.dy = 0; g.at.set(X, 0, Z); g.yaw = w.heading; g.down = false; g.step = 0; continue; }
@@ -325,7 +346,7 @@ export class Rig {
       F.x += g.off.x; F.z += g.off.z; const a = clamp(g.dy, -0.7, 0.7); if (Math.abs(a) > 0.002) { _q0.setFromAxisAngle(UP, -a); p.fq[i].premultiply(_q0); p.knee[i].applyQuaternion(_q1.setFromAxisAngle(UP, -a * 0.6)); }
     }
     // los pies pisan el terreno real
-    if (act !== 'lie' && act !== 'sit' && act !== 'mesa' && act !== 'reposa' && act !== 'silla' && !w.tilt) for (const i of [0, 1]) p.foot[i].y += clamp((this.field.height(w.pos.x + p.foot[i].x * K, w.pos.z + p.foot[i].z * K, w.pos.y) - w.pos.y) / K, -0.35, 0.35);
+    if (act !== 'lie' && act !== 'sit' && act !== 'mesa' && act !== 'reposa' && act !== 'silla' && act !== 'teclea' && act !== 'come' && act !== 'banco' && !w.tilt) for (const i of [0, 1]) p.foot[i].y += clamp((this.field.height(w.pos.x + p.foot[i].x * K, w.pos.z + p.foot[i].z * K, w.pos.y) - w.pos.y) / K, -0.35, 0.35);
     this.m.root.position.copy(this.origin);
     const on = act === 'silla' && (w.skis ?? true); this.solve(on, on);
   }
