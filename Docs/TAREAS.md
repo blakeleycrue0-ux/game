@@ -40,11 +40,14 @@ Mundo abierto (rama `claude/alpine-v0.9-mundo`): guardado automático, choques, 
 | 9. Montaña | La Loma (roja, 637 m), La Umbría (azul, 409 m), restaurante La Collada, cinco sectores de patrulla y señales | Probado: `node scripts/montana.mjs pistas`, `collada`, `atascos.mjs` | |
 | 10. Misiones y tableta | 22 tipos de aviso, cinco operaciones especiales, plano sin espejo con la zona baja ampliada y pestaña de progreso | Probado: `tareas.mjs`, `reparto.mjs`, `misiones.mjs op-alud op-codigo`, `montana.mjs tableta` | Las frases nuevas de la radio salen en texto, sin voz grabada |
 
+Publicado el 2 de enero de 2027, despliegue `6b38f87df0897e83247d9748`, versión `db76029`. `node scripts/en_vivo.mjs`: 8 de 8.
+
 Fallos encontrados y corregidos en la última vuelta de pruebas:
 
 - El plano salía en espejo, con el este y el oeste cambiados. Ahora coincide con el terreno, en la tableta y en los carteles.
 - Un árbol junto a la camilla podía dejar bloqueado al patrullero. Ahora arrima él la camilla: 0 bloqueos en 36 intentos junto a árboles, frente a 2 antes.
 - La pisapistas daba un salto de 3,3 m al cambiar de maniobra. Ya no salta.
+- Con los esquís puestos se podía quedar encajado entre rocas. Ahora sale a pasitos de lado.
 - Un sombreador no compilaba en el descenso de prueba.
 - Los edificios se dibujaban enteros desde cualquier sitio. Partidos por zonas, hay cerca de un millón de triángulos menos por imagen.
 
