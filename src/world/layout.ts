@@ -99,7 +99,7 @@ export const PARKING = pad(112, -1346, 34, 17, 12, 100, -1346);
 export const HOSP = pad(322, -1349, 25, 15, 12, 322, -1330);
 export const PADS = [BASE, ANNEX, HQ, AID, LIFT_TOP, LIFT_BOT, STN, CHAIR_TOP, CHAIR_BOT, TOWN, PARKING, HOSP];
 /** accesos rodados: de la carretera a la plaza, al aparcamiento y al hospital */
-export const DRIVES: [number, number, number, number, number][] = [[101, -1312, 101, -1292, 4.2], [101, -1318, 101, -1334, 4.2], [150, -1317, 150, -1292, 3.6], [309, -1324, 309, -1340, 4.4], [70, -1254, 82, -1254, 3.4]];
+export const DRIVES: [number, number, number, number, number][] = [[101, -1312, 101, -1292, 4.2], [101, -1318, 101, -1334, 4.2], [150, -1317, 150, -1292, 3.6], [309, -1324, 309, -1340, 4.4], [318, -1324, 318, -1336, 3.6], [333.5, -1324, 333.5, -1336, 3.6], [104, -1299.4, 147, -1299.4, 2.4], [70, -1254, 82, -1254, 3.4]];
 export const driveAt = (x: number, z: number) => { let e = 1e9; if (z > -1240 || x < 60) return e; for (const [a, b, c, d, h] of DRIVES) { const dx = c - a, dz = d - b, t = clamp01(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)); e = Math.min(e, Math.hypot(a + dx * t - x, b + dz * t - z) - h); } return e; };
 export const padY = (p: Pad, x: number) => p.y + (x - p.x) * (p.gx ?? 0);
 const padDist = (p: Pad, x: number, z: number) => {
@@ -120,7 +120,7 @@ export const lineGap = (x: number, z: number) => Math.min(Math.abs(x - liftX(z))
  * `ROAD_IN` acaba donde se detiene la ambulancia; `ROAD_OUT` sale de ahí y vuelve a la misma carretera.
  */
 const RD: [number, number][] = [[383, -1318], [300, -1323], [212, -1313], [132, -1317], [84, -1311], [54, -1306]];
-const smooth = (p: [number, number][], step = 2) => { const o: [number, number][] = []; for (let i = 0; i < p.length - 1; i++) { const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)], n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / step)); for (let k = 0; k < n; k++) { const t = k / n, f = (q: 0 | 1) => b[q] + 0.5 * t * (c[q] - a[q] + t * (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q] + t * (3 * (b[q] - c[q]) + d[q] - a[q]))); o.push([f(0), f(1)]); } } o.push(p[p.length - 1]); return o; };
+export const smooth = (p: [number, number][], step = 2) => { const o: [number, number][] = []; for (let i = 0; i < p.length - 1; i++) { const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)], n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / step)); for (let k = 0; k < n; k++) { const t = k / n, f = (q: 0 | 1) => b[q] + 0.5 * t * (c[q] - a[q] + t * (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q] + t * (3 * (b[q] - c[q]) + d[q] - a[q]))); o.push([f(0), f(1)]); } } o.push(p[p.length - 1]); return o; };
 export const ROAD_IN = smooth([...RD, [32, -1311], [14, -1312], [0, -1305], [-3, -1296], [4, -1289.5], [14, -1288.6], [21, -1289]]);
 export const ROAD_OUT = smooth([[21, -1289], [32, -1290.5], [44, -1298], ...[...RD].reverse()]);
 const ROAD = [...ROAD_IN, ...ROAD_OUT.slice(0, 26)].map(([x, z]) => ({ x, z, y: 0 }));

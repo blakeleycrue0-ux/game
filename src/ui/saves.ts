@@ -27,7 +27,7 @@ export class SaveScreen {
   unshelve(uid: string): { entry: Entry; mark: Mark } | null { const k = `mr.aparte.${uid}`; try { const q = JSON.parse(localStorage.getItem(k) ?? 'null'); if (!q) return null; unpack(q.entry, VERSION, MIGRATIONS); localStorage.removeItem(k); return q; } catch { return null; } }
   async read() { this.list = (await this.store.all()).filter((e) => { try { unpack(e, VERSION, MIGRATIONS); return true; } catch { return false; } }); return this.latest(); }
   latest(kind: Kind = 'turno') { return this.list.find((e) => e.kind === kind) ?? null; } // las bajadas libres guardadas por versiones anteriores ya no se ofrecen
-  private label() { const g = this.game; return g.free ? 'Bajada libre' : g.mission ? g.mission.title : g.mode === 'ride' ? 'En la telecabina' : g.mode === 'drive' ? 'En la moto de nieve' : g.mode === 'fly' ? 'En el helicóptero' : g.indoors ? 'En un edificio' : g.mode === 'ski' ? 'Esquiando' : 'A pie'; }
+  private label() { const g = this.game; return g.free ? 'Bajada libre' : g.mission ? g.mission.title : g.mode === 'ride' ? 'En la telecabina' : g.mode === 'drive' ? g.auto ? g.auto.name : 'En la moto de nieve' : g.mode === 'fly' ? 'En el helicóptero' : g.indoors ? 'En un edificio' : g.mode === 'ski' ? 'Esquiando' : 'A pie'; }
   private take() { const g = this.game; return pack(VERSION, g.free ? 'libre' : 'turno', this.label(), snapshot(g)); }
 
   /** Guarda ya. La copia inmediata se escribe antes de que la página muera. */

@@ -37,7 +37,7 @@ export interface Snapshot {
   ops: { n: number; t: number; list: Inc[]; mine: number | null; call: number | null; siren: { id: number; t: number } | null };
   task: (Task & { plot: 'rescate' | 'barrido' }) | null;
   men: { hurt: Man[]; pals: Man[]; mate: Man };
-  hq?: ReturnType<Game['hq']['save']>; lift: ReturnType<Game['d']['base']['lift']['save']>; chair?: ReturnType<Game['d']['base']['chair']['save']>; infra?: ReturnType<Game['d']['infra']['save']>; crowd: ReturnType<Game['skiers']['save']>; /** caída del jugador y material suelto */ fall?: { p: ReturnType<Game['d']['phys']['saveFall']>; spill: ReturnType<Game['spill']['save']> }; /** personal y paseantes */ locals?: ReturnType<Game['locals']['save']>; teams: ReturnType<Game['teams'][0]['save']>[];
+  hq?: ReturnType<Game['hq']['save']>; fleet?: ReturnType<Game['fleet']['save']>; auto?: string | null; lift: ReturnType<Game['d']['base']['lift']['save']>; chair?: ReturnType<Game['d']['base']['chair']['save']>; infra?: ReturnType<Game['d']['infra']['save']>; crowd: ReturnType<Game['skiers']['save']>; /** caída del jugador y material suelto */ fall?: { p: ReturnType<Game['d']['phys']['saveFall']>; spill: ReturnType<Game['spill']['save']> }; /** personal y paseantes */ locals?: ReturnType<Game['locals']['save']>; teams: ReturnType<Game['teams'][0]['save']>[];
   /** texto de la tarea cuando no hay misión */ idle: string;
   free: { t: number; top: number; falls: number; on: boolean } | null;
   /** mochila y material puesto, esquís en cruz y trayectoria: las partidas anteriores no los traen */ med?: ReturnType<Game['med']['save']>; cross?: { x: number; z: number; h: number }; career?: ReturnType<Game['career']['save']>;
@@ -68,7 +68,7 @@ export function snapshot(g: Game): Snapshot {
     ops: { n: g.ops.count, t: g.ops.t, mine: g.inc?.id ?? null, call: (g.calling ?? asked)?.id ?? null, siren: g.siren && { id: g.siren.i.id, t: g.siren.t },
       list: g.ops.list.filter((i) => keep.has(i)).map((i) => ({ id: i.id, m: known(i.mission), prio: i.prio, born: i.born, clock: i.clock, state: i.state, log: i.log.map((l) => ({ ...l })), p: who(i.patients), f: who(i.friends), by: i.by, vehicles: [...i.vehicles], left: isFinite(i.left) ? i.left : null, result: i.result, due: i.due, warned: i.warned, sent: i.sent, ctx: i.ctx ? task(i.ctx as Ctx) : undefined })) },
     task: g.plot && g.script && (g.inc || g.plot === 'barrido') ? { ...task(g), plot: g.plot } : null,
-    men: { hurt: g.hurtP.map(man), pals: g.pals.map(man), mate: man(g.mate) }, lift: lift.save(), hq: g.hq.save(), chair: d.base.chair.save(), infra: d.infra.save(), crowd: g.skiers.save(), fall: mode === 'ski' || g.spill.active ? { p: d.phys.saveFall(), spill: g.spill.save() } : undefined, locals: g.locals.save(), teams: g.teams.map((t) => t.save((q) => ref(g, q))), idle: g.goalText.slice(0, 120), free: g.free && { ...g.free }, med: g.med.save((q) => ref(g, q)), cross: g.cross.save(), career: g.career.save(),
+    men: { hurt: g.hurtP.map(man), pals: g.pals.map(man), mate: man(g.mate) }, lift: lift.save(), hq: g.hq.save(), fleet: g.fleet.save(), auto: g.mode === 'drive' && g.auto ? g.auto.id : null, chair: d.base.chair.save(), infra: d.infra.save(), crowd: g.skiers.save(), fall: mode === 'ski' || g.spill.active ? { p: d.phys.saveFall(), spill: g.spill.save() } : undefined, locals: g.locals.save(), teams: g.teams.map((t) => t.save((q) => ref(g, q))), idle: g.goalText.slice(0, 120), free: g.free && { ...g.free }, med: g.med.save((q) => ref(g, q)), cross: g.cross.save(), career: g.career.save(),
   };
   return JSON.parse(JSON.stringify(s)); // copia suelta: nada de lo guardado cambia después
 }
@@ -89,7 +89,7 @@ export function restore(g: Game, s: Snapshot) {
   try {
     d.model.setBag(s.kit.bag); g.bag = s.kit.bag; g.kit = s.kit.kit; g.coffee = s.kit.coffee; d.day.hour = s.sky.hour; g.day = s.sky.day; g.storm = s.sky.storm; g.stormTo = s.sky.stormTo;
     Object.assign(g, { jobs: s.shift.jobs, shifts: s.shift.shifts, newsN: s.shift.news, swept: s.shift.swept, drops: s.shift.drops, helped: s.shift.helped, skip: [...s.shift.skip], rounds: s.shift.rounds, callT: s.shift.callT, chatT: s.shift.chatT, chats: s.shift.chats, done: { ...s.done }, best: Math.min(s.best || Infinity, g.best || Infinity) % Infinity || 0 }); g.save();
-    lift.restore(s.lift); g.hq.restore(s.hq); d.infra.restore(s.infra); g.skiers.shut.clear(); for (const k of d.infra.shut) g.skiers.shut.add(k); d.base.chair.restore(s.chair);
+    lift.restore(s.lift); g.hq.restore(s.hq); g.fleet.restore(s.fleet); d.infra.restore(s.infra); g.skiers.shut.clear(); for (const k of d.infra.shut) g.skiers.shut.add(k); d.base.chair.restore(s.chair);
     // ---- gente
     const fill = (a: Person[], m: Man[]) => { while (a.length < m.length) a.push(g.grow(a.length)); m.forEach((q, i) => set(a[i], q)); }, set = (p: Person, q: Man) => { p.place(q.x, q.z, q.h, q.a); p.pos.y = q.y; p.on = q.on; };
     fill(g.hurtP, s.men.hurt); fill(g.pals, s.men.pals); set(g.mate, s.men.mate);
@@ -112,7 +112,7 @@ export function restore(g: Game, s: Snapshot) {
       const t = me.trip!; if (t.pod !== undefined) { const c = d.base.chair, q = c.chairs[t.pod] && c.seat(t.pod, t.seat); if (!q) throw new Error('Silla desconocida'); g.walk.place(q.x, q.z, q.h); g.walk.pos.y = q.y - 0.6; g.trip = { ...t, phase: 'viaje', t: 9, a: new THREE.Vector3(q.x, q.y, q.z) }; g.set('ride'); g.skiers.line.guest = { pod: t.pod, seat: t.seat }; d.chase.snapWalk(g.walk, me.yaw); }
       else { if (!lift.cabs[t.cab]) throw new Error('Cabina desconocida'); g.skiers.taken = t.cab; const q = g.skiers.place(t.cab, t.seat); g.walk.place(q.x, q.z, q.h); g.walk.pos.y = q.y; g.trip = { ...t, phase: 'viaje', t: 9, a: new THREE.Vector3(q.x, q.y, q.z) }; g.set('ride'); d.chase.snapCabin(lift.cabs[t.cab].yaw, me.yaw); d.chase.face(me.yaw); }
     } else if (me.mode === 'fly') { g.walk.place(g.heli.pos.x, g.heli.pos.z, g.heli.heading); g.set('fly'); g.boarding.restore(me.board ?? { e: 1, skis: s.kit.bag, outside: false }); d.chase.face(me.yaw); }
-    else if (me.mode === 'drive') { g.set('drive'); d.chase.snap(g.moto); }
+    else if (me.mode === 'drive') { const u = s.auto ? g.fleet.list.find((q) => q.id === s.auto) : null; g.set('drive'); if (u) { u.mine = true; u.leg = -1; u.driver.on = false; g.auto = u; } d.chase.snap(u?.car ?? g.moto); }
     else {
       // nunca dentro de una pared, de un árbol o bajo la nieve: se aparta lo justo y se apoya en el suelo
       const gone = !me.in && inWing(x, z, 0.5); /* partida anterior al ala norte: delante de las cocheras */ const p = { x: gone ? -43.4 : x, y: 0, z: gone ? 67.5 : z }, v = { x: 0, z: 0 }; p.y = w.height(p.x, p.z, me.y); for (let n = 0; n < 8; n++) { w.push(p, 0.34, v); for (const o of d.phys.near(p.x, p.z) ?? []) { const dx = p.x - o.x, dz = p.z - o.z, D = Math.hypot(dx, dz) || 1e-3, R = o.r + 0.4; if (D < R) { p.x = o.x + (dx / D) * R; p.z = o.z + (dz / D) * R; } } }

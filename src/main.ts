@@ -31,7 +31,8 @@ import { Hud } from './ui/hud';
 import { OptionScreen } from './ui/options';
 import { restore, snapshot } from './game/save';
 import { SaveScreen } from './ui/saves';
-import { loadVan } from './world/van';
+import { loadVan, type Style } from './world/van';
+import { makeCar, makeGroomer } from './world/rides';
 import { clips, missing, voiceId } from './core/voices';
 import { MISSIONS } from './game/missions';
 import { Shadows } from './world/shadows';
@@ -253,7 +254,7 @@ async function boot() {
 
   let sunStep = 0, sunSkip = 0; const sunBaked = SUN_DIR.clone();
   let heliHome = true, post: Post | null = null;
-  const heliCaster = craft.caster; heliCaster.position.copy(game.heli.pos); heliCaster.rotation.set(0, -game.heli.heading, 0); shadows.addStatic(heliCaster); shadows.addStatic(van.caster); let vanStamp = -1;
+  const heliCaster = craft.caster; heliCaster.position.copy(game.heli.pos); heliCaster.rotation.set(0, -game.heli.heading, 0); shadows.addStatic(heliCaster); shadows.addStatic(van.caster); for (const u of game.fleet.list) { u.van.caster.visible = true; shadows.addStatic(u.van.caster); } let vanStamp = -1, fleetStamp = -1, fleetMoved = true;
   const focus = new THREE.Vector3();
   const present = (dt: number) => {
     G.uTime.value += dt;
@@ -276,10 +277,10 @@ async function boot() {
     forest.update(cam.position);
     under.update(cam.position, p, game.speed, dt);
     base.update(dt, p.x, p.z);
-    const home = game.heli.atBase; heliCaster.visible = home; const vanMoved = game.van.stamp !== vanStamp; vanStamp = game.van.stamp; van.caster.visible = game.van.parked;
+    const home = game.heli.atBase; heliCaster.visible = home; const vanMoved = game.van.stamp !== vanStamp; vanStamp = game.van.stamp; van.caster.visible = game.van.parked; { let n = 0; for (const u of game.fleet.list) { n += u.stamp; u.van.caster.visible = !u.busy && !u.mine; } if (n !== fleetStamp) { fleetStamp = n; fleetMoved = true; } else fleetMoved = false; }
     const moved = day.step !== sunStep; if (moved) { sunStep = day.step; if (++sunSkip >= 9 || sunBaked.distanceTo(SUN_DIR) > 0.12) { sunSkip = 0; sunBaked.copy(SUN_DIR); forest.relight(); } }
     day.light(cam.position, { x: p.x, y: p.y + 1.7, z: p.z, yaw: game.heading, on: state === 'run' && game.mode !== 'fly' && !game.indoors });
-    shadows.updateTrees(ahead, home !== heliHome || moved || vanMoved); heliHome = home;
+    shadows.updateTrees(ahead, home !== heliHome || moved || vanMoved || fleetMoved); heliHome = home;
     shadows.updateNear(game.casters(), focus);
     game.heli.fx.render(renderer);
     if (tier.post && !params.has('nopost')) { post ??= new Post(renderer); post.glow = !params.has("noglow"); post.render(scene, cam); } else renderer.render(scene, cam);
@@ -338,7 +339,7 @@ async function boot() {
   // ganchos de prueba (scripts/)
   if (params.has('dev') && (!account.able || location.hostname === 'localhost')) Object.assign(window, {
     game: {
-      THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, settings, front, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, saves, pisteAt, park: { JUMPS, LANES, PIECES, parkAt }, runs: RUNS, routes: ROUTES, marks: marks.list, infra, snapshot, restore, voiceId, missing, clips, missions: MISSIONS,
+      garage: (k: string) => (k === 'mando' || k === 'mantenimiento' ? makeCar(k) : k === 'pisapistas' ? makeGroomer(base.mat) : van.make!(k as Style)), THREE, renderer, day, scene, cam, phys, field, world, forest, rig, chase, rocks, G, model, begin, free, flight, settings, front, present, advance, shadows, terrain, backdrop, base, g: game, hud, input, pads, sound, van, opts, saves, pisteAt, park: { JUMPS, LANES, PIECES, parkAt }, runs: RUNS, routes: ROUTES, marks: marks.list, infra, snapshot, restore, voiceId, missing, clips, missions: MISSIONS,
       get state() { return state; },
       /** Fotogramas completos (mando incluido) sin dibujar. */
       step(sec: number) { for (let i = Math.max(1, Math.round(sec * 60)); i > 0; i--) { padFrame(1 / 60); if (state === 'pause' || state === 'menu') continue; G.uTime.value += 1 / 60; advance(1 / 60); game.present(1 / 60); hud.update(1 / 60); } },
