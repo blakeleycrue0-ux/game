@@ -31,10 +31,10 @@ Mundo abierto (rama `claude/alpine-v0.9-mundo`): guardado automático, choques, 
 |---|---|
 | Intro con imágenes del juego que hace de carga | Probado |
 | Portada en el helipuerto, menú limpio y paneles de Controles, Créditos y Privacidad | Probado |
-| Cuenta obligatoria: crear, entrar, confirmar, recuperar, cerrar sesión y borrar | Probado en local con GoTrue. Falta activarlo en Netlify |
-| Partida en la nube y elección entre dos partidas | Probado en local. Falta comprobarlo en la web |
-| Estadísticas y panel privado | Probado en local. Falta publicarlo |
-| Publicación | Pendiente de aprobación |
+| Cuenta obligatoria: crear, entrar, confirmar, recuperar, cerrar sesión y borrar | Publicado. Registro, entrada, cierre por borrado y contraseña errónea probados en la web; recuperar y confirmar, solo en local |
+| Partida en la nube y elección entre dos partidas | Publicado. Guardar y cargar en otro navegador, probado en la web; elegir entre dos partidas, solo en local |
+| Estadísticas y panel privado | Publicado y recibiendo datos |
+| Publicación | 2 de enero de 2027, despliegue `6b38c2244e5ee5544d0ddca7`. Comprobación: `node scripts/en_vivo.mjs` |
 
 Auditoría completa en `Docs/AUDITORIA.md`; cuentas en `Docs/CUENTAS.md`.
 
