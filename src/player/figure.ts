@@ -92,7 +92,11 @@ function material(o: Outfit) {
           if (vM == 3) { // casquete liso: cada punto se proyecta sobre el cráneo
             vec3 d = transformed - o, u = normalize(d + vec3(0.0, 0.0, 0.0)); float thick = uHat < 1.5 ? 0.010 : 0.004; vec3 rad = vec3(0.0790, 0.1120, 0.1010) + thick; float back = smoothstep(-0.2, 0.6, u.z);
             vec3 q = u / length(u / rad); if (u.y < 0.0) q.y *= uHat > 2.5 ? 1.0 + 0.75 * back : 0.95; if (uHat > 2.5 && u.y < 0.0) q.xz *= 1.0 - 0.20 * smoothstep(-0.1, -0.9, u.y) ; if (uHat < 1.5) q.y *= u.y > 0.0 ? 1.10 : 0.8;
-            transformed = o + q; objectNormal = normalize(u / rad); objectNormal = vec3(skinMatrix * vec4(objectNormal, 0.0)); vAO = 1.0; }
+            transformed = o + q; objectNormal = normalize(u / rad); 
+#ifdef USE_SKINNING
+            objectNormal = vec3(skinMatrix * vec4(objectNormal, 0.0));
+#endif
+            vAO = 1.0; }
           if (vM == 7) { float cx = sign(position.x) * ${REST.footR[0].toFixed(3)}; transformed.x = cx + (transformed.x - cx) * 0.82; }
         }
         vL3 = transformed;

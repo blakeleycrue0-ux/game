@@ -25,6 +25,23 @@ Mejoras de interacción en paralelo (rama `claude/alpine-v0.9-interacciones`), c
 
 Mundo abierto (rama `claude/alpine-v0.9-mundo`): guardado automático, choques, redes y colchonetas hechos, a falta de tu aprobación; lo demás, en `Docs/ALPINE_V09_MUNDO.md`. Después va el realismo visual: `Docs/ALPINE_V09_VISUAL.md`.
 
+## Las diez fases del documento maestro · 2 de enero de 2027
+
+| Fase | Qué incluye | Estado | Qué falta o no se ha comprobado |
+|---|---|---|---|
+| 1. Progresión | Niveles hasta el 100, nueve rangos, créditos y equipo que se consigue | Probado | |
+| 2. Cuentas | Cuenta, partida en la nube, perfil | Publicado | Recuperar contraseña y elegir entre dos partidas: solo probado en local |
+| 3. Gente y seguridad | Choques, accidentes, avisos reales y visitantes que reaccionan | Probado | |
+| 4. Vehículos | Dos furgonetas, dos todoterrenos, pisapistas, moto, ambulancia y helicóptero. Se conducen todos menos el helicóptero, en el que se va a bordo | Probado | La puerta lateral de la Sprinter no se abre: el modelo viene de una pieza |
+| 5. Personas | Estaturas, ropa, gestos y miradas | Probado | El habla de la gente del pueblo es texto, sin voz |
+| 6. Rutinas | Jornadas por oficio; fuera de hora no hay nadie | Probado | |
+| 7. Base | Edificio central de tres plantas con ascensor | Probado | |
+| 8. Zona baja | Pueblo, dos hoteles, tiendas, cafetería, restaurante, hospital, carretera y aparcamiento | Probado | |
+| 9. Montaña | La Loma (roja, 637 m), La Umbría (azul, 409 m), restaurante La Collada, cinco sectores de patrulla y señales | Probado: `node scripts/montana.mjs pistas`, `collada`, `atascos.mjs` | |
+| 10. Misiones y tableta | 22 tipos de aviso, cinco operaciones especiales, plano sin espejo con la zona baja ampliada y pestaña de progreso | Probado: `tareas.mjs`, `reparto.mjs`, `misiones.mjs op-alud op-codigo`, `montana.mjs tableta` | Las frases nuevas de la radio salen en texto, sin voz grabada |
+
+Nada de esto se ha comprobado en un iPhone, con un mando DualSense real ni con una tarjeta gráfica: el contenedor dibuja por programa, así que no hay medida de fotogramas por segundo.
+
 ## Entrada nueva · 2 de enero de 2027
 
 | Tarea | Estado |
