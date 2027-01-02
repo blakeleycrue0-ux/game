@@ -115,7 +115,7 @@ export class SkierPhysics {
     const ay = clamp((this.vel.y - this.vy0) / dt, -12, 28); this.vy0 = this.vel.y;
     this.load = damp(this.load, this.mode === 'air' ? 0 : clamp(Math.hypot(1 + ay / G, this.latAcc / G), 0.1, 2.6), 9, dt);
     this.net();
-    this.collide();
+    this.collide(); this.squeeze(dt, c);
     if (this.rails) this.metal(dt);
   }
 
@@ -417,6 +417,19 @@ export class SkierPhysics {
         this.crash(hard * 1.25);
       } else { vel.scale(0.9); this.impact = Math.max(this.impact, hard / 6); }
     }
+  }
+
+  private jam = { t: 0, left: 0, x: 0, z: 0 };
+  /** Encajado entre rocas o contra un poste, queriendo avanzar: sale a pasitos de lado, por donde haya hueco y mejor cuesta abajo. */
+  private squeeze(dt: number, c: Controls) {
+    const j = this.jam, { pos, vel, n } = this, go = this.mode === 'ski' && c.tuck > 0.3 && c.brake < 0.1;
+    if (!go) { j.t = j.left = 0; return; } const free = (x: number, z: number, m: number) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of this.near(x + a * 2, z + b * 2) ?? []) if (Math.hypot(x - o.x, z - o.z) < o.r + 0.27 + m) return false; return true; };
+    if (j.left <= 0) {
+      if (vel.len() > 0.7 || free(pos.x, pos.z, 0.25)) { j.t = 0; return; } if ((j.t += dt) < 0.8) return; j.t = 0; let best = -1e9; const sx = Math.sin(this.heading), cz = -Math.cos(this.heading);
+      for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, x = Math.sin(a), z = -Math.cos(a); let m = 0; while (m < 3 && free(pos.x + x * (m + 0.3), pos.z + z * (m + 0.3), m < 0.5 ? -0.05 : 0.02)) m += 0.3; const q = m + (x * n.x + z * n.z) * 2.5 + (x * sx + z * cz) * 0.4; if (m >= 0.9 && q > best) { best = q; j.x = x; j.z = z; j.left = m; } }
+      if (best < -1e8) return;
+    }
+    const s = Math.min(j.left, 0.75 * dt); j.left -= s; pos.x += j.x * s; pos.z += j.z * s; pos.y = this.g.height(pos.x, pos.z); vel.scale(1 - Math.min(1, 8 * dt)); this.push = 0.6;
   }
 
   /** Al levantarse, separarse del obstáculo para no volver a chocar. */
