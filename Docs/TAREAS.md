@@ -40,7 +40,7 @@ Mundo abierto (rama `claude/alpine-v0.9-mundo`): guardado automático, choques, 
 | 9. Montaña | La Loma (roja, 637 m), La Umbría (azul, 409 m), restaurante La Collada, cinco sectores de patrulla y señales | Probado: `node scripts/montana.mjs pistas`, `collada`, `atascos.mjs` | |
 | 10. Misiones y tableta | 22 tipos de aviso, cinco operaciones especiales, plano sin espejo con la zona baja ampliada y pestaña de progreso | Probado: `tareas.mjs`, `reparto.mjs`, `misiones.mjs op-alud op-codigo`, `montana.mjs tableta` | Las frases nuevas de la radio salen en texto, sin voz grabada |
 
-Publicado el 2 de enero de 2027, despliegue `6b38f87df0897e83247d9748`, versión `db76029`. `node scripts/en_vivo.mjs`: 8 de 8.
+Publicado el 2 de enero de 2027, despliegue `6b38f87df0897e83247d9748`, versión `db76029`. `node scripts/en_vivo.mjs`: 9 de 9.
 
 Fallos encontrados y corregidos en la última vuelta de pruebas:
 
