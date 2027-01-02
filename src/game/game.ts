@@ -1222,12 +1222,12 @@ export class Game {
     }
   }
   /** Camilla a mano: `t` ≥ 0 mientras se coloca (ir a las varas y girarla hacia arriba), -1 tirando; `back`: del cuerpo a las varas. */
-  private haul: { t: number; back: number } | null = null;
+  private haul: { t: number; back: number; best?: number; wait?: number } | null = null;
   private hauling(dt: number) {
     const H = (this.haul ??= { t: -1, back: 0.34 }), s = this.sled, w = this.walk, q = this.patient.pos;
     if (H.t >= 0) {
       const h = s.hitch(this.v), X = h.x + Math.sin(s.heading) * H.back, Z = h.z - Math.cos(s.heading) * H.back, d = Math.hypot(X - w.pos.x, Z - w.pos.z), turn = wrapAngle(Math.atan2(q.x - s.pos.x, s.pos.z - q.z) - s.heading), da = wrapAngle(s.heading - w.heading);
-      if (H.t === 0) { const k = Math.min(1, (1.1 * dt) / Math.max(d, 1e-4)); w.pos.x += (X - w.pos.x) * k; w.pos.z += (Z - w.pos.z) * k; w.heading = wrapAngle(w.heading + clamp(da, -2.6 * dt, 2.6 * dt)); w.speed = d > 0.05 ? 1.1 : 0; if (d < 0.02 && Math.abs(da) < 0.05) H.t = 0.02; } // hasta las varas
+      if (H.t === 0) { const k = Math.min(1, (1.1 * dt) / Math.max(d, 1e-4)); /* con un árbol o una roca en medio no se llega a las varas: entonces arrima él la camilla */ H.wait = d < (H.best ?? 1e9) - 0.004 ? 0 : (H.wait ?? 0) + dt; H.best = Math.min(H.best ?? 1e9, d); if (H.wait > 0.6) { s.pos.x += (w.pos.x - X) * k; s.pos.z += (w.pos.z - Z) * k; } else { w.pos.x += (X - w.pos.x) * k; w.pos.z += (Z - w.pos.z) * k; } w.heading = wrapAngle(w.heading + clamp(da, -2.6 * dt, 2.6 * dt)); w.speed = d > 0.05 ? 1.1 : 0; if (d < 0.02 && Math.abs(da) < 0.05) H.t = 0.02; } // hasta las varas
       else { H.t += dt; const r = clamp(turn * 3, -0.5, 0.5) * smoothstep(0.35, 0.9, H.t); s.heading = wrapAngle(s.heading + r * dt); const e = s.hitch(this.v); w.pos.x = e.x + Math.sin(s.heading) * H.back; w.pos.z = e.z - Math.cos(s.heading) * H.back; w.heading = s.heading; w.speed = Math.abs(r) * 2.3; if (Math.abs(turn) < 0.06) H.t = -1; } // la gira paso a paso
       w.pos.y = damp(w.pos.y, this.d.world.height(w.pos.x, w.pos.z), 22, dt);
     } else s.pull(w.pos.x - Math.sin(w.heading) * H.back, w.pos.z + Math.cos(w.heading) * H.back);
