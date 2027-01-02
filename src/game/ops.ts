@@ -16,7 +16,7 @@ export interface Incident {
   /** segundo de la jornada en que se creó y hora del reloj */ born: number; clock: string;
   state: State; log: { t: number; state: State; by: Unit | null }[];
   patients: Person[]; friends: Person[]; by: Unit | null; vehicles: string[];
-  /** lo que falta para que cambie si nadie acude */ left: number; result: string | null; /** cuándo decide Central por su cuenta */ due?: number; warned?: boolean;
+  /** lo que falta para que cambie si nadie acude */ left: number; result: string | null; /** cuándo decide Central por su cuenta */ due?: number; /** lo ha enviado el jugador */ sent?: boolean; warned?: boolean;
   /** la patrulla del jugador la dejó a medias: se retoma donde estaba */ ctx?: unknown;
 }
 export interface Event { kind: 'empeora' | 'cancela'; inc: Incident }

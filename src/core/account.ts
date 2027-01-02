@@ -5,7 +5,7 @@
 import GoTrue, { type User } from 'gotrue-js';
 import { clean, setName } from './player';
 import type { Entry } from './store';
-export interface Info { when: number; label: string; xp: number; credits: number; rank: string; jobs: number }
+export interface Info { when: number; label: string; xp: number; credits: number; rank: string; jobs: number; level?: number; spent?: number; days?: number }
 export interface Cloud { rev: number; info?: Info; entry?: Entry }
 /** Qué copia se subió la última vez desde este navegador, y de quién es la partida que hay en él. */
 export interface Mark { uid: string; rev: number; sum: string }

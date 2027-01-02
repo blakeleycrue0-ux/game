@@ -3,9 +3,10 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { getStore } from '@netlify/blobs';
 import { digest, type Entry } from '../../src/core/store';
 import { infoOf } from '../../src/game/resumen';
+import { check, type Sure } from './ritmo';
 import type { Info } from '../../src/core/account';
 
-interface Save { rev: number; info: Info; entry: Entry }
+interface Save { rev: number; info: Info; entry: Entry; /** lo que el servidor da por bueno */ sure?: Sure }
 const MAX = 2_000_000, box = () => getStore({ name: `${process.env.ALPINE_DATOS === 'uso' ? '' : 'pruebas-'}partidas`, consistency: 'strong' });
 
 /** Pregunta al servidor de cuentas de quién es la sesión. */
@@ -29,6 +30,6 @@ export async function put(uid: string, base: number, s: { entry: Entry; info: In
   const old = await read(`u/${uid}`), rev = old?.save.rev ?? 0; if (rev !== base) return { clash: { rev, info: old!.save.info } };
   // la que se sustituye por otra con menos recorrido se guarda aparte, por si fue sin querer
   if (old && old.save.info.xp > s.info.xp) await box().set(`previa/${uid}`, zip(old.save));
-  const r = await box().set(`u/${uid}`, zip({ rev: rev + 1, ...s }), old ? { onlyIfMatch: old.etag! } : { onlyIfNew: true }); if (r && r.modified === false) { const now = (await load(uid))!; return { clash: { rev: now.rev, info: now.info } }; } return { rev: rev + 1 };
+  const r = await box().set(`u/${uid}`, zip({ rev: rev + 1, ...s, sure: check(s.info, old?.save.sure) }), old ? { onlyIfMatch: old.etag! } : { onlyIfNew: true }); if (r && r.modified === false) { const now = (await load(uid))!; return { clash: { rev: now.rev, info: now.info } }; } return { rev: rev + 1 };
 }
 export const wipe = async (uid: string) => { await box().delete(`u/${uid}`); await box().delete(`previa/${uid}`); };

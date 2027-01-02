@@ -10,6 +10,8 @@ const put = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textCont
 export const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** quién habla por radio y cómo llega: `field` está en la montaña, con peor señal. Los demás hablan cara a cara. */
 export const ON_AIR = new Map<string, Way>([['Central', 'near'], ['Ambulancia', 'near'], ['Puesto médico', 'near'], ['Remontes', 'near'], ['Piloto', 'field'], ['Bravo', 'field'], ['Charlie', 'field'], ['Apoyo', 'field'], ['Megafonía', 'pa']]);
+/** Barra de nivel. */ export interface Bar { label: string; now: number; need: number }
+export interface Tab { label: string; on: boolean; run(): void }
 export interface Option { label: string; sub?: string; run(): void; off?: boolean }
 
 export class Hud {
@@ -29,9 +31,9 @@ export class Hud {
     $('patientB').style.transform = `scaleX(${Math.max(0.02, v / 100).toFixed(3)})`; p.classList.toggle('bad', v <= 35 || warn);
   }
   note(s: string, sec = 2) { const n = $('note'); n.textContent = s; n.classList.add('on'); this.noteT = sec; }
-  /** premios: pasan de uno en uno, sin tapar el aviso principal */ private gains: [string, string][] = []; private gainT = 0;
-  gain(n: string, why: string) { this.gains.push([n, why]); }
-  private award(dt: number) { const e = $('gain'); if (this.gainT > 0) { if ((this.gainT -= dt) <= 0.4) e.classList.remove('on'); return; } const g = this.gains.shift(); if (!g) return; put($('gainN'), g[0]); put($('gainT'), g[1]); e.classList.add('on'); this.gainT = 2.9; }
+  /** premios: pasan de uno en uno, sin tapar el aviso principal */ private gains: { n: string; why: string; bar?: Bar; run?: () => void }[] = []; private gainT = 0;
+  gain(n: string, why: string, bar?: Bar, run?: () => void) { this.gains.push({ n, why, bar, run }); }
+  private award(dt: number) { const e = $('gain'); if (this.gainT > 0) { if ((this.gainT -= dt) <= 0.4) e.classList.remove('on'); return; } const g = this.gains.shift(); if (!g) return; g.run?.(); put($('gainN'), g.n); put($('gainT'), g.why); $('gainL').hidden = !g.bar; if (g.bar) { put($('gainK'), `${g.bar.label} · ${g.bar.now} / ${g.bar.need} XP`); $('gainB').style.transform = `scaleX(${(g.bar.now / g.bar.need).toFixed(3)})`; } e.classList.add('on'); this.gainT = 2.9; }
   /** Frase de alguien. Si llega por radio, abre canal; si está delante, se oye tal cual. */
   say(who: string, text: string, own = false, prio: number = PRIO.mision) { this.air.push({ who, text, way: own ? 'own' : ON_AIR.get(who) ?? 'face', prio }); }
   /** Prueba de radio desde los ajustes. */
@@ -81,9 +83,11 @@ export class Hud {
 
   // ---------- hoja: opciones, plano, resumen
   private onClose: (() => void) | null = null;
-  sheet(title: string, text: string, opts: Option[], o: { stats?: [string, string][]; close?: string | null; onClose?: () => void } = {}) {
+  sheet(title: string, text: string, opts: Option[], o: { tabs?: Tab[]; bar?: Bar; stats?: [string, string][]; close?: string | null; onClose?: () => void } = {}) {
     this.open = true; $('sheet').classList.add('on'); $('sheetMap').hidden = true;
     $('sheetH').textContent = title; $('sheetP').textContent = text; $('sheetP').hidden = !text;
+    $('sheetN').hidden = !o.tabs; $('sheetN').replaceChildren(...(o.tabs ?? []).map((t) => { const b = document.createElement('button'); b.textContent = t.label; b.setAttribute('aria-current', t.on ? 'page' : 'false'); b.onclick = () => { if (!t.on) { this.close(true); t.run(); } }; return b; }));
+    $('sheetB').hidden = !o.bar; if (o.bar) { const q = o.bar; $('sheetBN').textContent = q.label; $('sheetBX').textContent = q.need > 1 ? `${new Intl.NumberFormat('es').format(q.now)} / ${new Intl.NumberFormat('es').format(q.need)} XP` : 'Nivel máximo'; $('sheetBB').style.transform = `scaleX(${(q.now / q.need).toFixed(3)})`; }
     $('sheetS').hidden = !o.stats?.length; $('sheetS').replaceChildren(...(o.stats ?? []).map(([a, b]) => { const d = document.createElement('div'), t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = a; v.textContent = b; d.append(t, v); return d; }));
     $('sheetO').replaceChildren(...opts.map((q) => {
       const b = document.createElement('button'), s = document.createElement('span'); s.textContent = q.label; b.append(s);
@@ -97,8 +101,8 @@ export class Hud {
   get closable() { return !$('sheetX').hidden; }
 
   /** Plano de la estación: cima arriba, con posición, aviso y zona de búsqueda. */
-  showMap(me: { x: number; z: number; heading: number }, target: { x: number; z: number; r?: number; label: string } | null, others: { x: number; z: number; label: string; hot?: boolean }[]) {
-    this.sheet('Plano de la estación', '', []);
+  showMap(me: { x: number; z: number; heading: number }, target: { x: number; z: number; r?: number; label: string } | null, others: { x: number; z: number; label: string; hot?: boolean }[], tabs?: Tab[]) {
+    this.sheet('Mapa', '', [], { tabs });
     const c = $<HTMLCanvasElement>('sheetMap'); c.hidden = false;
     const W = 520, H = 1016, tall = innerHeight > innerWidth * 1.05, m = (this.map ??= drawMap(this.f, H, W, false));
     c.width = tall ? W : H; c.height = tall ? H : W; c.dataset.tall = tall ? '1' : '';

@@ -26,6 +26,8 @@ export const WING_SPOTS = [
   { id: 'meal', x: -69.5, z: 62.2, r: 1.5, label: 'Servirte algo caliente' },
   { id: 'stock', x: -53.4, z: 60.3, r: 1.5, label: 'Coger material' },
   { id: 'skis', x: -59.3, z: 64.6, r: 1.5, label: '' },
+  { id: 'wear', x: -60.9, z: 62.4, r: 1.0, label: 'Cambiarte de ropa' },
+  { id: 'garage', x: -56.4, z: 61.6, r: 1.3, label: 'Elegir moto' },
 ];
 /** mesas del comedor */
 export const TABLES: [number, number][] = [[-68.0, 61.35], [-65.3, 61.35]];

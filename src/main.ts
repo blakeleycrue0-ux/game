@@ -170,7 +170,7 @@ async function boot() {
   const enter = () => { state = 'run'; $('menu').classList.add('off'); $('menu').classList.remove('dim'); $('hud').hidden = false; (document.activeElement as HTMLElement | null)?.blur(); hud.close(true); };
   // si se empezó con el mando, algunos navegadores callan el sonido hasta el primer clic o tecla
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (state === 'run') sound.start(); });
-  game.onStat = (k, id) => { if (k === 'inicio') stats.mission(id, false); else if (k === 'fin') stats.mission(id, true); else stats.ev(k === 'rango' ? 'level_up' : 'vehicle_unlocked'); };
+  game.onStat = (k, id) => { if (k === 'inicio') stats.mission(id, false); else if (k === 'fin') stats.mission(id, true); else stats.ev(k === 'nivel' ? 'level_up' : 'vehicle_unlocked'); };
   const guest = () => { if (!account.able) stats.ev('guest_started', 1); };
   const begin = () => { game.startShift(); enter(); stats.ev('session_started'); guest(); };
   const fresh = () => { game.career.reset(); game.done = {}; game.save(); begin(); void saves.save(); };

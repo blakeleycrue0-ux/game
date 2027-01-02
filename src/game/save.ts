@@ -23,7 +23,7 @@ export const MIGRATIONS: Record<number, Migration> = {};
 type V3 = [number, number, number];
 interface Man { on: boolean; x: number; y: number; z: number; h: number; a: Act }
 interface Task { calm: number | null; time: number; falls: number; wrong: number; lost: number; sig: number; stormTo: number; at: number; memo: Memo }
-interface Inc { id: number; m: string | Mission; prio: Incident['prio']; born: number; clock: string; state: State; log: Incident['log']; p: string[]; f: string[]; by: Unit | null; vehicles: string[]; left: number | null; result: string | null; due?: number; warned?: boolean; ctx?: Task }
+interface Inc { id: number; m: string | Mission; prio: Incident['prio']; born: number; clock: string; state: State; log: Incident['log']; p: string[]; f: string[]; by: Unit | null; vehicles: string[]; left: number | null; result: string | null; due?: number; warned?: boolean; sent?: boolean; ctx?: Task }
 type Hand = ReturnType<Handover['save']> & { p: string | null };
 export interface Snapshot {
   me: { mode: Game['mode']; x: number; y: number; z: number; h: number; yaw: number; tilt: number; in: boolean; trip: { pod?: number; cab: number; seat: number; from: number } | null; board: { e: number; skis: boolean; outside: boolean } | null };
@@ -66,7 +66,7 @@ export function snapshot(g: Game): Snapshot {
     flags: g.flags.filter((f) => f.visible).map((f) => P3(f.position, f.rotation.y)), staged: g.staged && known(g.staged), van: g.van.save(), vanWant: g.vanWant,
     heli: g.heli.save(), heliFor: g.heliFor, heliTo: { ...g.heliTo }, hands: { amb: hand(g.amb), air: hand(g.air), clinic: hand(g.clinic) }, doorAt: null,
     ops: { n: g.ops.count, t: g.ops.t, mine: g.inc?.id ?? null, call: (g.calling ?? asked)?.id ?? null, siren: g.siren && { id: g.siren.i.id, t: g.siren.t },
-      list: g.ops.list.filter((i) => keep.has(i)).map((i) => ({ id: i.id, m: known(i.mission), prio: i.prio, born: i.born, clock: i.clock, state: i.state, log: i.log.map((l) => ({ ...l })), p: who(i.patients), f: who(i.friends), by: i.by, vehicles: [...i.vehicles], left: isFinite(i.left) ? i.left : null, result: i.result, due: i.due, warned: i.warned, ctx: i.ctx ? task(i.ctx as Ctx) : undefined })) },
+      list: g.ops.list.filter((i) => keep.has(i)).map((i) => ({ id: i.id, m: known(i.mission), prio: i.prio, born: i.born, clock: i.clock, state: i.state, log: i.log.map((l) => ({ ...l })), p: who(i.patients), f: who(i.friends), by: i.by, vehicles: [...i.vehicles], left: isFinite(i.left) ? i.left : null, result: i.result, due: i.due, warned: i.warned, sent: i.sent, ctx: i.ctx ? task(i.ctx as Ctx) : undefined })) },
     task: g.plot && g.script && (g.inc || g.plot === 'barrido') ? { ...task(g), plot: g.plot } : null,
     men: { hurt: g.hurtP.map(man), pals: g.pals.map(man), mate: man(g.mate) }, lift: lift.save(), chair: d.base.chair.save(), infra: d.infra.save(), crowd: g.skiers.save(), fall: mode === 'ski' || g.spill.active ? { p: d.phys.saveFall(), spill: g.spill.save() } : undefined, locals: g.locals.save(), teams: g.teams.map((t) => t.save((q) => ref(g, q))), idle: g.goalText.slice(0, 120), free: g.free && { ...g.free }, med: g.med.save((q) => ref(g, q)), cross: g.cross.save(), career: g.career.save(),
   };
@@ -95,7 +95,7 @@ export function restore(g: Game, s: Snapshot) {
     fill(g.hurtP, s.men.hurt); fill(g.pals, s.men.pals); set(g.mate, s.men.mate);
     const who = (r: string | null) => (r ? (r[0] === 'h' ? g.hurtP : r[0] === 'v' ? (g.skiers.list as Person[]) : g.pals)[Number(r.slice(1))] ?? null : null), men = (a: string[]) => a.map((r) => { const p = who(r); if (!p) throw new Error('Falta una persona'); return p; });
     // ---- incidencias
-    const list: Incident[] = s.ops.list.map((i) => ({ id: i.id, mission: mission(i.m), type: mission(i.m).title, prio: i.prio, x: mission(i.m).x, z: mission(i.m).z, born: i.born, clock: i.clock, state: i.state, log: i.log, patients: men(i.p), friends: men(i.f), by: i.by, vehicles: i.vehicles, left: i.left ?? Infinity, result: i.result, due: i.due, warned: i.warned,
+    const list: Incident[] = s.ops.list.map((i) => ({ id: i.id, mission: mission(i.m), type: mission(i.m).title, prio: i.prio, x: mission(i.m).x, z: mission(i.m).z, born: i.born, clock: i.clock, state: i.state, log: i.log, patients: men(i.p), friends: men(i.f), by: i.by, vehicles: i.vehicles, left: i.left ?? Infinity, result: i.result, due: i.due, warned: i.warned, sent: i.sent,
       ctx: i.ctx ? ({ ...i.ctx, script: null, stepActs: [], goal: '', target: null } satisfies Ctx) : undefined })), inc = (id: number | null) => list.find((i) => i.id === id) ?? null;
     g.ops.refill(list, s.ops.n, s.ops.t); if (s.ops.siren) { const i = inc(s.ops.siren.id); if (i) g.siren = { i, t: s.ops.siren.t, horn: true }; }
     g.career.restore(s.career); g.dress();

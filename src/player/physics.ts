@@ -1,4 +1,5 @@
 /** Física del esquí. Sin dependencias de render: se puede simular en tests. */
+import type { Feel } from '../game/career';
 import { length, travel, type Lie } from './mocap';
 import { clamp, clamp01, damp, lerp, smoothstep, wrapAngle } from '../core/math';
 import type { Barrier, Nets } from '../world/nets';
@@ -57,7 +58,7 @@ export class SkierPhysics {
   /** redes de seguridad */ nets: Nets | null = null; private held: { b: Barrier; side: number } | null = null; /** cuánto cede la red */ netDepth = 0;
   /** snowpark: piezas, pieza en curso, sentido, recorrido y equilibrio −1..1 (+ a la derecha) */ rails: Rails | null = null; on: Rail | null = null; private dir = 1; private along = 0; lean = 0; private leanV = 0; get leanSpeed() { return this.leanV; } /** esquís cruzados sobre la pieza: 0 rectos */ slide: -1 | 0 | 1 = 0; /** metros deslizados en la última pieza y cómo acabó */ rode = { m: 0, ok: false }; private slipped = false; private free = 0;
   /** último golpe contra algo fijo, con su tipo */ struck: { kind: Kind | 'red' | 'muro' | 'barandilla'; hard: number } | null = null;
-  private jumpHeld = 0;
+  private jumpHeld = 0; /** carácter de los esquís elegidos */ feel: Feel = {};
   private grid: Map<number, Obstacle[]> = new Map();
   private n = new Vec(0, 1, 0);
 
@@ -128,7 +129,7 @@ export class SkierPhysics {
     vel.y += (-G + G * n.y * n.y) * dt;
 
     const v = vel.len();
-    const powder = 1 - this.groom;
+    const { turn = 1, hold: bite = 1, powder: wide = 1, tow: drag0 = 1 } = this.feel, powder = (1 - this.groom) / wide, tow = this.tow * drag0;
     const fall = this.mode !== 'ski';
 
     // ---- dirección
@@ -142,7 +143,7 @@ export class SkierPhysics {
       // apurar el giro cruza el esquí más de lo que el canto agarra: derrapa y frena
       w *= 1 + 0.85 * smoothstep(0.72, 1, as) + 0.55 * this.brake;
       w *= 1 - 0.45 * this.tuck;
-      w *= 1 - 0.18 * this.tow;
+      w *= (1 - 0.18 * tow) * turn;
       // un esquiador no gira sobre sí mismo: el esquí se cruza hasta cierto punto y no más…
       const tilt = Math.hypot(n.x, n.z), downhill = tilt > 0.04 ? Math.atan2(n.x, -n.z) : 0;
       const over = v > 1 ? wrapAngle(this.heading - this.course) * Math.sign(this.steer) : 0;
@@ -168,7 +169,7 @@ export class SkierPhysics {
     const before = Math.hypot(vf, vs);
     if (!fall) {
       // ---- agarre lateral del canto (limitado): define carving frente a derrape
-      const hold = lerp(15.5, 10.0, powder) * (1 - 0.42 * this.ice) * (1 - 0.35 * this.brake) 
+      const hold = bite * lerp(15.5, 10.0, powder) * (1 - 0.42 * this.ice) * (1 - 0.35 * this.brake) 
         * (0.80 + 0.32 * Math.abs(this.edge)) * clamp(0.45 + 0.55 * this.load, 0.45, 1.25); // primero derrapa, luego muerde; sin peso no agarra
       const dv = Math.min(Math.abs(vs), hold * dt + Math.abs(vs) * 2.2 * dt);
       const vs2 = vs - Math.sign(vs) * dv;
@@ -186,7 +187,7 @@ export class SkierPhysics {
     if (fall) dec = lerp(5.4, 6.4, powder);
     else {
       dec += lerp(0.36, 0.85, powder) + powder * 0.035 * v;
-      dec += this.brake * lerp(7.1, 6.3, powder) * (1 - 0.38 * this.ice) * lerp(0.62, 1, smoothstep(3, 14, v)) * (1 - 0.22 * this.tow);
+      dec += this.brake * lerp(7.1, 6.3, powder) * (1 - 0.38 * this.ice) * lerp(0.62, 1, smoothstep(3, 14, v)) * (1 - 0.22 * tow);
       dec += Math.abs(Math.sin(this.slip)) * lerp(3.4, 3.8, powder);
       dec += Math.abs(this.steer) * 0.30 + Math.max(0, this.load - 1) * lerp(0.45, 0.9, powder); // la nieve se hunde bajo la carga
     }

@@ -64,7 +64,7 @@ export function piece(f: Figure, bone: BoneName) {
 }
 
 /** Colores: chaqueta, 2.º tono, pantalón, casco, franja del casco, lente, mochila, esquí. */
-export interface Outfit { jacket: number; second: number; pants: number; helmet: number; stripe: number; lens: number; pack: number; ski: number; rescue: boolean; bag: boolean }
+export interface Outfit { jacket: number; second: number; pants: number; helmet: number; stripe: number; lens: number; pack: number; ski: number; rescue: boolean; bag: boolean; gloves?: number; boots?: number }
 export const RESCUE: Outfit = { jacket: 0xb0170f, second: 0x1f2226, pants: 0x2a2e34, helmet: 0xe2e0da, stripe: 0xa8160e, lens: 0xc06a1c, pack: 0x1b1d20, ski: 0xd9d7d1, rescue: true, bag: true };
 
 const arm = (a: string, b: string) => { const p = REST[a], q = REST[b], d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d); return { p, d: d.map((v) => v / l), l }; };
@@ -74,7 +74,7 @@ function material(o: Outfit) {
   const c = (h: number) => ({ value: new THREE.Color(h) });
   return shader({
     uniforms: {
-      cJ: c(o.jacket), cS: c(o.second), cP: c(o.pants), cH: c(o.helmet), cT: c(o.stripe), cL: c(o.lens), cB: c(o.pack), cK: c(o.ski),
+      cJ: c(o.jacket), cS: c(o.second), cP: c(o.pants), cH: c(o.helmet), cT: c(o.stripe), cL: c(o.lens), cB: c(o.pack), cK: c(o.ski), cG: c(o.gloves ?? 0x313338), cZ: c(o.boots ?? 0x34363a), uRank: { value: 0 },
       uRescue: { value: o.rescue ? 1 : 0 }, uBag: { value: o.bag ? 1 : 0 }, uFace: { value: 0 },
     },
     vertex: /* glsl */ `
@@ -95,7 +95,7 @@ function material(o: Outfit) {
         if ((uBag < 0.5 && vM == 10) || (uBag < 0.9 && (vM == 8 || vM == 9))) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragment: SHADOWS + /* glsl */ `
-      uniform vec3 cJ, cS, cP, cH, cT, cL, cB, cK; uniform float uRescue, uFace;
+      uniform vec3 cJ, cS, cP, cH, cT, cL, cB, cK, cG, cZ; uniform float uRescue, uFace, uRank;
       varying vec3 vW, vN, vR, vRN; varying float vAO; flat varying int vM;
       float aa(float d){ return fwidth(d) * 0.75 + 1e-5; }
       float ln(float d, float w){ float a = aa(d); return 1.0 - smoothstep(w - a, w + a, abs(d)); }
@@ -167,6 +167,8 @@ function material(o: Outfit) {
               float tag = bx(vec2(r.x - 0.088, r.y - ${(NECK - 0.205).toFixed(4)}), vec2(0.036, 0.011));
               alb = mix(alb, vec3(0.74), st(tag));
               alb = mix(alb, vec3(0.03), st(tag - 0.004) * step(0.42, fract(r.x * 130.0)) * step(abs(r.y - ${(NECK - 0.205).toFixed(4)}), 0.0045));
+              // galones: uno a cuatro blancos, después dorados
+              if (uRank > 0.5) { float gold = step(4.5, uRank), n = gold > 0.5 ? uRank - 4.0 : uRank, gx = (r.x - 0.088) / 0.0125 + n * 0.5, gi = floor(gx); vec2 gp = vec2((fract(gx) - 0.5) * 0.0125, r.y - ${(NECK - 0.184).toFixed(4)}); if (gi >= 0.0 && gi < n) alb = mix(alb, mix(vec3(0.78), vec3(0.72, 0.47, 0.10), gold), st(bx(gp, vec2(0.0038, 0.0065)))); }
             }
           } else { alb = mix(alb, vec3(0.75), line * 0.6); }
         } else if (vM == 1) {
@@ -211,10 +213,10 @@ function material(o: Outfit) {
         } else if (vM == 4) { alb = cL * 0.10; gl = 1.0; mirror = 1.0; }
         else if (vM == 5) { alb = vec3(0.016); gl = 0.22; }
         else if (vM == 6) {
-          cloth = 0.6; bump = 0.7; gl = 0.10; alb = uRescue > 0.5 ? vec3(0.030, 0.031, 0.034) : cS * 0.8;
+          cloth = 0.6; bump = 0.7; gl = 0.10; alb = uRescue > 0.5 ? cG : cS * 0.8;
         } else if (vM == 7) {
           // ---------------- botas de esquí
-          alb = mix(vec3(0.030, 0.031, 0.034), vec3(0.055), st(r.y - ${(ANKLE - 0.02).toFixed(3)})); gl = 0.36;
+          alb = mix(cZ, cZ * 0.6 + 0.03, st(r.y - ${(ANKLE - 0.02).toFixed(3)})); gl = 0.36;
           float bk = st(abs(ax - ${REST.footR[0].toFixed(3)}) - 0.0505) * step(0.06, r.y) * st(r.x * sign(r.x) - ${REST.footR[0].toFixed(3)});
           alb = mix(alb, vec3(0.42, 0.43, 0.44), bk * 0.85); gl = mix(gl, 0.75, bk);
         } else if (vM == 8) {
@@ -316,7 +318,8 @@ export class Figure {
   }
   /** `pack` falso: lleva el arnés y la radio, pero la mochila está en otra parte */ setBag(v: boolean, pack = true, radio = true) { (this.mesh.material as THREE.ShaderMaterial).uniforms.uBag.value = v ? (pack ? 1 : radio ? 0.7 : 0.4) : 0; }
   /** oculta la cabeza a la cámara en primera persona */ faceless(v: boolean) { (this.mesh.material as THREE.ShaderMaterial).uniforms.uFace.value = v ? 1 : 0; }
-  /** cambia colores del equipo sin tocar la malla */ dye(o: Partial<Pick<Outfit, 'jacket' | 'second' | 'pants' | 'helmet' | 'stripe' | 'pack' | 'ski'>>) { const u = (this.mesh.material as THREE.ShaderMaterial).uniforms, K = { jacket: 'cJ', second: 'cS', pants: 'cP', helmet: 'cH', stripe: 'cT', pack: 'cB', ski: 'cK' } as const; for (const k of Object.keys(o) as (keyof typeof K)[]) (u[K[k]].value as THREE.Color).set(o[k]!); }
+  /** cambia colores del equipo sin tocar la malla */ dye(o: Partial<Pick<Outfit, 'jacket' | 'second' | 'pants' | 'helmet' | 'stripe' | 'pack' | 'ski' | 'lens' | 'gloves' | 'boots'>>) { const u = (this.mesh.material as THREE.ShaderMaterial).uniforms, K = { jacket: 'cJ', second: 'cS', pants: 'cP', helmet: 'cH', stripe: 'cT', pack: 'cB', ski: 'cK', lens: 'cL', gloves: 'cG', boots: 'cZ' } as const; for (const k of Object.keys(o) as (keyof typeof K)[]) (u[K[k]].value as THREE.Color).set(o[k]!); }
+  /** galones del rango en el pecho */ insignia(rank: number) { (this.mesh.material as THREE.ShaderMaterial).uniforms.uRank.value = rank; }
   /** 0 cerca, 1 medio, 2 lejos */ setLod(k: number) { this.mesh.geometry = this.geo[k]; }
   dispose() { this.mesh.skeleton.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }

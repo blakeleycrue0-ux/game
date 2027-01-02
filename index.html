@@ -27,7 +27,7 @@
   <div id="mark" hidden><i id="markI"></i><span id="markT"></span></div>
   <div class="speed"><b id="kmh">0</b><span>km/h</span></div>
   <p id="note" role="status"></p>
-  <p id="gain" aria-hidden="true"><b id="gainN"></b><span id="gainT"></span></p>
+  <p id="gain" aria-hidden="true"><b id="gainN"></b><span id="gainT"></span><span id="gainL" hidden><span id="gainK"></span><i><i id="gainB"></i></i></span></p>
   <nav>
     <button id="bRadio" aria-label="Radio"><b id="bCount" hidden></b><svg viewBox="0 0 24 24"><path d="M8 9h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1ZM9 9V3M10 13h4M10 16h4"/></svg></button>
     <button id="bMap" aria-label="Plano"><svg viewBox="0 0 24 24"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14"/></svg></button>
@@ -42,7 +42,7 @@
 <pre id="dev" hidden></pre>
 
 <div id="sheet" role="dialog" aria-labelledby="sheetH"><section>
-  <h2 id="sheetH"></h2><p id="sheetP"></p><canvas id="sheetMap" hidden></canvas><dl id="sheetS" hidden></dl><div id="sheetO"></div>
+  <nav id="sheetN" aria-label="Tablet" hidden></nav><h2 id="sheetH"></h2><p id="sheetP"></p><div id="sheetB" hidden><span><b id="sheetBN"></b><i id="sheetBX"></i></span><em><u id="sheetBB"></u></em></div><canvas id="sheetMap" hidden></canvas><dl id="sheetS" hidden></dl><div id="sheetO"></div>
   <button id="sheetX" class="plain">Cerrar</button>
 </section></div>
 <div id="fade"></div>

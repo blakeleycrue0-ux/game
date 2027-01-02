@@ -56,8 +56,9 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 #gain { position: absolute; left: 24px; right: 24px; top: calc(31% + 62px); text-align: center; font-size: 15px; opacity: 0; transition: opacity .35s; font-variant-numeric: tabular-nums; }
 #gain.on { opacity: 1; }
 #gain b { font-weight: 600; margin-right: 8px; }
-nav { position: absolute; right: calc(8px + var(--r)); top: calc(8px + var(--t)); display: flex; }
-nav button { width: 44px; height: 48px; pointer-events: auto; display: grid; place-items: center; filter: drop-shadow(0 1px 3px rgb(12 24 46 / .6)); }
+#gainL { display: block; margin: 7px auto 0; width: 200px; font-size: 13px; opacity: .9; } #gainL[hidden] { display: none; } #gainL > i { display: block; height: 2px; margin-top: 5px; background: rgb(255 255 255 / .3); } #gainL i i { display: block; height: 100%; background: #fff; transform-origin: 0 50%; }
+nav:not(#sheetN) { position: absolute; right: calc(8px + var(--r)); top: calc(8px + var(--t)); display: flex; }
+nav:not(#sheetN) button { width: 44px; height: 48px; pointer-events: auto; display: grid; place-items: center; filter: drop-shadow(0 1px 3px rgb(12 24 46 / .6)); }
 nav svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #bRadio.ring { border-radius: 50%; background: #fff; animation: ring .9s steps(2, jump-none) infinite; }
 #bRadio.ring svg { stroke: #14181e; }
@@ -97,6 +98,8 @@ h2 { font-size: 26px; line-height: 1.15; font-weight: 600; letter-spacing: -.015
 #sheetMap[hidden] { display: none; }
 #sheetMap:not([hidden]) { display: block; width: auto; height: auto; margin-top: 14px; max-width: 100%; max-height: max(140px, 100vh - 210px); max-height: max(140px, 100dvh - 210px - var(--t) - var(--b)); border-radius: 3px; }
 #sheetO { margin-top: 16px; }
+#sheetN:not([hidden]) { display: flex; gap: 22px; margin: -4px 0 16px; border-bottom: 1px solid #cfd2d4; overflow-x: auto; scrollbar-width: none; } #sheetN button { padding: 10px 0 11px; min-height: 44px; font-size: 16px; font-weight: 500; color: #59626d; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; } #sheetN button[aria-current=page] { color: #171b21; border-color: #171b21; }
+#sheetB:not([hidden]) { display: block; margin-top: 16px; } #sheetB span { display: flex; justify-content: space-between; gap: 12px; font-size: 16px; font-variant-numeric: tabular-nums; } #sheetB b { font-weight: 600; } #sheetB i { font-style: normal; color: #59626d; } #sheetB em { display: block; height: 4px; margin-top: 8px; background: #d3d6d8; } #sheetB u { display: block; height: 100%; background: #171b21; transform-origin: 0 50%; }
 #sheetO button { display: block; width: calc(100% + 20px); margin: 0 -10px; min-height: 54px; padding: 9px 10px; text-align: left; font-size: 17px; font-weight: 500; line-height: 1.25; border-top: 1px solid #cfd2d4; touch-action: pan-y; }
 #sheetO button:hover, #sheetO button:active { background: #e4e5e4; }
 #sheetO button:focus-visible, #sheet .plain:focus-visible { outline-color: #171b21; outline-offset: 0; }
